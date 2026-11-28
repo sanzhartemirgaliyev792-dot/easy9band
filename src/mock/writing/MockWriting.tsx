@@ -43,6 +43,14 @@ function countWords(text: string): number {
 const fmtTime = (sec: number) =>
   `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
+/** Writing Overall по правилам IELTS: Task 1 = 1/3, Task 2 = 2/3, округление до 0.5 */
+function writingOverall(task1: number, task2: number): number {
+  const weighted = (task1 + 2 * task2) / 3;
+  return Math.round(weighted * 2) / 2;
+}
+
+const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
+
 export function MockWriting({ onExit }: { onExit: () => void }) {
   const [saved] = useState<Saved>(loadSaved);
   const [endsAt, setEndsAt] = useState<number | null>(saved.endsAt);
@@ -249,6 +257,43 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
             </div>
           )}
 
+          {(() => {
+            const b1 = results.task1?.overallBand;
+            const b2 = results.task2?.overallBand;
+            const both = typeof b1 === 'number' && typeof b2 === 'number';
+            return (
+              <div className={`${card} p-6 sm:p-8 text-center space-y-3`}>
+                <p className="text-sm font-medium text-neutral-600 dark:text-zinc-400">Writing Overall</p>
+                {both ? (
+                  <>
+                    <p className="font-display text-6xl font-semibold text-blue-600 dark:text-blue-400">
+                      {fmtBand(writingOverall(b1, b2))}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm">
+                      <span>
+                        Task 1: <span className="font-semibold">{fmtBand(b1)}</span>
+                        <span className="text-neutral-500"> · 1/3 балла</span>
+                      </span>
+                      <span>
+                        Task 2: <span className="font-semibold">{fmtBand(b2)}</span>
+                        <span className="text-neutral-500"> · 2/3 балла</span>
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-500 dark:text-zinc-500">
+                      Как на экзамене: Task 2 весит вдвое больше Task 1. Подробный разбор каждого эссе ниже.
+                    </p>
+                  </>
+                ) : anyLoading ? (
+                  <p className="text-sm text-neutral-600 dark:text-zinc-400">Считаем итоговый балл…</p>
+                ) : (
+                  <p className="text-sm text-neutral-600 dark:text-zinc-400">
+                    Overall появится, когда проверены оба задания. Если одно не проверилось, нажмите «Повторить проверку».
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           <EvaluationPanel
             taskType={activeTask}
             wordCount={activeTask === 'task1' ? words1 : words2}
@@ -293,24 +338,32 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
         </button>
       </header>
 
-      <div className="flex gap-1 border-b border-neutral-200 dark:border-white/[0.07] px-4 py-2">
-        {(['task1', 'task2'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setActiveTask(t)}
-            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium cursor-pointer ${
-              t === activeTask
-                ? 'bg-neutral-100 dark:bg-white/[0.1]'
-                : 'text-neutral-600 dark:text-zinc-400 hover:text-black dark:hover:text-zinc-100'
-            }`}
-          >
-            {t === 'task1' ? 'Task 1' : 'Task 2'}{' '}
-            <span className="font-mono-tabular text-xs text-neutral-500">
-              {t === 'task1' ? words1 : words2} слов
-            </span>
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3 border-b border-neutral-200 dark:border-white/[0.07] px-4 py-3">
+        {(['task1', 'task2'] as const).map((t) => {
+          const active = t === activeTask;
+          const count = t === 'task1' ? words1 : words2;
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setActiveTask(t)}
+              className={`flex w-full items-center justify-center gap-3 rounded-xl border px-4 py-3.5 text-base font-semibold transition-colors cursor-pointer ${
+                active
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-neutral-300 bg-neutral-100 text-neutral-800 hover:bg-neutral-200 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]'
+              }`}
+            >
+              <span>{t === 'task1' ? 'Task 1' : 'Task 2'}</span>
+              <span
+                className={`font-mono-tabular text-xs font-medium ${
+                  active ? 'text-white/80' : 'text-neutral-500 dark:text-zinc-400'
+                }`}
+              >
+                {count} слов
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
