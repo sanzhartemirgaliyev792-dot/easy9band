@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Clock, Loader2 } from 'lucide-react';
-import { WRITING_VARIANT_1 } from './variant1';
+import { WRITING_VARIANTS } from './variants';
+import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
 import type { EvaluationResult, TaskType } from '../../types/ielts';
+import type { WritingVariant } from './types';
 
-const variant = WRITING_VARIANT_1;
-const STORAGE_KEY = `mock_writing_${variant.id}`;
-const DURATION_SEC = variant.durationMinutes * 60;
+const SCOPE = 'mock-writing';
+const STORAGE_KEY = 'mock_writing_attempt';
 const MIN_WORDS: Record<TaskType, number> = { task1: 150, task2: 250 };
 
 type Essays = Record<TaskType, string>;
@@ -14,20 +15,28 @@ type Results = Record<TaskType, EvaluationResult | null>;
 type Errors = Record<TaskType, string | null>;
 
 interface Saved {
+  variantId: string;
   endsAt: number | null;
   essays: Essays;
   submitted: boolean;
   results: Results;
 }
 
-function loadSaved(): Saved {
+function readRawSaved(): Saved | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as Saved;
   } catch {
     // ignore
   }
+  return null;
+}
+
+function loadSaved(variantId: string): Saved {
+  const s = readRawSaved();
+  if (s && s.variantId === variantId) return s;
   return {
+    variantId,
     endsAt: null,
     essays: { task1: '', task2: '' },
     submitted: false,
@@ -51,8 +60,38 @@ function writingOverall(task1: number, task2: number): number {
 
 const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
 
+/** Внешний компонент: выбирает вариант (случайный, без повторов) или продолжает начатую попытку */
 export function MockWriting({ onExit }: { onExit: () => void }) {
-  const [saved] = useState<Saved>(loadSaved);
+  const [variant, setVariant] = useState<WritingVariant>(() => {
+    const saved = readRawSaved();
+    return WRITING_VARIANTS.find((v) => v.id === saved?.variantId) ?? pickVariant(SCOPE, WRITING_VARIANTS);
+  });
+  const [run, setRun] = useState(0);
+
+  return (
+    <MockWritingRun
+      key={`${variant.id}-${run}`}
+      variant={variant}
+      onExit={onExit}
+      onRestart={() => {
+        setVariant(pickVariant(SCOPE, WRITING_VARIANTS));
+        setRun((r) => r + 1);
+      }}
+    />
+  );
+}
+
+function MockWritingRun({
+  variant,
+  onExit,
+  onRestart,
+}: {
+  variant: WritingVariant;
+  onExit: () => void;
+  onRestart: () => void;
+}) {
+  const DURATION_SEC = variant.durationMinutes * 60;
+  const [saved] = useState<Saved>(() => loadSaved(variant.id));
   const [endsAt, setEndsAt] = useState<number | null>(saved.endsAt);
   const [essays, setEssays] = useState<Essays>(saved.essays);
   const [submitted, setSubmitted] = useState(saved.submitted);
@@ -69,11 +108,16 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ endsAt, essays, submitted, results }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, essays, submitted, results }));
     } catch {
       // ignore
     }
-  }, [endsAt, essays, submitted, results]);
+  }, [variant.id, endsAt, essays, submitted, results]);
+
+  // как только работа сдана, вариант считается пройденным
+  useEffect(() => {
+    if (submitted) markVariantSeen(SCOPE, variant.id);
+  }, [submitted, variant.id]);
 
   useEffect(() => {
     if (!endsAt || submitted) return;
@@ -160,13 +204,7 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
     } catch {
       // ignore
     }
-    setEssays({ task1: '', task2: '' });
-    setResults({ task1: null, task2: null });
-    setErrors({ task1: null, task2: null });
-    setEndsAt(null);
-    setSubmitted(false);
-    submittedRef.current = false;
-    setActiveTask('task1');
+    onRestart();
   };
 
   const shell = 'min-h-screen bg-white text-black dark:bg-[#09090B] dark:text-[#F4F4F5]';
