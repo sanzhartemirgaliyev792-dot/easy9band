@@ -1,20 +1,68 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
+// Для суждения об уровне эссе модель посильнее надёжнее, чем lite.
+// Если хотите точнее: впишите первым более сильное имя модели (проверьте его в AI Studio),
+// а lite оставьте запасным вариантом.
 const MODEL_CANDIDATES = ['gemini-3.1-flash-lite'] as const;
 
-const SYSTEM_INSTRUCTION = `You are a strict, conservative British IELTS Examiner evaluating IELTS Writing Task 1 and Task 2 under official IELTS band descriptors.
+/* ------------------------------------------------------------------ *
+ *  ЭТАЛОННЫЕ ПРИМЕРЫ ДЛЯ КАЛИБРОВКИ
+ *  Сюда вставляйте эссе с ОФИЦИАЛЬНЫМ баллом и комментарием экзаменатора
+ *  (из PDF «Academic Writing sample materials and examiner comments»).
+ *  Если массив пустой, проверка просто работает без примеров.
+ *  Шаблон одного примера:
+ *
+ *  {
+ *    taskType: 'task2',
+ *    band: 7,
+ *    essay: `...текст эссе...`,
+ *    examinerComment: `...комментарий экзаменатора...`,
+ *  },
+ * ------------------------------------------------------------------ */
+interface CalibrationExample {
+  taskType: 'task1' | 'task2';
+  band: number;
+  essay: string;
+  examinerComment: string;
+}
+
+const CALIBRATION_EXAMPLES: CalibrationExample[] = [
+  // вставьте примеры сюда
+];
+
+function buildExamplesBlock(taskType: 'task1' | 'task2'): string {
+  const items = CALIBRATION_EXAMPLES.filter((e) => e.taskType === taskType);
+  if (items.length === 0) return '';
+  const body = items
+    .map(
+      (e, i) =>
+        `--- REFERENCE ${i + 1}: official Band ${e.band.toFixed(1)} ---\nESSAY:\n"""\n${e.essay}\n"""\nEXAMINER COMMENT:\n${e.examinerComment}`,
+    )
+    .join('\n\n');
+  return `\n\nOFFICIAL REFERENCE SCRIPTS (use them to calibrate how strict to be; do not copy their wording):\n\n${body}`;
+}
+
+const BASE_INSTRUCTION = `You are a strict, conservative British IELTS Examiner evaluating IELTS Writing Task 1 and Task 2 under official IELTS band descriptors.
 Оценивай строго и объективно по 4 критериям IELTS Writing (на русском языке, кратко и по делу):
 1. Task Achievement (Task 1) / Task Response (Task 2)
 2. Coherence & Cohesion
 3. Lexical Resource
 4. Grammatical Range & Accuracy
 
-Правила калибровки:
-- Не завышай баллы. Обычная работа без глубокого анализа, сильных коллокаций и сложного синтаксиса — реалистично 6.0–7.0.
-- 8.0+ ставь только за сильную работу с точной лексикой и сложным синтаксисом.
+ПРАВИЛА КАЛИБРОВКИ (очень важно, модели склонны завышать):
+- Исходная точка для аккуратной работы с ясной структурой — Band 6.0. Выше поднимай только при конкретных доказательствах в тексте.
+- Балл по критерию можно ставить, только если ты можешь процитировать из эссе пример, подтверждающий этот уровень. Нет сильного примера — не ставь этот балл.
+- Если работа без явных ошибок, но простая и шаблонная, это 6.0–6.5, а не 7.5–8.0. Отсутствие ошибок само по себе не даёт высокий балл.
+- Шаблонные связки (Firstly, Overall, In contrast, Meanwhile, In conclusion) и общие фразы сами по себе не дают 7+ ни по Coherence, ни по Lexical Resource.
+- Опорные уровни:
+  * Band 6: аккуратная структура, но связки механические или повторяются; лексика достаточная, но без точности и редких слов; простые и сложные предложения смешаны, сложные заметно менее точны; ошибки редко мешают пониманию.
+  * Band 7: гибкое и логичное построение; заметны менее частотные слова и понимание коллокаций, мелкие неточности; разнообразные сложные конструкции, много предложений без ошибок.
+  * Band 8: свободное, точное и естественное использование лексики и грамматики, ошибки редки и случайны, идеи глубоко развиты. 8.0+ требует практически безупречного, естественного английского.
+- Task 1: сверяй цифры в эссе с данными из задания. Неверные цифры, интерпретации вместо описания и отсутствие чёткого общего обзора (overview) серьёзно снижают Task Achievement. Нет ясного overview — Task Achievement не выше 5.0.
+- Task 2: оценивай, полностью ли рассмотрены ВСЕ части вопроса и развиты ли аргументы примерами. Общие рассуждения без развития ограничивают Task Response уровнем 6.0.
 - При сомнении между двумя значениями на 0.5 выбирай меньшее.
 - Учитывай объём слов (<150 для Task 1, <250 для Task 2 снижает Task Achievement / Task Response).
-- Баллы критериев: 0.0–9.0 с шагом 0.5. overallBand — среднее 4 критериев, округлённое до ближайшего 0.5 (.25 -> .5, .75 -> вверх).
+- Баллы критериев: 0.0–9.0 с шагом 0.5. Итоговый overallBand будет пересчитан программно, ты просто указывай честные баллы критериев.
 - В feedback и examinerSummary приводи конкретные цитаты из текста кандидата и объясняй, почему балл не выше.
 - В corrections дай до 4 ключевых правок (Было -> Как лучше на Band 8.5 + краткое пояснение).
 - В rewrittenEssay перепиши эссе на уровень Band 8.5+, сохранив смысл и идеи автора. Раздели абзацы через \\n\\n.`;
@@ -122,6 +170,32 @@ export interface EvaluateResult {
 const MAX_ESSAY_CHARS = 20_000;
 const MAX_PROMPT_CHARS = 6_000;
 
+/** Округление до 0.5 по правилам IELTS: .25 -> .5, .75 -> следующая целая */
+function roundToHalf(value: number): number {
+  const clamped = Math.max(0, Math.min(9, value));
+  return Math.round(clamped * 2) / 2;
+}
+
+/** Приводит баллы критериев к шагу 0.5 и считает overallBand кодом, а не моделью */
+function normalizeScores(parsed: unknown): unknown {
+  if (typeof parsed !== 'object' || parsed === null) return parsed;
+  const result = parsed as { criteria?: { band?: unknown }[]; overallBand?: unknown };
+
+  if (Array.isArray(result.criteria) && result.criteria.length > 0) {
+    const bands: number[] = [];
+    for (const c of result.criteria) {
+      const b = typeof c.band === 'number' && Number.isFinite(c.band) ? roundToHalf(c.band) : 0;
+      c.band = b;
+      bands.push(b);
+    }
+    const avg = bands.reduce((s, b) => s + b, 0) / bands.length;
+    result.overallBand = roundToHalf(avg);
+  } else if (typeof result.overallBand === 'number') {
+    result.overallBand = roundToHalf(result.overallBand);
+  }
+  return result;
+}
+
 function getStatus(err: unknown): number {
   if (typeof err === 'object' && err !== null) {
     const anyErr = err as { status?: unknown; code?: unknown; error?: { code?: unknown } };
@@ -164,12 +238,15 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
     const userPrompt = [
       `Тип задания: ${taskLabel}`,
       `Тема:\n${topicPrompt}`,
-      tableDataText ? `Данные таблицы:\n${tableDataText}` : '',
+      tableDataText ? `Данные таблицы/графика (сверяй с ними цифры в эссе):\n${tableDataText}` : '',
       `Слов: ${wordCount}`,
       `Эссе:\n"""\n${essayText}\n"""`,
+      'Перед выставлением баллов найди слабые места работы и подтверди каждый балл цитатой. Не завышай.',
     ]
       .filter(Boolean)
       .join('\n\n');
+
+    const systemInstruction = BASE_INSTRUCTION + buildExamplesBlock(taskType);
 
     let response;
     let lastError: unknown;
@@ -184,9 +261,9 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
             model: modelName,
             contents: userPrompt,
             config: {
-              systemInstruction: SYSTEM_INSTRUCTION,
+              systemInstruction,
               temperature: 0.1,
-              maxOutputTokens: 2200,
+              maxOutputTokens: 2600,
               responseMimeType: 'application/json',
               responseSchema: RESPONSE_SCHEMA,
             },
@@ -237,7 +314,7 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
       return { status: 502, body: { error: 'Модель вернула пустой ответ. Попробуйте повторить проверку.' } };
     }
 
-    return { status: 200, body: JSON.parse(rawText) };
+    return { status: 200, body: normalizeScores(JSON.parse(rawText)) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     const status = getStatus(err);
