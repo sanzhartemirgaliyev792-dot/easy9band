@@ -1,4 +1,5 @@
 import { MockReading } from './mock/reading/MockReading';
+import { MockWriting } from './mock/writing/MockWriting';
 import { HomeScreen, type ModuleTarget } from './components/HomeScreen';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -307,6 +308,16 @@ export default function App() {
       if (activeModule === 'reading') {
     return (
       <MockReading
+        onExit={() => {
+          setMode('training');
+          setActiveModule('home');
+        }}
+      />
+    );
+  }
+      if (activeModule === 'writing') {
+    return (
+      <MockWriting
         onExit={() => {
           setMode('training');
           setActiveModule('home');
