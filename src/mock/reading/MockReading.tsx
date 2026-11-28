@@ -1,26 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock, XCircle } from 'lucide-react';
-import { VARIANT_1 } from './variant1';
-import type { Group, Question } from './types';
+import { READING_VARIANTS } from './variants';
+import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
+import type { Group, Question, ReadingVariant } from './types';
 
-const variant = VARIANT_1;
-const STORAGE_KEY = `mock_reading_${variant.id}`;
-const DURATION_SEC = variant.durationMinutes * 60;
+const SCOPE = 'mock-reading';
+const STORAGE_KEY = 'mock_reading_attempt';
 
 interface Saved {
+  variantId: string;
   endsAt: number | null;
   answers: Record<number, string>;
   submitted: boolean;
 }
 
-function loadSaved(): Saved {
+function readRawSaved(): Saved | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as Saved;
   } catch {
     // ignore
   }
-  return { endsAt: null, answers: {}, submitted: false };
+  return null;
+}
+
+function loadSaved(variantId: string): Saved {
+  const s = readRawSaved();
+  if (s && s.variantId === variantId) return s;
+  return { variantId, endsAt: null, answers: {}, submitted: false };
 }
 
 const norm = (s: string) =>
@@ -44,10 +51,42 @@ const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
 const fmtTime = (sec: number) =>
   `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
-const ALL_QUESTIONS: Question[] = variant.parts.flatMap((p) => p.groups.flatMap((g) => g.questions));
-
+/** Внешний компонент: выбирает вариант (случайный, без повторов) или продолжает начатую попытку */
 export function MockReading({ onExit }: { onExit: () => void }) {
-  const [saved] = useState<Saved>(loadSaved);
+  const [variant, setVariant] = useState<ReadingVariant>(() => {
+    const saved = readRawSaved();
+    return READING_VARIANTS.find((v) => v.id === saved?.variantId) ?? pickVariant(SCOPE, READING_VARIANTS);
+  });
+  const [run, setRun] = useState(0);
+
+  return (
+    <MockReadingRun
+      key={`${variant.id}-${run}`}
+      variant={variant}
+      onExit={onExit}
+      onRestart={() => {
+        setVariant(pickVariant(SCOPE, READING_VARIANTS));
+        setRun((r) => r + 1);
+      }}
+    />
+  );
+}
+
+function MockReadingRun({
+  variant,
+  onExit,
+  onRestart,
+}: {
+  variant: ReadingVariant;
+  onExit: () => void;
+  onRestart: () => void;
+}) {
+  const DURATION_SEC = variant.durationMinutes * 60;
+  const ALL_QUESTIONS: Question[] = useMemo(
+    () => variant.parts.flatMap((p) => p.groups.flatMap((g) => g.questions)),
+    [variant],
+  );
+  const [saved] = useState<Saved>(() => loadSaved(variant.id));
   const [endsAt, setEndsAt] = useState<number | null>(saved.endsAt);
   const [answers, setAnswers] = useState<Record<number, string>>(saved.answers);
   const [submitted, setSubmitted] = useState(saved.submitted);
@@ -57,11 +96,16 @@ export function MockReading({ onExit }: { onExit: () => void }) {
   // сохраняем всё при каждом изменении
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ endsAt, answers, submitted }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, answers, submitted }));
     } catch {
       // ignore
     }
-  }, [endsAt, answers, submitted]);
+  }, [variant.id, endsAt, answers, submitted]);
+
+  // как только работа сдана, вариант считается пройденным (в следующий раз выпадет другой)
+  useEffect(() => {
+    if (submitted) markVariantSeen(SCOPE, variant.id);
+  }, [submitted, variant.id]);
 
   // тик таймера
   useEffect(() => {
@@ -98,10 +142,7 @@ export function MockReading({ onExit }: { onExit: () => void }) {
     } catch {
       // ignore
     }
-    setAnswers({});
-    setEndsAt(null);
-    setSubmitted(false);
-    setPartIdx(0);
+    onRestart();
   };
 
   const jumpTo = (n: number) => {
@@ -312,7 +353,7 @@ export function MockReading({ onExit }: { onExit: () => void }) {
     <div className={`${shell} flex h-screen flex-col`}>
       {/* Верхняя панель */}
       <header className="flex items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/[0.07] px-4 py-3">
-       <div className="w-16" aria-hidden="true" />
+        <div className="w-16" aria-hidden="true" />
 
         <div
           className={`inline-flex items-center gap-2 font-mono-tabular text-lg font-semibold ${
