@@ -32,3 +32,4 @@ Some people believe that schools should focus mainly on academic subjects such a
 Discuss both these views and give your own opinion.`,
   },
 };
+export const VARIANT_1 = WRITING_VARIANT_1;
