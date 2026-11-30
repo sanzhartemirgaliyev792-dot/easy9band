@@ -20,6 +20,7 @@ import { RubricModal } from './components/RubricModal';
 import { EvaluationPanel } from './components/EvaluationPanel';
 import { ListeningTest } from './components/ListeningTest';
 import ReadingScreen from './reading/ReadingScreen';
+import { pickUnseen } from './lib/topicBag';
 
 const DRAFT_STORAGE_PREFIX = 'ielts_essay_draft_';
 const RESULTS_STORAGE_KEY = 'ielts_evaluation_results_v1';
@@ -56,6 +57,16 @@ const MODULES: { id: AppModule; label: string }[] = [
   { id: 'reading', label: 'Reading' },
   { id: 'listening', label: 'Listening' },
 ];
+function pickTopic(task: TaskType, avoidId?: string): IeltsTopic {
+  const pool = IELTS_TOPICS_2026.filter((t) => t.taskType === task);
+  if (pool.length === 0) return IELTS_TOPICS_2026[0];
+  const id = pickUnseen(
+    pool.map((t) => String(t.id)),
+    `writing_${task}`,
+    avoidId,
+  );
+  return pool.find((t) => String(t.id) === id) ?? pool[0];
+}
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<AppModule>('home');
@@ -81,14 +92,10 @@ export default function App() {
     }
   }, [theme]);
 
-  const taskTopics = useMemo(
-    () => IELTS_TOPICS_2026.filter((t) => t.taskType === taskType),
-    [taskType],
-  );
 
   const [topicByTask, setTopicByTask] = useState<Record<TaskType, IeltsTopic>>(() => ({
-    task1: IELTS_TOPICS_2026.find((t) => t.taskType === 'task1') ?? IELTS_TOPICS_2026[0],
-    task2: IELTS_TOPICS_2026.find((t) => t.taskType === 'task2') ?? IELTS_TOPICS_2026[0],
+    task1: pickTopic('task1'),
+    task2: pickTopic('task2'),
   }));
 
   const selectedTopic = topicByTask[taskType];
@@ -186,10 +193,7 @@ export default function App() {
 
   const handleRandomTopic = () => {
     setIsCustomPromptMode(false);
-    const candidates = taskTopics.filter((t) => t.id !== selectedTopic.id);
-    const pool = candidates.length > 0 ? candidates : taskTopics;
-    const randomIndex = Math.floor(Math.random() * pool.length);
-    const nextTopic = pool[randomIndex];
+    const nextTopic = pickTopic(taskType, String(selectedTopic.id));
     setTopicByTask((prev) => ({
       ...prev,
       [taskType]: nextTopic,
