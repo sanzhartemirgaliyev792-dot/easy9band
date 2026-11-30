@@ -18,7 +18,6 @@ export function pickUnseen(poolIds: string[], bucket: string, avoidId?: string):
 
   // выкидываем из «показанных» то, чего уже нет в списке
   seen = seen.filter((id) => poolIds.includes(id));
-
   let fresh = poolIds.filter((id) => !seen.includes(id) && id !== avoidId);
 
   // всё показано — начинаем новый круг
@@ -36,5 +35,6 @@ export function pickUnseen(poolIds: string[], bucket: string, avoidId?: string):
   } catch {
     // ignore
   }
+
   return chosen;
 }
