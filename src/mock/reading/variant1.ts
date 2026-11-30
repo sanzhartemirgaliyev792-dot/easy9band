@@ -303,3 +303,4 @@ export const VARIANT_1: ReadingVariant = {
     },
   ],
 };
+export const VARIANT_1 = READING_VARIANT_1;
