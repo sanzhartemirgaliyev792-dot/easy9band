@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateEssay } from './server/evaluateCore.js';
+import { startReading, submitReading } from './server/reading/readingCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +18,17 @@ async function createServer() {
   app.post('/api/evaluate', async (req: Request, res: Response) => {
     const { status, body } = await evaluateEssay(req.body);
     res.status(status).json(body);
+  });
+
+  app.get('/api/reading/start', (req: Request, res: Response) => {
+    const lastId = typeof req.query.lastId === 'string' ? req.query.lastId : null;
+    const { status, body } = startReading(lastId);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/reading/submit', (req: Request, res: Response) => {
+    const { status, body } = submitReading(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
   if (process.env.NODE_ENV !== 'production') {
