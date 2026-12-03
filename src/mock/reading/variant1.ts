@@ -17,7 +17,7 @@ const abcd = (a: string, b: string, c: string, d: string): Option[] => [
   { value: 'D', label: d },
 ];
 
-export const VARIANT_1: ReadingVariant = {
+export const READING_VARIANT_1 = {
   id: 'v1',
   title: 'Academic Reading — Variant 1',
   durationMinutes: 60,
