@@ -4,7 +4,10 @@ import type { Request, Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateEssay } from './server/evaluateCore.js';
+import { submitFeedback } from './server/feedbackCore.js';
 import { startReading, submitReading } from './server/reading/readingCore.js';
+import { startMockReading, submitMockReading } from './server/reading/mockReadingCore.js';
+import { startListening, submitListening } from './server/listening/listeningCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,11 +16,29 @@ const PORT = Number(process.env.PORT || 3000);
 
 async function createServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
   app.post('/api/evaluate', async (req: Request, res: Response) => {
-    const { status, body } = await evaluateEssay(req.body);
-    res.status(status).json(body);
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for']
+        : req.ip) ?? 'unknown';
+    const clientId =
+      typeof req.headers['x-client-id'] === 'string' ? req.headers['x-client-id'] : undefined;
+    const { status, body } = await evaluateEssay(req.body, { clientIp, clientId });
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/feedback', (req: Request, res: Response) => {
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for']
+        : req.ip) ?? 'unknown';
+    const clientId =
+      typeof req.headers['x-client-id'] === 'string' ? req.headers['x-client-id'] : undefined;
+    const { status, body } = submitFeedback(req.body, { clientIp, clientId });
+    res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
   app.get('/api/reading/start', (req: Request, res: Response) => {
@@ -28,6 +49,30 @@ async function createServer() {
 
   app.post('/api/reading/submit', (req: Request, res: Response) => {
     const { status, body } = submitReading(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/mock-reading/start', (req: Request, res: Response) => {
+    const excludeId = typeof req.query.excludeId === 'string' ? req.query.excludeId : null;
+    const variantId = typeof req.query.variantId === 'string' ? req.query.variantId : null;
+    const seenRaw = typeof req.query.seen === 'string' ? req.query.seen : '';
+    const seenIds = seenRaw ? seenRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const { status, body } = startMockReading(excludeId, variantId, seenIds);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/mock-reading/submit', (req: Request, res: Response) => {
+    const { status, body } = submitMockReading(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/listening/start', (_req: Request, res: Response) => {
+    const { status, body } = startListening();
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/listening/submit', (req: Request, res: Response) => {
+    const { status, body } = submitListening(req.body);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

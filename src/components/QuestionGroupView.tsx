@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, Flag, X } from 'lucide-react';
 import type { Question, QuestionGroup } from '../data/testTypes';
 import { isCorrect } from '../lib/scoring';
 
@@ -10,6 +10,9 @@ interface QuestionGroupViewProps {
   onChange: (n: number, value: string) => void;
   submitted: boolean;
   contrastMode?: ContrastOverride;
+  flagged?: Record<number, boolean>;
+  onToggleFlag?: (n: number) => void;
+  reviewByNumber?: Record<number, { correct: boolean; correctLabel: string }>;
 }
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -79,15 +82,16 @@ function GapField({
 }
 
 function correctAnswerLabel(group: QuestionGroup, question: Question): string {
+  const ans = question.answer ?? '';
   if (group.type === 'mcq' && question.options) {
-    const index = LETTERS.indexOf(question.answer);
-    return index >= 0 ? `${question.answer}. ${question.options[index]}` : question.answer;
+    const index = LETTERS.indexOf(ans);
+    return index >= 0 ? `${ans}. ${question.options[index]}` : ans;
   }
   if (group.type === 'match') {
-    const choice = group.choices?.find((c) => c.key === question.answer);
-    return choice ? `${choice.key} — ${choice.label}` : question.answer;
+    const choice = group.choices?.find((c) => c.key === ans);
+    return choice ? `${choice.key} — ${choice.label}` : ans;
   }
-  return question.answer;
+  return ans;
 }
 
 export function QuestionGroupView({
@@ -96,6 +100,9 @@ export function QuestionGroupView({
   onChange,
   submitted,
   contrastMode,
+  flagged,
+  onToggleFlag,
+  reviewByNumber,
 }: QuestionGroupViewProps) {
   const first = group.questions[0].n;
   const last = group.questions[group.questions.length - 1].n;
@@ -168,7 +175,12 @@ export function QuestionGroupView({
       <div className="space-y-3">
         {group.questions.map((question) => {
           const given = answers[question.n] ?? '';
-          const ok = submitted && isCorrect(group, question, given);
+          const serverReview = reviewByNumber?.[question.n];
+          const ok = submitted
+            ? serverReview
+              ? serverReview.correct
+              : isCorrect(group, question, given)
+            : false;
 
           const defaultFrame = isLight
             ? 'border-neutral-300 bg-white'
@@ -285,10 +297,31 @@ export function QuestionGroupView({
 
                   {submitted && !ok && (
                     <p className={isLight ? 'text-xs font-medium text-emerald-700' : 'text-xs text-emerald-700 dark:text-emerald-400'}>
-                      Правильный ответ: {correctAnswerLabel(group, question)}
+                      Правильный ответ: {serverReview ? serverReview.correctLabel : correctAnswerLabel(group, question)}
                     </p>
                   )}
                 </div>
+
+                {onToggleFlag && !submitted && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFlag(question.n)}
+                    aria-label={flagged?.[question.n] ? 'Снять отметку вопроса' : 'Отметить вопрос для проверки'}
+                    aria-pressed={Boolean(flagged?.[question.n])}
+                    title="Отметить для проверки"
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                      flagged?.[question.n]
+                        ? 'border-amber-400 bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                        : isLight
+                          ? 'border-neutral-200 text-neutral-400 hover:border-neutral-300 hover:text-neutral-700'
+                          : isDark
+                            ? 'border-white/10 text-zinc-500 hover:border-white/25 hover:text-zinc-200'
+                            : 'border-neutral-200 text-neutral-400 hover:text-neutral-700 dark:border-white/10 dark:text-zinc-500 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                  </button>
+                )}
 
                 {submitted &&
                   (ok ? (

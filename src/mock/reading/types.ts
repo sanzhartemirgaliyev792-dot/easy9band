@@ -41,3 +41,51 @@ export interface ReadingVariant {
   durationMinutes: number;
   parts: Part[];
 }
+
+export interface PublicMockQuestion {
+  n: number;
+  text: string;
+}
+
+export interface PublicMockGroup {
+  title: string;
+  instruction: string;
+  box?: string[];
+  input: InputKind;
+  options?: Option[];
+  mcqOptions?: Record<number, Option[]>;
+  questions: PublicMockQuestion[];
+}
+
+export interface PublicMockPart {
+  passage: Passage;
+  groups: PublicMockGroup[];
+}
+
+export interface PublicMockReadingVariant {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  parts: PublicMockPart[];
+}
+
+export interface MockReadingGradeItem {
+  n: number;
+  userAnswer: string;
+  correctAnswer: string;
+  correct: boolean;
+  partIndex: number;
+  evidenceParagraph?: string;
+  evidenceSnippet?: string;
+}
+
+export const READING_VARIANT_IDS = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'] as const;
+
+export interface MockReadingGradeResult {
+  variantId: string;
+  title: string;
+  score: number;
+  total: number;
+  band: number;
+  perQuestion: MockReadingGradeItem[];
+}

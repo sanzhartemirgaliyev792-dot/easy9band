@@ -183,13 +183,115 @@ interface EvaluateBody {
   wordCount?: number;
 }
 
+export interface EvaluateRequestMeta {
+  clientIp?: string;
+  clientId?: string;
+}
+
 export interface EvaluateResult {
   status: number;
   body: unknown;
 }
 
 const MAX_ESSAY_CHARS = 20_000;
+const MAX_ESSAY_WORDS = 800;
+const MIN_ESSAY_WORDS = 10;
 const MAX_PROMPT_CHARS = 6_000;
+
+const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 час
+const MAX_REQUESTS_PER_CLIENT_HOUR = 6;
+const MAX_REQUESTS_PER_RAW_IP_HOUR = 6;
+const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 220; // Запас на класс до ~35 учеников за одним школьным Wi-Fi
+
+const RETRY_DELAYS_MS = [2000, 5000] as const;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 16_000;
+
+export const SERVER_BUSY_MESSAGE =
+  'Сервер занят, ваш текст сохранён, нажмите «Повторить проверку»';
+
+const rateBuckets = new Map<string, number[]>();
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function normalizeClientIp(raw?: string): string {
+  if (!raw) return 'unknown';
+  const first = raw.split(',')[0]?.trim() ?? '';
+  return first.slice(0, 64) || 'unknown';
+}
+
+function normalizeClientId(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return /^[a-zA-Z0-9_-]{8,64}$/.test(trimmed) ? trimmed : null;
+}
+
+function pruneBucket(key: string, now: number): number[] {
+  const list = rateBuckets.get(key);
+  if (!list || list.length === 0) return [];
+  const fresh = list.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (fresh.length === 0) {
+    rateBuckets.delete(key);
+  } else {
+    rateBuckets.set(key, fresh);
+  }
+  return fresh;
+}
+
+function checkAndReserveQuota(meta: EvaluateRequestMeta | undefined): {
+  allowed: boolean;
+  reservedKeys: string[];
+  stamp: number;
+} {
+  const now = Date.now();
+  if (rateBuckets.size > 4000) {
+    for (const key of rateBuckets.keys()) {
+      pruneBucket(key, now);
+    }
+  }
+
+  const ip = normalizeClientIp(meta?.clientIp);
+  const clientId = normalizeClientId(meta?.clientId);
+  const checks: { key: string; limit: number }[] = [];
+
+  if (clientId) {
+    checks.push({ key: `client:${clientId}`, limit: MAX_REQUESTS_PER_CLIENT_HOUR });
+    if (ip !== 'unknown') {
+      checks.push({ key: `ip-nat:${ip}`, limit: MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR });
+    }
+  } else {
+    checks.push({ key: `ip:${ip}`, limit: MAX_REQUESTS_PER_RAW_IP_HOUR });
+  }
+
+  for (const item of checks) {
+    const entries = pruneBucket(item.key, now);
+    if (entries.length >= item.limit) {
+      return { allowed: false, reservedKeys: [], stamp: now };
+    }
+  }
+
+  const reservedKeys: string[] = [];
+  for (const item of checks) {
+    const entries = rateBuckets.get(item.key) ?? [];
+    entries.push(now);
+    rateBuckets.set(item.key, entries);
+    reservedKeys.push(item.key);
+  }
+
+  return { allowed: true, reservedKeys, stamp: now };
+}
+
+function releaseQuota(reservedKeys: string[], stamp: number): void {
+  for (const key of reservedKeys) {
+    const entries = rateBuckets.get(key);
+    if (!entries) continue;
+    const idx = entries.lastIndexOf(stamp);
+    if (idx >= 0) entries.splice(idx, 1);
+    if (entries.length === 0) rateBuckets.delete(key);
+  }
+}
 
 /** Приводит отдельный балл критерия к валидному шагу 0.5 (0.0–9.0) */
 function snapToHalf(value: number): number {
@@ -260,27 +362,110 @@ function getStatus(err: unknown): number {
   return 0;
 }
 
-export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateWithTimeout(
+  ai: GoogleGenAI,
+  modelName: string,
+  userPrompt: string,
+  systemInstruction: string,
+): Promise<{ text?: string }> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      const timeoutErr = new Error('Gemini request timeout') as Error & { status?: number };
+      timeoutErr.status = 504;
+      reject(timeoutErr);
+    }, GEMINI_ATTEMPT_TIMEOUT_MS);
+  });
+
   try {
-    const body = (rawBody ?? {}) as EvaluateBody;
+    return await Promise.race([
+      ai.models.generateContent({
+        model: modelName,
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+          responseMimeType: 'application/json',
+          responseSchema: RESPONSE_SCHEMA,
+          abortSignal: controller.signal,
+        },
+      }),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+export async function evaluateEssay(
+  rawBody: unknown,
+  meta?: EvaluateRequestMeta,
+): Promise<EvaluateResult> {
+  let reserved: { allowed: boolean; reservedKeys: string[]; stamp: number } | null = null;
+
+  try {
+    if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+      return { status: 400, body: { error: 'Пустой или некорректный запрос.' } };
+    }
+
+    const body = rawBody as EvaluateBody;
     const taskType = body.taskType === 'task1' ? 'task1' : 'task2';
     const topicPrompt = typeof body.topicPrompt === 'string' ? body.topicPrompt.trim() : '';
     const tableDataText = typeof body.tableDataText === 'string' ? body.tableDataText.trim() : '';
     const essayText = typeof body.essayText === 'string' ? body.essayText.trim() : '';
-    const wordCount = typeof body.wordCount === 'number' ? body.wordCount : 0;
+    const serverWordCount = countWords(essayText);
 
     if (!topicPrompt) {
       return { status: 400, body: { error: 'Укажите тему или задание эссе перед проверкой.' } };
     }
-    if (!essayText || essayText.length < 20) {
-      return { status: 400, body: { error: 'Текст эссе слишком короткий для объективной оценки.' } };
+    if (!essayText || serverWordCount < MIN_ESSAY_WORDS || essayText.length < 20) {
+      return {
+        status: 400,
+        body: { error: `Текст эссе пустой или слишком короткий (минимум ${MIN_ESSAY_WORDS} слов).` },
+      };
     }
-    if (essayText.length > MAX_ESSAY_CHARS || topicPrompt.length > MAX_PROMPT_CHARS || tableDataText.length > MAX_PROMPT_CHARS) {
-      return { status: 400, body: { error: 'Текст слишком длинный для проверки. Сократите его и попробуйте снова.' } };
+    if (serverWordCount > MAX_ESSAY_WORDS) {
+      return {
+        status: 400,
+        body: {
+          error: `Текст слишком длинный: ${serverWordCount} слов (максимум ${MAX_ESSAY_WORDS} слов). Сократите эссе и повторите проверку.`,
+        },
+      };
+    }
+    if (
+      essayText.length > MAX_ESSAY_CHARS ||
+      topicPrompt.length > MAX_PROMPT_CHARS ||
+      tableDataText.length > MAX_PROMPT_CHARS
+    ) {
+      return {
+        status: 400,
+        body: { error: 'Текст слишком длинный для проверки. Сократите его и попробуйте снова.' },
+      };
+    }
+
+    reserved = checkAndReserveQuota(meta);
+    if (!reserved.allowed) {
+      return {
+        status: 429,
+        body: {
+          error:
+            'Превышен лимит проверок: не более 6 проверок эссе в час. Пожалуйста, подождите перед следующей отправкой (ваш текст сохранён).',
+          rateLimited: true,
+        },
+      };
     }
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
+      releaseQuota(reserved.reservedKeys, reserved.stamp);
       console.error('GEMINI_API_KEY is not set on the server.');
       return {
         status: 500,
@@ -300,12 +485,16 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
     });
 
     const taskLabel =
-      taskType === 'task1' ? 'IELTS Writing Task 1 (Academic Report, min 150 words)' : 'IELTS Writing Task 2 (Essay, min 250 words)';
+      taskType === 'task1'
+        ? 'IELTS Writing Task 1 (Academic Report, min 150 words)'
+        : 'IELTS Writing Task 2 (Essay, min 250 words)';
     const userPrompt = [
       `Тип задания: ${taskLabel}`,
       `Тема:\n${topicPrompt}`,
-      tableDataText ? `Данные / схема / карта задания (сверяй факты в эссе с этим описанием):\n${tableDataText}` : '',
-      `Слов: ${wordCount}`,
+      tableDataText
+        ? `Данные / схема / карта задания (сверяй факты в эссе с этим описанием):\n${tableDataText}`
+        : '',
+      `Слов: ${serverWordCount}`,
       `Эссе:\n"""\n${essayText}\n"""`,
       'Оцени максимально строго по официальным критериям IELTS и обязательным лимитам (penalty caps). Сначала выяви и процитируй ограничения, мешающие следующему баллу (особенно Band 7.0+), а затем выставь точные баллы. Не вознаграждай простой безошибочный английский оценкой 7.0+.',
     ]
@@ -315,102 +504,73 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
     const baseInstruction = taskType === 'task1' ? TASK1_INSTRUCTION : TASK2_INSTRUCTION;
     const systemInstruction = baseInstruction + buildExamplesBlock(taskType);
 
-    let response;
+    const modelName = MODEL_CANDIDATES[0];
+    const maxAttempts = 1 + RETRY_DELAYS_MS.length;
     let lastError: unknown;
-    const maxAttemptsPerModel = 2;
 
-    for (const modelName of MODEL_CANDIDATES) {
-      let shouldTryNextModel = false;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const response = await generateWithTimeout(ai, modelName, userPrompt, systemInstruction);
+        const rawText = response?.text?.trim();
+        if (!rawText) {
+          throw new Error('Empty Gemini response');
+        }
+        const parsed = parseModelJson(rawText);
+        return { status: 200, body: normalizeScores(parsed) };
+      } catch (attemptErr: unknown) {
+        lastError = attemptErr;
+        const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
+        const errStatus = getStatus(attemptErr);
 
-      for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
-        try {
-          response = await ai.models.generateContent({
-            model: modelName,
-            contents: userPrompt,
-            config: {
-              systemInstruction,
-              temperature: 0.1,
-              maxOutputTokens: 8192,
-              responseMimeType: 'application/json',
-              responseSchema: RESPONSE_SCHEMA,
+        const isAuthError =
+          errStatus === 401 ||
+          errStatus === 403 ||
+          msg.includes('API_KEY_INVALID') ||
+          msg.includes('PERMISSION_DENIED');
+
+        if (isAuthError) {
+          releaseQuota(reserved.reservedKeys, reserved.stamp);
+          return {
+            status: errStatus || 401,
+            body: {
+              error: 'API-ключ Gemini недействителен или не имеет доступа к модели. Проверьте Settings → Secrets.',
             },
-          });
-          lastError = undefined;
-          break;
-        } catch (attemptErr: unknown) {
-          lastError = attemptErr;
-          const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
-          const errStatus = getStatus(attemptErr);
+          };
+        }
 
-          if (errStatus === 404 || msg.includes('404') || msg.includes('NOT_FOUND')) {
-            shouldTryNextModel = true;
-            break;
-          }
+        console.warn(`Gemini evaluate attempt ${attempt + 1}/${maxAttempts} failed:`, msg);
 
-          if (errStatus === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-            shouldTryNextModel = true;
-            break;
-          }
-
-          const isTransient503 =
-            errStatus === 503 || msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('overloaded');
-
-          if (isTransient503) {
-            if (attempt < maxAttemptsPerModel) {
-              await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
-              continue;
-            }
-            shouldTryNextModel = true;
-            break;
-          }
-
-          throw attemptErr;
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await sleep(RETRY_DELAYS_MS[attempt]);
+          continue;
         }
       }
-
-      if (response) break;
-      if (!shouldTryNextModel) break;
     }
 
-    if (!response && lastError) {
-      throw lastError;
-    }
-
-    const rawText = response?.text?.trim();
-    if (!rawText) {
-      return { status: 502, body: { error: 'Модель вернула пустой ответ. Попробуйте повторить проверку.' } };
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = parseModelJson(rawText);
-    } catch (parseErr) {
-      console.error('Failed to parse Gemini JSON:', parseErr, rawText.slice(0, 300));
-      return {
-        status: 502,
-        body: { error: 'Модель вернула некорректный формат ответа. Попробуйте повторить проверку.' },
-      };
-    }
-
-    return { status: 200, body: normalizeScores(parsed) };
+    releaseQuota(reserved.reservedKeys, reserved.stamp);
+    console.error(
+      'Evaluation failed after retries:',
+      lastError instanceof Error ? lastError.message : String(lastError),
+    );
+    return {
+      status: 503,
+      body: {
+        error: SERVER_BUSY_MESSAGE,
+        retriedOnServer: true,
+      },
+    };
   } catch (err: unknown) {
+    if (reserved?.allowed) {
+      releaseQuota(reserved.reservedKeys, reserved.stamp);
+    }
     const message = err instanceof Error ? err.message : String(err);
-    const status = getStatus(err);
-
-    console.error('Evaluation failed:', message);
-
-    if (status === 401 || status === 403 || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-      return {
-        status: status || 401,
-        body: { error: 'API-ключ Gemini недействителен или не имеет доступа к модели. Проверьте Settings → Secrets.' },
-      };
-    }
-    if (status === 429 || message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
-      return { status: 429, body: { error: 'Сервис сейчас перегружен запросами. Подождите немного и попробуйте снова.' } };
-    }
-    if (status === 503 || message.includes('503') || message.includes('UNAVAILABLE')) {
-      return { status: 503, body: { error: 'Сервис временно перегружен. Пожалуйста, повторите проверку через несколько секунд.' } };
-    }
-    return { status: 500, body: { error: 'Не удалось выполнить проверку. Пожалуйста, попробуйте ещё раз чуть позже.' } };
+    console.error('Evaluation unexpected failure:', message);
+    return {
+      status: 503,
+      body: {
+        error: SERVER_BUSY_MESSAGE,
+        retriedOnServer: true,
+      },
+    };
   }
 }

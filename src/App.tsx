@@ -4,6 +4,7 @@ import { HomeScreen, type ModuleTarget } from './components/HomeScreen';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Edit3,
   Loader2,
@@ -19,8 +20,19 @@ import type { EvaluationResult, IeltsTopic, TaskType } from './types/ielts';
 import { RubricModal } from './components/RubricModal';
 import { EvaluationPanel } from './components/EvaluationPanel';
 import { ListeningTest } from './components/ListeningTest';
+import { ExaminationScreen, hasActiveExamination } from './components/ExaminationScreen';
+import { SpeakingScreen } from './components/SpeakingScreen';
+import { AppButton, AppHeader, EmptyState, PageTransition, SurfaceCard } from './components/ui/DesignSystem';
 import ReadingScreen from './reading/ReadingScreen';
 import { pickUnseen } from './lib/topicBag';
+import { recordAttempt } from './lib/progress';
+import {
+  MAX_ESSAY_WORDS,
+  MIN_ESSAY_WORDS,
+  countEssayWords,
+  evaluateEssayRequest,
+} from './lib/evaluateClient';
+import { useBeforeUnload, useNowTick, useSavedIndicator } from './lib/useExamProtection';
 
 const DRAFT_STORAGE_PREFIX = 'ielts_essay_draft_';
 const RESULTS_STORAGE_KEY = 'ielts_evaluation_results_v1';
@@ -31,9 +43,7 @@ const TASK_CONFIG: Record<TaskType, { durationSeconds: number; minWords: number;
 };
 
 function countWords(text: string): number {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
-  return trimmed.split(/\s+/).length;
+  return countEssayWords(text);
 }
 
 function formatTimer(totalSeconds: number): string {
@@ -50,12 +60,13 @@ function formatTableForPrompt(topic: IeltsTopic): string {
   return `${headerLine}\n${rows}`;
 }
 
-type AppModule = 'home' | 'writing' | 'reading' | 'listening';
+type AppModule = 'home' | 'writing' | 'reading' | 'listening' | 'speaking' | 'examination';
 
 const MODULES: { id: AppModule; label: string }[] = [
   { id: 'writing', label: 'Writing' },
   { id: 'reading', label: 'Reading' },
   { id: 'listening', label: 'Listening' },
+  { id: 'speaking', label: 'Speaking' },
 ];
 function pickTopic(task: TaskType, avoidId?: string): IeltsTopic {
   const pool = IELTS_TOPICS_2026.filter((t) => t.taskType === task);
@@ -69,24 +80,28 @@ function pickTopic(task: TaskType, avoidId?: string): IeltsTopic {
 }
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<AppModule>('home');
+  const [activeModule, setActiveModule] = useState<AppModule>(() =>
+    hasActiveExamination() ? 'examination' : 'home',
+  );
   const [mode, setMode] = useState<'mock' | 'training'>('training');
   const [taskType, setTaskType] = useState<TaskType>('task2');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      const saved = localStorage.getItem('easy9band_theme');
+      const saved = localStorage.getItem('easy9band_theme_v2');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // ignore storage errors
     }
-    return 'dark';
+    return 'light';
   });
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem('easy9band_theme', theme);
+      localStorage.setItem('easy9band_theme_v2', theme);
     } catch {
       // ignore storage errors
     }
@@ -114,8 +129,12 @@ export default function App() {
     }
   });
 
-  const [secondsLeft, setSecondsLeft] = useState<number>(TASK_CONFIG.task2.durationSeconds);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
+  const [pausedSecondsByTask, setPausedSecondsByTask] = useState<Record<TaskType, number>>({
+    task1: TASK_CONFIG.task1.durationSeconds,
+    task2: TASK_CONFIG.task2.durationSeconds,
+  });
+  const [mobilePane, setMobilePane] = useState<'prompt' | 'editor' | 'review'>('prompt');
 
   const [isRubricOpen, setIsRubricOpen] = useState(false);
 
@@ -142,13 +161,31 @@ export default function App() {
 
   const evaluationRef = useRef<HTMLDivElement | null>(null);
 
+  const isTimerRunning = timerEndsAt !== null;
+  const timerNow = useNowTick(activeModule === 'writing' && mode === 'training' && isTimerRunning, 1000);
   const currentEssay = essayByTask[taskType];
   const wordCount = useMemo(() => countWords(currentEssay), [currentEssay]);
   const { minWords, durationSeconds } = TASK_CONFIG[taskType];
+  const secondsLeft =
+    timerEndsAt !== null
+      ? Math.max(0, Math.ceil((timerEndsAt - timerNow) / 1000))
+      : pausedSecondsByTask[taskType];
   const meetsMinWords = wordCount >= minWords;
+  const exceedsMaxWords = wordCount > MAX_ESSAY_WORDS;
   const isEvaluating = evaluatingTask === taskType;
   const evaluationError = errorsByTask[taskType];
   const evaluationResult = resultsByTask[taskType];
+
+  useBeforeUnload(
+    activeModule === 'writing' &&
+      mode === 'training' &&
+      (currentEssay.trim().length > 0 || isTimerRunning),
+  );
+
+  const { justSaved, savedTime } = useSavedIndicator(
+    `${taskType}:${currentEssay}`,
+    activeModule === 'writing' && mode === 'training',
+  );
 
   // Persist essay drafts safely
   useEffect(() => {
@@ -168,26 +205,22 @@ export default function App() {
     }
   }, [resultsByTask]);
 
-  // Countdown timer tick
+  // Auto-stop timer when deadline passes (sleep/background safe via Date.now())
   useEffect(() => {
-    if (!isTimerRunning) return;
-    const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setIsTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [isTimerRunning]);
+    if (timerEndsAt !== null && secondsLeft === 0) {
+      setTimerEndsAt(null);
+      setPausedSecondsByTask((prev) => ({ ...prev, [taskType]: 0 }));
+    }
+  }, [timerEndsAt, secondsLeft, taskType]);
 
   const handleTaskChange = (nextTask: TaskType) => {
     if (nextTask === taskType) return;
+    if (timerEndsAt !== null) {
+      const remaining = Math.max(0, Math.ceil((timerEndsAt - Date.now()) / 1000));
+      setPausedSecondsByTask((prev) => ({ ...prev, [taskType]: remaining }));
+      setTimerEndsAt(null);
+    }
     setTaskType(nextTask);
-    setIsTimerRunning(false);
-    setSecondsLeft(TASK_CONFIG[nextTask].durationSeconds);
     setIsCustomPromptMode(false);
   };
 
@@ -214,70 +247,92 @@ export default function App() {
       ...prev,
       [taskType]: value,
     }));
+    try {
+      localStorage.setItem(`${DRAFT_STORAGE_PREFIX}${taskType}`, value);
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleToggleTimer = () => {
+    if (timerEndsAt !== null) {
+      const remaining = Math.max(0, Math.ceil((timerEndsAt - Date.now()) / 1000));
+      setPausedSecondsByTask((prev) => ({ ...prev, [taskType]: remaining }));
+      setTimerEndsAt(null);
+      return;
+    }
+    const baseSeconds = pausedSecondsByTask[taskType];
+    if (baseSeconds <= 0) return;
+    setTimerEndsAt(Date.now() + baseSeconds * 1000);
   };
 
   const handleResetTimer = () => {
-    setIsTimerRunning(false);
-    setSecondsLeft(durationSeconds);
+    setTimerEndsAt(null);
+    setPausedSecondsByTask((prev) => ({ ...prev, [taskType]: durationSeconds }));
   };
 
   const handleEvaluate = async () => {
     const targetTask = taskType;
     const activePrompt = isCustomPromptMode ? customPromptText.trim() : selectedTopic.prompt;
+    const essaySnapshot = essayByTask[targetTask];
+    const words = countWords(essaySnapshot);
 
     if (!activePrompt) {
       setErrorsByTask((prev) => ({
         ...prev,
         [targetTask]: 'Введите формулировку темы эссе перед отправкой на проверку.',
       }));
+      if (window.innerWidth < 1024) setMobilePane('review');
       return;
     }
 
-    if (wordCount < 10) {
+    if (words < MIN_ESSAY_WORDS) {
       setErrorsByTask((prev) => ({
         ...prev,
-        [targetTask]: 'Напишите хотя бы 10 слов, чтобы экзаменатор мог оценить вашу работу.',
+        [targetTask]: `Напишите хотя бы ${MIN_ESSAY_WORDS} слов, чтобы экзаменатор мог оценить вашу работу.`,
       }));
+      if (window.innerWidth < 1024) setMobilePane('review');
+      return;
+    }
+
+    if (words > MAX_ESSAY_WORDS) {
+      setErrorsByTask((prev) => ({
+        ...prev,
+        [targetTask]: `Текст слишком длинный: ${words} слов (максимум ${MAX_ESSAY_WORDS} слов). Сократите эссе и повторите проверку.`,
+      }));
+      if (window.innerWidth < 1024) setMobilePane('review');
       return;
     }
 
     setEvaluatingTask(targetTask);
     setErrorsByTask((prev) => ({ ...prev, [targetTask]: null }));
 
-    if (window.innerWidth < 1024 && evaluationRef.current) {
-      window.setTimeout(() => {
-        evaluationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
+    if (window.innerWidth < 1024) {
+      setMobilePane('review');
     }
 
     try {
-      const response = await fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          taskType: targetTask,
-          topicPrompt: activePrompt,
-          tableDataText: !isCustomPromptMode ? formatTableForPrompt(selectedTopic) : '',
-          essayText: currentEssay,
-          wordCount,
-        }),
+      const nextEval = await evaluateEssayRequest({
+        taskType: targetTask,
+        topicPrompt: activePrompt,
+        tableDataText: !isCustomPromptMode ? formatTableForPrompt(selectedTopic) : '',
+        essayText: essaySnapshot,
+        wordCount: words,
       });
-
-      const payload = await response.json().catch(() => null);
-
-      if (!response.ok || !payload) {
-        throw new Error(payload?.error || `Ошибка сервера (${response.status})`);
-      }
 
       setResultsByTask((prev) => ({
         ...prev,
-        [targetTask]: payload as EvaluationResult,
+        [targetTask]: nextEval,
       }));
+      recordAttempt({
+        module: 'writing',
+        mode: 'training',
+        band: nextEval.overallBand,
+        label: `Training ${targetTask === 'task1' ? 'Task 1' : 'Task 2'} (${words} слов)`,
+      });
 
-      if (window.innerWidth < 1024 && evaluationRef.current) {
-        window.setTimeout(() => {
-          evaluationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 80);
+      if (window.innerWidth < 1024) {
+        setMobilePane('review');
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка при проверке эссе.';
@@ -295,23 +350,43 @@ export default function App() {
   const timerIsLow = secondsLeft > 0 && secondsLeft <= 120;
   const timerExpired = secondsLeft === 0;
   const wordProgressPercent = Math.min(100, Math.round((wordCount / minWords) * 100));
+  if (activeModule === 'examination') {
+    return (
+      <ExaminationScreen
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onExit={() => {
+          setMode('training');
+          setActiveModule('home');
+        }}
+      />
+    );
+  }
+
   if (activeModule === 'home') {
-  return (
-    <HomeScreen
-      theme={theme}
-      onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-      onStartModule={(mod, m) => {
-  setMode(m);
-  setActiveModule(mod);
-}}
-    />
-  );
-}
+    return (
+      <HomeScreen
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onStartModule={(mod, m) => {
+          setMode(m);
+          setActiveModule(mod);
+        }}
+        onStartSpeaking={() => {
+          setMode('training');
+          setActiveModule('speaking');
+        }}
+        onStartExamination={() => setActiveModule('examination')}
+      />
+    );
+  }
 
   if (mode === 'mock') {
       if (activeModule === 'reading') {
     return (
       <MockReading
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onExit={() => {
           setMode('training');
           setActiveModule('home');
@@ -322,6 +397,8 @@ export default function App() {
       if (activeModule === 'writing') {
     return (
       <MockWriting
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onExit={() => {
           setMode('training');
           setActiveModule('home');
@@ -335,7 +412,7 @@ export default function App() {
         <ListeningTest
           isMock
           theme={theme}
-          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          onToggleTheme={toggleTheme}
           onExit={() => {
             setMode('training');
             setActiveModule('home');
@@ -345,42 +422,41 @@ export default function App() {
     );
   }
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-white text-black dark:bg-[#09090B] dark:text-zinc-100">
-        <p className="text-lg">Mock test: {activeModule} (скоро)</p>
-        <button
-          type="button"
-          onClick={() => { setMode('training'); setActiveModule('home'); }}
-          className="rounded-lg border px-4 py-2"
-        >
-          Назад
-        </button>
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[var(--surface-canvas)] text-[var(--text-primary)]">
+        <EmptyState
+          title={`Mock: ${activeModule}`}
+          description="Этот раздел доступен в учебном режиме Training."
+          actionLabel="Вернуться в меню"
+          onAction={() => {
+            setMode('training');
+            setActiveModule('home');
+          }}
+        />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white text-black dark:bg-[#09090B] dark:text-[#F4F4F5] flex flex-col">
-      {/* Three-zone Top Navigation Bar */}
-      <header className="border-b border-neutral-200 dark:border-white/[0.07] bg-white/90 dark:bg-[#09090B]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8 h-16">
-         <div className="flex items-center gap-3 shrink-0">
-  <button
-    type="button"
-    onClick={() => setActiveModule('home')}
-    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-200 sm:text-sm dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap cursor-pointer"
-  >
-    <ArrowLeft className="h-4 w-4" />
-    <span>Назад</span>
-  </button>
-  <span className="font-display text-base sm:text-lg font-semibold tracking-tight whitespace-nowrap">
-    easy9band
-  </span>
-</div>
-
+    <div className="min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] flex flex-col transition-colors">
+      {/* Unified Top Navigation Bar */}
+      <AppHeader
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        left={
+          <AppButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setActiveModule('home')}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Назад</span>
+          </AppButton>
+        }
+        center={
           <div
             role="tablist"
             aria-label="Раздел IELTS"
-            className="flex items-center gap-1 rounded-lg border border-neutral-200 dark:border-white/[0.09] bg-neutral-100 dark:bg-white/[0.03] p-1"
+            className="w-full sm:w-auto flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-slate-100 dark:bg-[#15151A] p-1"
           >
             {MODULES.map((module) => (
               <button
@@ -389,75 +465,93 @@ export default function App() {
                 role="tab"
                 aria-selected={activeModule === module.id}
                 onClick={() => setActiveModule(module.id)}
-                className={`rounded-md px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial rounded-lg px-3 sm:px-4 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   activeModule === module.id
-                    ? 'bg-white text-black shadow-xs dark:bg-white/[0.1] dark:text-zinc-100'
-                    : 'text-neutral-700 hover:text-black dark:text-zinc-400 dark:hover:text-zinc-100'
+                    ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                    : 'text-slate-700 hover:text-slate-950 dark:text-zinc-200 dark:hover:text-white'
                 }`}
               >
                 {module.label}
               </button>
             ))}
           </div>
+        }
+        right={
+          activeModule === 'writing' ? (
+            <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-700 dark:text-zinc-200 mr-1">
+              <a
+                href="#editor-section"
+                className="transition-colors hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
+              >
+                Тренажёр
+              </a>
+              <a
+                href="#evaluation-section"
+                className="transition-colors hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0"
+              >
+                Разбор
+              </a>
+              <button
+                type="button"
+                onClick={() => setIsRubricOpen(true)}
+                className="transition-colors hover:text-slate-950 dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Шкала IELTS
+              </button>
+            </nav>
+          ) : null
+        }
+      />
 
-          <div className="flex items-center gap-4">
-            {activeModule === 'writing' ? (
-              <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-neutral-700 dark:text-zinc-400">
-                <a
-                  href="#editor-section"
-                  className="transition-colors hover:text-neutral-950 dark:hover:text-zinc-100 whitespace-nowrap shrink-0"
-                >
-                  Тренажер
-                </a>
-                <a
-                  href="#evaluation-section"
-                  className="transition-colors hover:text-neutral-950 dark:hover:text-zinc-100 whitespace-nowrap shrink-0"
-                >
-                  Разбор
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setIsRubricOpen(true)}
-                  className="transition-colors hover:text-neutral-950 dark:hover:text-zinc-100 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Шкала IELTS
-                </button>
-              </nav>
-            ) : (
-              <div className="hidden md:block w-[200px]" aria-hidden="true" />
-            )}
+      {/* Active Workspace with smooth transitions */}
+      <PageTransition transitionKey={activeModule} className="flex-1 flex flex-col">
+        {activeModule === 'reading' && <ReadingScreen />}
+        {activeModule === 'listening' && (
+          <ListeningTest
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        )}
+        {activeModule === 'speaking' && <SpeakingScreen />}
 
-            <button
-              type="button"
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-200 sm:text-sm dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap shrink-0"
-            >
-              {theme === 'dark' ? 'Light' : 'Dark'}
-            </button>
+        {activeModule === 'writing' && (
+          <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          {/* Mobile Tab Bar (< lg): Задание / Ответ / Разбор */}
+          <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-neutral-200 bg-neutral-100 p-1 lg:hidden dark:border-white/[0.08] dark:bg-[#111114]">
+            {(
+              [
+                { id: 'prompt', label: 'Задание' },
+                { id: 'editor', label: `Ответ (${wordCount})` },
+                { id: 'review', label: isEvaluating ? 'Проверка…' : 'Разбор' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMobilePane(tab.id)}
+                className={`rounded-lg py-2 px-2 text-xs font-medium transition-colors cursor-pointer ${
+                  mobilePane === tab.id
+                    ? 'bg-white text-neutral-950 shadow-xs dark:bg-white/[0.12] dark:text-zinc-100'
+                    : 'text-neutral-700 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-        </div>
-      </header>
 
-      {/* Main Two-Column Studio Workspace */}
-      {activeModule === 'reading' && <ReadingScreen />}
-      {activeModule === 'listening' && (
-        <ListeningTest
-          theme={theme}
-          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        />
-      )}
-
-      {activeModule === 'writing' && (
-        <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 bg-white text-black dark:bg-transparent dark:text-inherit">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             {/* Left Column: Writing Workspace */}
-            <section id="editor-section" className="lg:col-span-7 space-y-5">
+            <section
+              id="editor-section"
+              className={`lg:col-span-7 space-y-5 ${mobilePane === 'review' ? 'hidden lg:block' : 'block'}`}
+            >
               {/* Toolbar: Task 1 / Task 2 Segmented Switcher & Random Topic Button */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div
                   role="tablist"
                   aria-label="Выбор задания IELTS Writing"
-                  className="inline-flex items-center rounded-xl border border-neutral-200 bg-neutral-100 dark:border-white/[0.08] dark:bg-[#111114] p-1 self-start"
+                  className="inline-flex items-center rounded-xl border border-neutral-200 bg-neutral-100 dark:border-white/[0.08] dark:bg-[#111114] p-1 self-start max-w-full overflow-x-auto"
                 >
                   {(['task1', 'task2'] as const).map((type) => {
                     const active = taskType === type;
@@ -469,7 +563,7 @@ export default function App() {
                         aria-selected={active}
                         type="button"
                         onClick={() => handleTaskChange(type)}
-                        className={`min-h-[38px] rounded-lg px-4 py-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`min-h-[38px] rounded-lg px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'bg-white text-neutral-950 shadow-xs dark:bg-white/[0.1] dark:text-zinc-100'
                             : 'text-neutral-700 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -486,21 +580,25 @@ export default function App() {
                   })}
                 </div>
 
-                <button
-                  type="button"
+                <AppButton
+                  variant="secondary"
                   onClick={handleRandomTopic}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2 text-xs sm:text-sm font-medium text-neutral-900 transition-colors hover:bg-neutral-100 dark:border-white/[0.1] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 whitespace-nowrap shrink-0 cursor-pointer"
+                  className={mobilePane === 'editor' ? 'hidden lg:inline-flex' : 'inline-flex'}
                 >
-                  <Shuffle className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  <span>Сгенерировать случайную тему эссе</span>
-                </button>
+                  <Shuffle className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span>Случайная тема</span>
+                </AppButton>
               </div>
 
               {/* Topic Prompt Container */}
-              <div className="rounded-2xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-[#111114] p-5 sm:p-6 space-y-4">
+              <SurfaceCard
+                className={`space-y-4 ${
+                  mobilePane === 'prompt' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-600 dark:text-zinc-400">
-                    <span className="text-neutral-950 dark:text-zinc-200 font-medium">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-zinc-200">
+                    <span className="text-slate-950 dark:text-white font-semibold">
                       {isCustomPromptMode ? 'Пользовательская тема' : selectedTopic.category}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -509,14 +607,10 @@ export default function App() {
                     <span>IELTS 2026</span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleToggleCustomPrompt}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-700 transition-colors hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-100 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
+                  <AppButton variant="ghost" size="sm" onClick={handleToggleCustomPrompt}>
                     <Edit3 className="h-3.5 w-3.5" />
                     <span>{isCustomPromptMode ? 'Вернуть тему из базы' : 'Ввести свою тему'}</span>
-                  </button>
+                  </AppButton>
                 </div>
 
                 {isCustomPromptMode ? (
@@ -525,11 +619,11 @@ export default function App() {
                     onChange={(e) => setCustomPromptText(e.target.value)}
                     rows={3}
                     placeholder="Вставьте формулировку задания IELTS Writing сюда…"
-                    className="w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm leading-relaxed text-neutral-950 placeholder:text-neutral-400 dark:border-white/[0.1] dark:bg-[#09090B] dark:text-zinc-100 dark:placeholder:text-zinc-600 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    className="w-full rounded-xl border border-slate-300 bg-white p-3.5 text-base leading-relaxed text-slate-950 placeholder:text-slate-400 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-zinc-100 dark:placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
                 ) : (
                   <>
-                    <p className="text-[15px] sm:text-base leading-[1.65] text-neutral-950 dark:text-zinc-100">
+                    <p className="text-base sm:text-[17px] leading-[1.7] text-slate-950 dark:text-zinc-100">
                       {selectedTopic.prompt}
                     </p>
 
@@ -570,10 +664,22 @@ export default function App() {
                     )}
                   </>
                 )}
-              </div>
+
+                <AppButton
+                  variant="primary"
+                  onClick={() => setMobilePane('editor')}
+                  className="lg:hidden w-full"
+                >
+                  Перейти к написанию ответа
+                </AppButton>
+              </SurfaceCard>
 
               {/* Editor Container: Timer + Word Count + Textarea + Primary CTA */}
-              <div className="rounded-2xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-[#111114] overflow-hidden">
+              <div
+                className={`rounded-2xl border border-slate-200 bg-white dark:border-white/[0.12] dark:bg-[#111114] overflow-hidden shadow-xs ${
+                  mobilePane === 'editor' ? 'block' : 'hidden lg:block'
+                }`}
+              >
                 {/* Timer & Word Count Control Strip */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/[0.07] px-4 sm:px-6 py-3.5">
                   {/* Timer Controls */}
@@ -598,7 +704,7 @@ export default function App() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setIsTimerRunning((prev) => !prev)}
+                        onClick={handleToggleTimer}
                         disabled={timerExpired}
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900 transition-colors hover:bg-neutral-200 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
                       >
@@ -628,13 +734,25 @@ export default function App() {
 
                   {/* Live Word Count */}
                   <div className="flex items-center justify-between sm:justify-end gap-3">
-                    <div className="text-xs text-neutral-700 dark:text-zinc-400 flex items-center gap-2">
-                      <span className="font-mono-tabular text-sm font-semibold text-neutral-950 dark:text-zinc-100">
+                    <div className="text-xs text-neutral-700 dark:text-zinc-400 flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-mono-tabular text-sm font-semibold ${
+                          exceedsMaxWords
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-neutral-950 dark:text-zinc-100'
+                        }`}
+                      >
                         {wordCount}
                       </span>
-                      <span className="font-mono-tabular text-neutral-600 dark:text-zinc-500">/ {minWords}+ слов</span>
+                      <span className="font-mono-tabular text-neutral-600 dark:text-zinc-500">
+                        / {minWords}+ слов
+                      </span>
                       <span aria-hidden="true">·</span>
-                      {meetsMinWords ? (
+                      {exceedsMaxWords ? (
+                        <span className="text-red-600 dark:text-red-400 font-medium">
+                          Лимит {MAX_ESSAY_WORDS} слов превышен
+                        </span>
+                      ) : meetsMinWords ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Объем достигнут
@@ -650,7 +768,7 @@ export default function App() {
                 <div className="h-0.5 w-full bg-neutral-200 dark:bg-white/[0.04]">
                   <div
                     className={`h-full transition-all duration-200 ${
-                      meetsMinWords ? 'bg-emerald-500' : 'bg-blue-500'
+                      exceedsMaxWords ? 'bg-red-500' : meetsMinWords ? 'bg-emerald-500' : 'bg-blue-500'
                     }`}
                     style={{ width: `${wordProgressPercent}%` }}
                   />
@@ -677,8 +795,8 @@ export default function App() {
 
                 {/* Bottom Action Bar */}
                 <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 border-t border-neutral-200 bg-neutral-50 dark:border-white/[0.07] dark:bg-[#0D0D10] px-4 sm:px-6 py-4">
-                  <div className="flex items-center justify-between sm:justify-start gap-4">
-                    {currentEssay.trim().length > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3">
+                    {currentEssay.trim().length > 0 && (
                       <button
                         type="button"
                         onClick={() => handleEssayChange('')}
@@ -687,24 +805,35 @@ export default function App() {
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Очистить текст</span>
                       </button>
-                    ) : (
-                      <span className="text-xs text-neutral-600 dark:text-zinc-500">Черновик сохраняется автоматически</span>
                     )}
+
+                    <span
+                      aria-live="polite"
+                      className={`inline-flex items-center gap-1 text-sm transition-colors ${
+                        justSaved
+                          ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                          : 'text-slate-600 dark:text-zinc-200'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Сохранено{savedTime ? ` · ${savedTime}` : ''}</span>
+                    </span>
 
                     <button
                       type="button"
                       onClick={() => setIsRubricOpen(true)}
-                      className="md:hidden text-xs font-medium text-neutral-700 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-200 underline underline-offset-4"
+                      className="lg:hidden text-sm font-medium text-slate-700 hover:text-slate-950 dark:text-zinc-200 dark:hover:text-white underline underline-offset-4"
                     >
                       Шкала IELTS
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleEvaluate}
+                  <AppButton
+                    variant="primary"
+                    size="lg"
+                    onClick={() => void handleEvaluate()}
                     disabled={isEvaluating}
-                    className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="w-full sm:w-auto"
                   >
                     {isEvaluating ? (
                       <>
@@ -717,13 +846,16 @@ export default function App() {
                         <span>Проверить эссе</span>
                       </>
                     )}
-                  </button>
+                  </AppButton>
                 </div>
               </div>
             </section>
 
             {/* Right Column: Examiner Feedback & Band 8.5 Rewrite */}
-            <div ref={evaluationRef} className="lg:col-span-5">
+            <div
+              ref={evaluationRef}
+              className={`lg:col-span-5 ${mobilePane === 'review' ? 'block' : 'hidden lg:block'}`}
+            >
               <EvaluationPanel
                 taskType={taskType}
                 wordCount={wordCount}
@@ -733,11 +865,14 @@ export default function App() {
                 resultsByTask={resultsByTask}
                 onSelectTask={handleTaskChange}
                 onClearResults={handleClearResults}
+                onRetry={() => void handleEvaluate()}
+                feedbackContext={`training-writing-${taskType}`}
               />
             </div>
           </div>
-        </main>
-      )}
+          </main>
+        )}
+      </PageTransition>
 
       <RubricModal isOpen={isRubricOpen} onClose={() => setIsRubricOpen(false)} />
     </div>

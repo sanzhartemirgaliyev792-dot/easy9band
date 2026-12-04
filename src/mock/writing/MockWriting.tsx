@@ -1,14 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, Loader2, Maximize2, X } from 'lucide-react';
+import { Check, Clock, Maximize2, X } from 'lucide-react';
 import { WRITING_VARIANTS } from './variants';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
+import { FeedbackForm } from '../../components/FeedbackForm';
+import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import { ThemeToggleButton } from '../../components/ThemeToggleButton';
+import {
+  AppButton,
+  AppHeader,
+  BrandLogo,
+  LoadingState,
+  PageTransition,
+  SurfaceCard,
+} from '../../components/ui/DesignSystem';
+import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
+import {
+  MAX_ESSAY_WORDS,
+  MIN_ESSAY_WORDS,
+  countEssayWords,
+  evaluateEssayRequest,
+} from '../../lib/evaluateClient';
+import { useBeforeUnload, useNowTick, useSavedIndicator } from '../../lib/useExamProtection';
 import type { EvaluationResult, TaskType } from '../../types/ielts';
 import type { WritingVariant } from './types';
 
 const SCOPE = 'mock-writing';
 const STORAGE_KEY = 'mock_writing_attempt';
 const MIN_WORDS: Record<TaskType, number> = { task1: 150, task2: 250 };
+
+export interface WritingExamSession {
+  variantId: string;
+  endsAt: number;
+  initialEssays: Record<TaskType, string>;
+  onUpdateEssays?: (essays: Record<TaskType, string>) => void;
+  onCompleteSection: (essays: Record<TaskType, string>) => void;
+}
 
 type Essays = Record<TaskType, string>;
 type Results = Record<TaskType, EvaluationResult | null>;
@@ -45,8 +72,7 @@ function loadSaved(variantId: string): Saved {
 }
 
 function countWords(text: string): number {
-  const t = text.trim();
-  return t ? t.split(/\s+/).length : 0;
+  return countEssayWords(text);
 }
 
 const fmtTime = (sec: number) =>
@@ -60,8 +86,26 @@ function writingOverall(task1: number, task2: number): number {
 
 const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
 
-export function MockWriting({ onExit }: { onExit: () => void }) {
+export function MockWriting({
+  onExit,
+  examSession,
+  theme,
+  onToggleTheme,
+}: {
+  onExit: () => void;
+  examSession?: WritingExamSession;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
+}) {
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
+  const activeTheme = theme ?? localTheme;
+  const handleToggleTheme =
+    onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
+
   const [variant, setVariant] = useState<WritingVariant>(() => {
+    if (examSession) {
+      return WRITING_VARIANTS.find((v) => v.id === examSession.variantId) ?? WRITING_VARIANTS[0];
+    }
     const saved = readRawSaved();
     if (saved && (saved.endsAt !== null || saved.submitted)) {
       return WRITING_VARIANTS.find((v) => v.id === saved.variantId) ?? pickVariant(SCOPE, WRITING_VARIANTS);
@@ -74,6 +118,9 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
     <MockWritingRun
       key={`${variant.id}-${run}`}
       variant={variant}
+      examSession={examSession}
+      theme={activeTheme}
+      onToggleTheme={handleToggleTheme}
       onExit={onExit}
       onRestart={() => {
         setVariant((prev) => pickVariant(SCOPE, WRITING_VARIANTS, prev.id));
@@ -85,76 +132,119 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
 
 function MockWritingRun({
   variant,
+  examSession,
+  theme,
+  onToggleTheme,
   onExit,
   onRestart,
 }: {
   variant: WritingVariant;
+  examSession?: WritingExamSession;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
   onExit: () => void;
   onRestart: () => void;
 }) {
+  const isExam = Boolean(examSession);
   const DURATION_SEC = variant.durationMinutes * 60;
   const [saved] = useState<Saved>(() => loadSaved(variant.id));
-  const [endsAt, setEndsAt] = useState<number | null>(saved.endsAt);
-  const [essays, setEssays] = useState<Essays>(saved.essays);
-  const [submitted, setSubmitted] = useState(saved.submitted);
-  const [results, setResults] = useState<Results>(saved.results);
+  const [endsAt, setEndsAt] = useState<number | null>(
+    examSession ? examSession.endsAt : saved.endsAt,
+  );
+  const [essays, setEssays] = useState<Essays>(
+    examSession ? examSession.initialEssays : saved.essays,
+  );
+  const [submitted, setSubmitted] = useState(isExam ? false : saved.submitted);
+  const [results, setResults] = useState<Results>(isExam ? { task1: null, task2: null } : saved.results);
   const [errors, setErrors] = useState<Errors>({ task1: null, task2: null });
   const [evaluating, setEvaluating] = useState<Record<TaskType, boolean>>({ task1: false, task2: false });
   const [activeTask, setActiveTask] = useState<TaskType>('task1');
+  const [mobilePane, setMobilePane] = useState<'prompt' | 'editor'>('prompt');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const now = useNowTick(Boolean(endsAt && !submitted), 1000);
+  useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
+  const { justSaved, savedTime } = useSavedIndicator(
+    JSON.stringify(essays),
+    Boolean((endsAt !== null || isExam) && !submitted),
+  );
 
   const essaysRef = useRef(essays);
   essaysRef.current = essays;
   const submittedRef = useRef(submitted);
   submittedRef.current = submitted;
+  const examSessionRef = useRef(examSession);
+  examSessionRef.current = examSession;
+  const firstSyncRef = useRef(true);
 
   useEffect(() => {
+    if (isExam) {
+      if (firstSyncRef.current) {
+        firstSyncRef.current = false;
+        return;
+      }
+      examSessionRef.current?.onUpdateEssays?.(essays);
+      return;
+    }
     if (!endsAt && !submitted) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, essays, submitted, results }));
     } catch {
       // ignore
     }
-  }, [variant.id, endsAt, essays, submitted, results]);
+  }, [isExam, variant.id, endsAt, essays, submitted, results]);
 
   // как только работа сдана, вариант считается пройденным
   useEffect(() => {
     if (submitted) markVariantSeen(SCOPE, variant.id);
   }, [submitted, variant.id]);
 
+  // Запись итогового Writing Overall в общую историю прогресса (только standalone Mock)
   useEffect(() => {
-    if (!endsAt || submitted) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [endsAt, submitted]);
+    if (isExam) return;
+    const b1 = results.task1?.overallBand;
+    const b2 = results.task2?.overallBand;
+    if (!submitted || typeof b1 !== 'number' || typeof b2 !== 'number') return;
+    recordAttempt({
+      dedupeKey: `mock-writing:${variant.id}:${endsAt ?? 'done'}`,
+      module: 'writing',
+      mode: 'mock',
+      band: writingOverall(b1, b2),
+      label: `Mock Writing · ${variant.title}`,
+    });
+  }, [isExam, submitted, results.task1, results.task2, variant.id, variant.title, endsAt]);
+
+  // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
   const evaluate = async (task: TaskType) => {
     const text = essaysRef.current[task];
     const words = countWords(text);
-    if (words < 10) {
-      setErrors((p) => ({ ...p, [task]: 'Эссе слишком короткое для проверки (меньше 10 слов).' }));
+    if (words < MIN_ESSAY_WORDS) {
+      setErrors((p) => ({
+        ...p,
+        [task]: `Эссе слишком короткое для проверки (меньше ${MIN_ESSAY_WORDS} слов).`,
+      }));
+      return;
+    }
+    if (words > MAX_ESSAY_WORDS) {
+      setErrors((p) => ({
+        ...p,
+        [task]: `Текст слишком длинный: ${words} слов (максимум ${MAX_ESSAY_WORDS} слов).`,
+      }));
       return;
     }
     const cfg = task === 'task1' ? variant.task1 : variant.task2;
     setEvaluating((p) => ({ ...p, [task]: true }));
     setErrors((p) => ({ ...p, [task]: null }));
     try {
-      const response = await fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          taskType: task,
-          topicPrompt: cfg.prompt,
-          tableDataText: cfg.dataText ?? '',
-          essayText: text,
-          wordCount: words,
-        }),
+      const payload = await evaluateEssayRequest({
+        taskType: task,
+        topicPrompt: cfg.prompt,
+        tableDataText: cfg.dataText ?? '',
+        essayText: text,
+        wordCount: words,
       });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload) throw new Error(payload?.error || `Ошибка сервера (${response.status})`);
-      setResults((p) => ({ ...p, [task]: payload as EvaluationResult }));
+      setResults((p) => ({ ...p, [task]: payload }));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка при проверке эссе.';
       setErrors((p) => ({ ...p, [task]: message }));
@@ -166,6 +256,12 @@ function MockWritingRun({
   const finishTest = () => {
     if (submittedRef.current) return;
     submittedRef.current = true;
+    markVariantSeen(SCOPE, variant.id);
+    if (examSessionRef.current) {
+      setSubmitted(true);
+      examSessionRef.current.onCompleteSection(essaysRef.current);
+      return;
+    }
     setSubmitted(true);
     // два отдельных запроса, чтобы не упереться в таймаут Vercel
     void evaluate('task1');
@@ -181,7 +277,7 @@ function MockWritingRun({
   // если страницу обновили после сдачи, а результата нет — повторяем проверку
   const resumed = useRef(false);
   useEffect(() => {
-    if (resumed.current || !saved.submitted) return;
+    if (isExam || resumed.current || !saved.submitted) return;
     resumed.current = true;
     (['task1', 'task2'] as const).forEach((t) => {
       if (!saved.results[t]) void evaluate(t);
@@ -194,9 +290,24 @@ function MockWritingRun({
   const words2 = countWords(essays.task2);
 
   const start = () => {
-    const t = Date.now();
-    setNow(t);
-    setEndsAt(t + DURATION_SEC * 1000);
+    setEndsAt(Date.now() + DURATION_SEC * 1000);
+  };
+
+  const handleEssayChange = (task: TaskType, value: string) => {
+    setEssays((prev) => {
+      const next = { ...prev, [task]: value };
+      if (!isExam) {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ variantId: variant.id, endsAt, essays: next, submitted, results }),
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
   };
 
   const handleSubmit = () => {
@@ -212,130 +323,137 @@ function MockWritingRun({
     onRestart();
   };
 
-  const shell = 'min-h-screen bg-white text-black dark:bg-[#09090B] dark:text-[#F4F4F5]';
-  const card = 'rounded-2xl border border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#111114]';
+  const shell =
+    'min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors';
+  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#111114]';
 
-  /* ---------- Стартовый экран ---------- */
-  if (!endsAt && !submitted) {
+  /* ---------- Стартовый экран (только для standalone Mock) ---------- */
+  if (!isExam && !endsAt && !submitted) {
     return (
       <div className={`${shell} flex items-center justify-center p-6`}>
-        <div className={`${card} max-w-lg w-full p-8 space-y-5`}>
-          <h1 className="font-display text-2xl font-semibold">IELTS Academic Writing — Mock Test</h1>
-          <ul className="space-y-1.5 text-sm text-neutral-700 dark:text-zinc-400">
+        <SurfaceCard className="max-w-lg w-full space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">
+                easy9band · Строгий экзамен
+              </p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-slate-950 dark:text-white">
+                Mock Writing (Academic)
+              </h1>
+            </div>
+            <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+          </div>
+          <ul className="space-y-2.5 text-base text-slate-700 dark:text-zinc-200">
             <li>• Случайный экзаменационный вариант: Task 1 (минимум 150 слов) и Task 2 (минимум 250 слов)</li>
             <li>• {variant.durationMinutes} минут на оба задания без паузы и подсказок (рекомендуем: 20 мин на Task 1 и 40 мин на Task 2)</li>
             <li>• Текст сохраняется автоматически, при перезагрузке страницы таймер не сбрасывается</li>
-            <li>• По окончании времени работа сдаётся автоматически и проверяется по официальным критериям IELTS</li>
+            <li>• По окончании времени работа сдаётся автоматически и проверяется по строгим критериям IELTS</li>
           </ul>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={start}
-              className="flex-1 rounded-xl bg-blue-600 px-5 py-3 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
-            >
+          <div className="flex gap-3 pt-1">
+            <AppButton variant="primary" size="lg" onClick={start} className="flex-1">
               Начать тест
-            </button>
-            <button
-              type="button"
-              onClick={onExit}
-              className="rounded-xl border border-neutral-300 dark:border-white/[0.1] px-5 py-3 text-sm cursor-pointer"
-            >
+            </AppButton>
+            <AppButton variant="secondary" size="lg" onClick={onExit}>
               Назад
-            </button>
+            </AppButton>
           </div>
-        </div>
+        </SurfaceCard>
       </div>
     );
   }
 
-  /* ---------- Результаты ---------- */
-  if (submitted) {
+  /* ---------- Результаты (только для standalone Mock) ---------- */
+  if (submitted && !isExam) {
     const anyLoading = evaluating.task1 || evaluating.task2;
-    return (
-      <div className={`${shell} p-4 sm:p-8`}>
-        <div className="mx-auto max-w-3xl space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-display text-xl font-semibold">{variant.title}: результаты</h1>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={restart}
-                className="rounded-lg border border-neutral-300 dark:border-white/[0.1] px-4 py-2 text-sm cursor-pointer"
-              >
-                Пройти заново
-              </button>
-              <button
-                type="button"
-                onClick={onExit}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
-              >
-                В меню
-              </button>
-            </div>
-          </div>
+    const b1 = results.task1?.overallBand;
+    const b2 = results.task2?.overallBand;
+    const both = typeof b1 === 'number' && typeof b2 === 'number';
+    const overall = both ? writingOverall(b1, b2) : null;
+    const previousBand =
+      overall !== null
+        ? getPreviousBandForModule('writing', overall, `mock-writing:${variant.id}:${endsAt ?? 'done'}`)
+        : null;
 
-          {anyLoading && (
-            <p className="inline-flex items-center gap-2 text-sm text-neutral-600 dark:text-zinc-400">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Проверяем работу, это может занять до минуты…
-            </p>
+    const writingBars: ResultBreakdownBar[] =
+      both && b1 !== undefined && b2 !== undefined
+        ? [
+            {
+              label: 'Task 1 · Отчёт (33%)',
+              valueLabel: `${fmtBand(b1)} / 9.0`,
+              percent: Math.round((b1 / 9) * 100),
+              toneBand: b1,
+            },
+            {
+              label: 'Task 2 · Эссе (67%)',
+              valueLabel: `${fmtBand(b2)} / 9.0`,
+              percent: Math.round((b2 / 9) * 100),
+              toneBand: b2,
+            },
+          ]
+        : [];
+
+    return (
+      <div className={shell}>
+        <AppHeader
+          maxWidthClass="max-w-5xl"
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          right={
+            <div className="flex items-center gap-2">
+              <AppButton variant="secondary" size="sm" onClick={restart}>
+                Новый вариант
+              </AppButton>
+              <AppButton variant="primary" size="sm" onClick={onExit}>
+                В меню
+              </AppButton>
+            </div>
+          }
+        />
+
+        <PageTransition transitionKey="mock-writing-results" className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+          {anyLoading && !both && (
+            <LoadingState label="Проверяем Task 1 и Task 2, это может занять до минуты…" />
           )}
 
           {(['task1', 'task2'] as const).some((t) => !results[t] && !evaluating[t]) && (
-            <div className="flex flex-wrap gap-2">
+            <SurfaceCard className="border-amber-500/40 bg-amber-50/50 dark:bg-amber-500/[0.08] space-y-3">
               {(['task1', 'task2'] as const).map(
                 (t) =>
-                  !results[t] &&
+                  errors[t] &&
                   !evaluating[t] && (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => void evaluate(t)}
-                      className="rounded-lg border border-neutral-300 dark:border-white/[0.1] px-3 py-1.5 text-xs cursor-pointer"
-                    >
-                      Повторить проверку {t === 'task1' ? 'Task 1' : 'Task 2'}
-                    </button>
+                    <p key={t} className="text-sm sm:text-base text-red-700 dark:text-red-300">
+                      <span className="font-semibold">{t === 'task1' ? 'Task 1' : 'Task 2'}:</span> {errors[t]}
+                    </p>
                   ),
               )}
-            </div>
-          )}
-
-          {(() => {
-            const b1 = results.task1?.overallBand;
-            const b2 = results.task2?.overallBand;
-            const both = typeof b1 === 'number' && typeof b2 === 'number';
-            return (
-              <div className={`${card} p-6 sm:p-8 text-center space-y-3`}>
-                <p className="text-sm font-medium text-neutral-600 dark:text-zinc-400">Writing Overall</p>
-                {both ? (
-                  <>
-                    <p className="font-display text-6xl font-semibold text-blue-600 dark:text-blue-400">
-                      {fmtBand(writingOverall(b1, b2))}
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm">
-                      <span>
-                        Task 1: <span className="font-semibold">{fmtBand(b1)}</span>
-                        <span className="text-neutral-500"> · 1/3 балла</span>
-                      </span>
-                      <span>
-                        Task 2: <span className="font-semibold">{fmtBand(b2)}</span>
-                        <span className="text-neutral-500"> · 2/3 балла</span>
-                      </span>
-                    </div>
-                    <p className="text-xs text-neutral-500 dark:text-zinc-500">
-                      Как на экзамене: Task 2 весит вдвое больше Task 1. Подробный разбор каждого эссе ниже.
-                    </p>
-                  </>
-                ) : anyLoading ? (
-                  <p className="text-sm text-neutral-600 dark:text-zinc-400">Считаем итоговый балл…</p>
-                ) : (
-                  <p className="text-sm text-neutral-600 dark:text-zinc-400">
-                    Overall появится, когда проверены оба задания. Если одно не проверилось, нажмите «Повторить проверку».
-                  </p>
+              <div className="flex flex-wrap gap-2">
+                {(['task1', 'task2'] as const).map(
+                  (t) =>
+                    !results[t] &&
+                    !evaluating[t] && (
+                      <AppButton
+                        key={t}
+                        variant="primary"
+                        size="sm"
+                        onClick={() => void evaluate(t)}
+                      >
+                        Повторить проверку {t === 'task1' ? 'Task 1' : 'Task 2'}
+                      </AppButton>
+                    ),
                 )}
               </div>
-            );
-          })()}
+            </SurfaceCard>
+          )}
+
+          {both && overall !== null && (
+            <ResultHeroCard
+              title={`Результат Mock Writing · ${variant.title}`}
+              badgeText="Task 1 (1/3) + Task 2 (2/3)"
+              band={overall}
+              previousBand={previousBand}
+              bars={writingBars}
+            />
+          )}
 
           <EvaluationPanel
             taskType={activeTask}
@@ -345,8 +463,14 @@ function MockWritingRun({
             result={results[activeTask]}
             resultsByTask={results}
             onSelectTask={setActiveTask}
+            onRetry={() => void evaluate(activeTask)}
           />
-        </div>
+
+          <FeedbackForm
+            context="mock-writing"
+            contrastMode={theme === 'dark' ? 'white-on-black' : 'black-on-white'}
+          />
+        </PageTransition>
       </div>
     );
   }
@@ -357,30 +481,51 @@ function MockWritingRun({
   const min = MIN_WORDS[activeTask];
   const timerLow = secondsLeft <= 300;
 
+  const exceedsLimit = words > MAX_ESSAY_WORDS;
+
   return (
     <div className={`${shell} flex h-screen flex-col`}>
-      <header className="flex items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/[0.07] px-4 py-3">
-        <div className="w-16" aria-hidden="true" />
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-3 sm:px-5 py-2.5 sm:py-3">
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-zinc-200">
+          <BrandLogo className="hidden sm:inline" />
+          <span className="hidden sm:inline font-medium text-slate-500 dark:text-zinc-300">· Writing</span>
+          <span
+            aria-live="polite"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-normal ${
+              justSaved
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
+                : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-white/[0.1] dark:bg-white/[0.03] dark:text-zinc-400'
+            }`}
+          >
+            <Check className="h-3 w-3" />
+            <span>Сохранено{savedTime ? ` · ${savedTime}` : ''}</span>
+          </span>
+        </div>
 
         <div
-          className={`inline-flex items-center gap-2 font-mono-tabular text-lg font-semibold ${
-            timerLow ? 'text-red-600 dark:text-red-400' : ''
+          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 font-mono-tabular text-sm sm:text-base font-semibold ${
+            timerLow
+              ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
+              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100'
           }`}
         >
           <Clock className="h-4 w-4" />
           {fmtTime(secondsLeft)}
         </div>
 
-        <button
-          type="button"
-          onClick={handleSubmit}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
-        >
-          Сдать работу
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+          <button
+            type="button"
+            onClick={handleSubmit}
+            className="rounded-lg bg-blue-600 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-blue-500 cursor-pointer whitespace-nowrap"
+          >
+            Сдать работу
+          </button>
+        </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 border-b border-neutral-200 dark:border-white/[0.07] px-4 py-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#09090B] px-3 sm:px-4 py-2.5 sm:py-3">
         {(['task1', 'task2'] as const).map((t) => {
           const active = t === activeTask;
           const count = t === 'task1' ? words1 : words2;
@@ -389,16 +534,16 @@ function MockWritingRun({
               key={t}
               type="button"
               onClick={() => setActiveTask(t)}
-              className={`flex w-full items-center justify-center gap-3 rounded-xl border px-4 py-3.5 text-base font-semibold transition-colors cursor-pointer ${
+              className={`flex w-full items-center justify-center gap-2 sm:gap-3 rounded-xl border px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base font-semibold transition-colors cursor-pointer ${
                 active
-                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
-                  : 'border-neutral-300 bg-neutral-100 text-neutral-800 hover:bg-neutral-200 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]'
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
               }`}
             >
               <span>{t === 'task1' ? 'Task 1' : 'Task 2'}</span>
               <span
                 className={`font-mono-tabular text-xs font-medium ${
-                  active ? 'text-white/80' : 'text-neutral-500 dark:text-zinc-400'
+                  active ? 'text-white/85' : 'text-slate-500 dark:text-zinc-400'
                 }`}
               >
                 {count} слов
@@ -408,50 +553,104 @@ function MockWritingRun({
         })}
       </div>
 
+      {/* Мобильный переключатель Задание / Ответ (< lg) */}
+      <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5 lg:hidden dark:border-white/[0.08] dark:bg-[#0D0D10]">
+        <button
+          type="button"
+          onClick={() => setMobilePane('prompt')}
+          className={`rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            mobilePane === 'prompt'
+              ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.12] dark:text-zinc-100'
+              : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+          }`}
+        >
+          Задание
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('editor')}
+          className={`rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            mobilePane === 'editor'
+              ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.12] dark:text-zinc-100'
+              : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+          }`}
+        >
+          Ответ ({words} слов)
+        </button>
+      </div>
+
       <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
-        <section className="p-5 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-neutral-200 dark:border-white/[0.07]">
-          <h2 className="font-display text-lg font-semibold">
+        <section
+          className={`bg-white dark:bg-[#09090B] p-4 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
+            mobilePane === 'prompt' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <h2 className="font-display text-xl font-semibold text-slate-950 dark:text-white">
             {activeTask === 'task1' ? 'Writing Task 1' : 'Writing Task 2'}
           </h2>
-          <p className="whitespace-pre-line text-[15px] leading-[1.7]">{cfg.prompt}</p>
+          <p className="whitespace-pre-line text-base sm:text-[17px] leading-[1.78] text-slate-950 dark:text-zinc-100">
+            {cfg.prompt}
+          </p>
           {cfg.imageSrc && (
             <div className="relative group w-full max-w-2xl">
               <button
                 type="button"
                 onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
                 aria-label="Увеличить изображение задания"
-                className="block w-full overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <img src={cfg.imageSrc} alt={cfg.imageAlt ?? ''} className="w-full h-auto rounded-lg" />
               </button>
               <button
                 type="button"
                 onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs text-neutral-600 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
                 <span>Открыть график / схему крупнее</span>
               </button>
             </div>
           )}
-          <p className="text-sm text-neutral-600 dark:text-zinc-400">
+          <p className="text-sm text-slate-600 dark:text-zinc-400">
             {activeTask === 'task1'
               ? 'Write at least 150 words.'
               : 'Give reasons for your answer and include any relevant examples from your own knowledge or experience. Write at least 250 words.'}
           </p>
+
+          <button
+            type="button"
+            onClick={() => setMobilePane('editor')}
+            className="lg:hidden w-full rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
+          >
+            Перейти к написанию ответа
+          </button>
         </section>
 
-        <section className="flex flex-col p-5 sm:p-8 lg:overflow-hidden">
+        <section
+          className={`flex-col bg-[#F8FAFC] dark:bg-[#0D0D10] p-4 sm:p-8 lg:overflow-hidden ${
+            mobilePane === 'editor' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           <textarea
             value={essays[activeTask]}
-            onChange={(e) => setEssays((p) => ({ ...p, [activeTask]: e.target.value }))}
+            onChange={(e) => handleEssayChange(activeTask, e.target.value)}
             spellCheck={false}
             placeholder="Пишите ответ здесь…"
-            className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-neutral-300 bg-white p-4 text-[15px] leading-[1.75] placeholder:text-neutral-400 dark:border-white/[0.1] dark:bg-[#111114] dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-slate-300 bg-white p-4 text-base leading-[1.78] text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
-          <p className="mt-2 text-xs text-neutral-600 dark:text-zinc-400 font-mono-tabular">
-            {words} / {min}+ слов
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p
+              className={`font-mono-tabular ${
+                exceedsLimit ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-slate-600 dark:text-zinc-400'
+              }`}
+            >
+              {words} / {min}+ слов{exceedsLimit ? ` (макс. ${MAX_ESSAY_WORDS})` : ''}
+            </p>
+            <span className="inline-flex items-center gap-1 text-slate-600 dark:text-zinc-400">
+              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              Автосохранение активно
+            </span>
+          </div>
         </section>
       </main>
 
@@ -470,7 +669,7 @@ function MockWritingRun({
               type="button"
               onClick={() => setZoomedImage(null)}
               aria-label="Закрыть просмотр"
-              className="absolute right-3 top-3 rounded-lg border border-neutral-300 bg-white/90 p-1.5 text-neutral-800 hover:bg-neutral-100 cursor-pointer"
+              className="absolute right-3 top-3 rounded-lg border border-slate-300 bg-white/90 p-1.5 text-slate-800 hover:bg-slate-100 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -483,18 +682,20 @@ function MockWritingRun({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
         >
           <div className={`${card} max-w-sm w-full p-6 space-y-4 shadow-xl`}>
-            <h2 className="font-display text-lg font-semibold">Сдать работу?</h2>
-            <p className="text-sm text-neutral-700 dark:text-zinc-400">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-zinc-100">
+              Сдать работу?
+            </h2>
+            <p className="text-sm text-slate-700 dark:text-zinc-300">
               Вернуться к редактированию текста после отправки на проверку будет нельзя.
             </p>
             <div className="flex justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmingSubmit(false)}
-                className="rounded-lg border border-neutral-300 dark:border-white/[0.1] px-4 py-2 text-sm cursor-pointer"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-white/[0.14] dark:text-zinc-200 dark:hover:bg-white/[0.06] cursor-pointer"
               >
                 Отмена
               </button>

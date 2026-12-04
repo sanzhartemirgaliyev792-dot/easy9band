@@ -6,7 +6,7 @@ export function normalizeAnswer(value: string): string {
 }
 
 export function isCorrect(group: QuestionGroup, question: Question, given: string | undefined): boolean {
-  if (!given) return false;
+  if (!given || !question.answer) return false;
 
   if (group.type === 'gap') {
     const normalizedGiven = normalizeAnswer(given);
@@ -36,4 +36,13 @@ export function bandFromRaw(raw: number, table: BandTable): number {
     if (raw >= minRaw) return band;
   }
   return raw >= 2 ? 2 : raw >= 1 ? 1 : 0;
+}
+
+/** Округление среднего балла IELTS до ближайших 0.5 (.25 -> .5, .75 -> +1.0) */
+export function roundToHalfBand(value: number): number {
+  return Math.round(value * 2 + 1e-9) / 2;
+}
+
+export function examOverallBand(listening: number, reading: number, writing: number): number {
+  return roundToHalfBand((listening + reading + writing) / 3);
 }

@@ -8,18 +8,6 @@ export const LISTENING_SECTIONS: ListeningSection[] = [
     title: 'Part 1',
     context: "Sarah's Health & Fitness Club · Membership Form & Lifestyle Questionnaire (Questions 1–10)",
     speakers: { Receptionist: 'female', Harry: 'male' },
-    images: [
-      {
-        title: 'Questions 1–5 · Membership Form',
-        src: '/assets/aistudio/_ED8EF04B-4FA3-4FDA-B620-33395E983765__836f8160.png',
-        alt: "Section 1 Questions 1-5: Sarah's Health and Fitness Club Membership Form",
-      },
-      {
-        title: 'Questions 6–10 · Lifestyle Questionnaire',
-        src: '/assets/aistudio/_F488F78F-63C4-44B4-8353-9597D0791838__15b62bdf.png',
-        alt: 'Section 1 Questions 6-10: Lifestyle questionnaire',
-      },
-    ],
     script: [],
     groups: [
       {
@@ -76,18 +64,6 @@ export const LISTENING_SECTIONS: ListeningSection[] = [
     title: 'Part 2',
     context: 'Hotel Event Briefing · Duties & General Instructions (Questions 11–20)',
     speakers: { Manager: 'male' },
-    images: [
-      {
-        title: 'Questions 11–14 · Multiple Choice',
-        src: '/assets/aistudio/_5F11DC15-0AE8-4F31-A499-C4C1C4BE4464__bfaa8ffb.png',
-        alt: 'Section 2 Questions 11-14: Hotel event multiple choice',
-      },
-      {
-        title: 'Questions 15–20 · Staff Jobs & General Instructions',
-        src: '/assets/aistudio/_BFF8F507-4F0F-44DE-9D8B-CAA755DC79AF__6a325e57.png',
-        alt: 'Section 2 Questions 15-20: Staff jobs and general instructions',
-      },
-    ],
     script: [],
     groups: [
       {
@@ -170,14 +146,9 @@ export const LISTENING_SECTIONS: ListeningSection[] = [
     speakers: { Alan: 'male', Melanie: 'female' },
     images: [
       {
-        title: 'Questions 21–25 · Production & Recycling Flow Chart',
-        src: '/assets/aistudio/_E1DA0A87-C953-4C14-A55C-AA79C962722A__c3bf5b4a.png',
+        title: 'Схема процесса · Questions 21–25',
+        src: '/mock/listening/paper-cycle.svg',
         alt: 'Section 3 Questions 21-25: Paper production and recycling flow chart',
-      },
-      {
-        title: 'Questions 26–30 · Assignment Questions',
-        src: '/assets/aistudio/_90A40977-7D33-4C3C-AF0F-E9D3586CAB3D__f8111e30.png',
-        alt: 'Section 3 Questions 26-30: Assignment questions',
       },
     ],
     script: [],
@@ -240,13 +211,6 @@ export const LISTENING_SECTIONS: ListeningSection[] = [
     title: 'Part 4',
     context: 'Academic Lecture · Facts About Hair & Health (Questions 31–40)',
     speakers: { Lecturer: 'male' },
-    images: [
-      {
-        title: 'Questions 31–40 · Facts About Hair & Health Summary',
-        src: '/assets/aistudio/_868BB150-75F4-452C-943B-C273C3F34AA7__fed33ff2.png',
-        alt: 'Section 4 Questions 31-40: Facts about hair and health summary',
-      },
-    ],
     script: [],
     groups: [
       {

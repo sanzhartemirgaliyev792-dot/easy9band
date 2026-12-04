@@ -14,5 +14,11 @@ export type PublicPassage = {
 export type GradeResult = {
   correct: number;
   total: number;
-  perQuestion: { number: number; correct: boolean }[];
+  perQuestion: {
+    number: number;
+    correct: boolean;
+    correctAnswer: string;
+    evidenceParagraph?: string;
+    explanation?: string;
+  }[];
 };

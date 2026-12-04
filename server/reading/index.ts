@@ -52,7 +52,13 @@ export type PublicPassage = {
 export type GradeResult = {
   correct: number;
   total: number;
-  perQuestion: { number: number; correct: boolean }[];
+  perQuestion: {
+    number: number;
+    correct: boolean;
+    correctAnswer: string;
+    evidenceParagraph?: string;
+    explanation?: string;
+  }[];
 };
 
 const passages = rawPassages as unknown as Passage[];
@@ -115,19 +121,24 @@ export function gradePassage(passage: Passage, answers: Record<number, string>):
   const perQuestion = passage.questions.map((q) => {
     const rawUserAnswer = answers[q.number] ?? "";
     const normalizedUser = normalize(rawUserAnswer);
+    const meta = {
+      correctAnswer: q.answer,
+      evidenceParagraph: q.evidenceParagraph,
+      explanation: q.explanation,
+    };
 
     if (!normalizedUser) {
-      return { number: q.number, correct: false };
+      return { number: q.number, correct: false, ...meta };
     }
 
     if (q.type === "completion" && countWords(normalizedUser) > q.maxWords) {
-      return { number: q.number, correct: false };
+      return { number: q.number, correct: false, ...meta };
     }
 
     const allowed = [q.answer, ...(q.acceptedAnswers ?? [])].map((item) => normalize(item));
     const isCorrect = allowed.includes(normalizedUser);
 
-    return { number: q.number, correct: isCorrect };
+    return { number: q.number, correct: isCorrect, ...meta };
   });
 
   const correct = perQuestion.filter((item) => item.correct).length;

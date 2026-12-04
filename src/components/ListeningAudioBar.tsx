@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Contrast,
   ExternalLink,
   Headphones,
   Loader2,
@@ -12,6 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { loadYouTubeIframeApi, type YTPlayer } from '../lib/youtubeApi';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 export type ContrastMode = 'black-on-white' | 'white-on-black';
 
@@ -360,15 +360,7 @@ export function ListeningAudioBar({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleContrast}
-            title="Переключить контрастность (чёрным по белому / белым по чёрному)"
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${controlBtnClass}`}
-          >
-            <Contrast className="h-3.5 w-3.5" />
-            <span>{isDark ? 'Белым по чёрному' : 'Чёрным по белому'}</span>
-          </button>
+          <ThemeToggleButton theme={isDark ? 'dark' : 'light'} onToggle={onToggleContrast} />
         </div>
 
         {/* Bottom Row: Start/Play button · Read-only Progress Indicator · Volume */}
@@ -397,7 +389,7 @@ export function ListeningAudioBar({
             ) : (
               <>
                 <Play className="h-4 w-4" />
-                <span>{hasStarted ? 'Продолжить' : 'Start Audio'}</span>
+                <span>{hasStarted ? 'Продолжить' : 'Начать аудио'}</span>
               </>
             )}
           </button>

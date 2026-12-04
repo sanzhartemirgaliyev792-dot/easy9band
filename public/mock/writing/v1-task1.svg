@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 460" width="820" height="460" role="img" aria-label="Grouped Bar Chart: Residential Solar Electricity Generation (TWh), 2005–2020">
+  <rect width="820" height="460" fill="#ffffff" />
+  <text x="64" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#0f172a">
+    Residential Solar Electricity Output in Four European Countries (TWh)
+  </text>
+  <text x="64" y="54" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" fill="#475569">
+    Comparison of annual household generation in 2005, 2010, 2015, and 2020
+  </text>
+
+  <!-- Gridlines & Y-axis labels (0 to 50 TWh, plot y=380 down to y=90, scale = 5.8px per TWh) -->
+  <g stroke="#e2e8f0" stroke-width="1">
+    <line x1="64" y1="380" x2="770" y2="380" stroke="#64748b" />
+    <line x1="64" y1="322" x2="770" y2="322" />
+    <line x1="64" y1="264" x2="770" y2="264" />
+    <line x1="64" y1="206" x2="770" y2="206" />
+    <line x1="64" y1="148" x2="770" y2="148" />
+    <line x1="64" y1="90" x2="770" y2="90" />
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="12" fill="#334155" text-anchor="end">
+    <text x="54" y="384">0</text>
+    <text x="54" y="326">10</text>
+    <text x="54" y="268">20</text>
+    <text x="54" y="210">30</text>
+    <text x="54" y="152">40</text>
+    <text x="54" y="94">50</text>
+  </g>
+  <text x="20" y="235" transform="rotate(-90 20 235)" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">
+    Terawatt-hours (TWh)
+  </text>
+
+  <!-- Legend -->
+  <g transform="translate(220, 68)" font-family="system-ui, sans-serif" font-size="12" fill="#1e293b">
+    <rect x="0" y="0" width="12" height="12" rx="2" fill="#94a3b8" />
+    <text x="17" y="10">2005</text>
+    <rect x="75" y="0" width="12" height="12" rx="2" fill="#60a5fa" />
+    <text x="92" y="10">2010</text>
+    <rect x="150" y="0" width="12" height="12" rx="2" fill="#2563eb" />
+    <text x="167" y="10">2015</text>
+    <rect x="225" y="0" width="12" height="12" rx="2" fill="#0f172a" />
+    <text x="242" y="10">2020</text>
+  </g>
+
+  <!-- Group 1: Germany (2, 12, 39, 49) -->
+  <g transform="translate(96, 0)">
+    <rect x="0" y="368.4" width="28" height="11.6" fill="#94a3b8" />
+    <rect x="32" y="310.4" width="28" height="69.6" fill="#60a5fa" />
+    <rect x="64" y="153.8" width="28" height="226.2" fill="#2563eb" />
+    <rect x="96" y="95.8" width="28" height="284.2" fill="#0f172a" />
+    <g font-family="ui-monospace, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">
+      <text x="14" y="363">2</text>
+      <text x="46" y="305">12</text>
+      <text x="78" y="148">39</text>
+      <text x="110" y="90">49</text>
+    </g>
+    <text x="62" y="405" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle">Germany</text>
+  </g>
+
+  <!-- Group 2: Spain (1, 7, 14, 21) -->
+  <g transform="translate(268, 0)">
+    <rect x="0" y="374.2" width="28" height="5.8" fill="#94a3b8" />
+    <rect x="32" y="339.4" width="28" height="40.6" fill="#60a5fa" />
+    <rect x="64" y="298.8" width="28" height="81.2" fill="#2563eb" />
+    <rect x="96" y="258.2" width="28" height="121.8" fill="#0f172a" />
+    <g font-family="ui-monospace, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">
+      <text x="14" y="369">1</text>
+      <text x="46" y="334">7</text>
+      <text x="78" y="293">14</text>
+      <text x="110" y="252">21</text>
+    </g>
+    <text x="62" y="405" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle">Spain</text>
+  </g>
+
+  <!-- Group 3: Italy (0.5, 5, 23, 25) -->
+  <g transform="translate(440, 0)">
+    <rect x="0" y="377.1" width="28" height="2.9" fill="#94a3b8" />
+    <rect x="32" y="351.0" width="28" height="29.0" fill="#60a5fa" />
+    <rect x="64" y="246.6" width="28" height="133.4" fill="#2563eb" />
+    <rect x="96" y="235.0" width="28" height="145.0" fill="#0f172a" />
+    <g font-family="ui-monospace, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">
+      <text x="14" y="372">0.5</text>
+      <text x="46" y="345">5</text>
+      <text x="78" y="241">23</text>
+      <text x="110" y="229">25</text>
+    </g>
+    <text x="62" y="405" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle">Italy</text>
+  </g>
+
+  <!-- Group 4: Netherlands (0.4, 1, 8, 17) -->
+  <g transform="translate(612, 0)">
+    <rect x="0" y="377.7" width="28" height="2.3" fill="#94a3b8" />
+    <rect x="32" y="374.2" width="28" height="5.8" fill="#60a5fa" />
+    <rect x="64" y="333.6" width="28" height="46.4" fill="#2563eb" />
+    <rect x="96" y="281.4" width="28" height="98.6" fill="#0f172a" />
+    <g font-family="ui-monospace, monospace" font-size="10.5" fill="#1e293b" text-anchor="middle">
+      <text x="14" y="372">0.4</text>
+      <text x="46" y="369">1</text>
+      <text x="78" y="328">8</text>
+      <text x="110" y="275">17</text>
+    </g>
+    <text x="62" y="405" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle">Netherlands</text>
+  </g>
+</svg>

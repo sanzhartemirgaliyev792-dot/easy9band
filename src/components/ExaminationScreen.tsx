@@ -1,0 +1,1109 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Headphones,
+  PenTool,
+  Printer,
+  RotateCcw,
+  User,
+  XCircle,
+} from 'lucide-react';
+import { ListeningTest, type ListeningExamGrade } from './ListeningTest';
+import { MockReading } from '../mock/reading/MockReading';
+import {
+  READING_VARIANT_IDS,
+  type MockReadingGradeResult,
+} from '../mock/reading/types';
+import { MockWriting } from '../mock/writing/MockWriting';
+import { WRITING_VARIANTS } from '../mock/writing/variants';
+import { EvaluationPanel } from './EvaluationPanel';
+import { BandConversionTable } from './BandConversionTable';
+import { FeedbackForm } from './FeedbackForm';
+import { ResultHeroCard } from './ResultHeroCard';
+import { ThemeToggleButton } from './ThemeToggleButton';
+import {
+  AppButton,
+  AppHeader,
+  BrandLogo,
+  LoadingState,
+  PageTransition,
+  SurfaceCard,
+} from './ui/DesignSystem';
+import { MAX_ESSAY_WORDS, MIN_ESSAY_WORDS, evaluateEssayRequest } from '../lib/evaluateClient';
+import { formatBandValue, getPreviousBandForModule, recordAttempt } from '../lib/progress';
+import { examOverallBand, roundToHalfBand } from '../lib/scoring';
+import { useBeforeUnload } from '../lib/useExamProtection';
+import { pickVariant } from '../lib/variantPicker';
+import type { EvaluationResult, TaskType } from '../types/ielts';
+
+export const EXAM_STORAGE_KEY = 'easy9band_examination_v1';
+
+const LISTENING_DURATION_MS = (30 + 2) * 60 * 1000;
+const READING_DURATION_MS = 60 * 60 * 1000;
+const WRITING_DURATION_MS = 60 * 60 * 1000;
+
+export type ExamStage =
+  | 'setup'
+  | 'listening'
+  | 'pause_reading'
+  | 'reading'
+  | 'pause_writing'
+  | 'writing'
+  | 'results';
+
+interface StudentInfo {
+  fullName: string;
+  group: string;
+}
+
+interface ExaminationState {
+  stage: ExamStage;
+  student: StudentInfo;
+  startedAt: number | null;
+  completedAt: number | null;
+  sectionEndsAt: number | null;
+  readingVariantId: string;
+  writingVariantId: string;
+  listeningAnswers: Record<number, string>;
+  listeningFlagged: Record<number, boolean>;
+  listeningGrade: ListeningExamGrade | null;
+  readingAnswers: Record<number, string>;
+  readingFlagged: Record<number, boolean>;
+  readingHighlights: Record<string, string[]>;
+  readingGrade: MockReadingGradeResult | null;
+  writingEssays: Record<TaskType, string>;
+  writingResults: Record<TaskType, EvaluationResult | null>;
+}
+
+const ACTIVE_STAGES: ExamStage[] = [
+  'listening',
+  'pause_reading',
+  'reading',
+  'pause_writing',
+  'writing',
+];
+
+function createEmptyExamState(): ExaminationState {
+  return {
+    stage: 'setup',
+    student: { fullName: '', group: '' },
+    startedAt: null,
+    completedAt: null,
+    sectionEndsAt: null,
+    readingVariantId: pickVariant(
+      'mock-reading',
+      READING_VARIANT_IDS.map((id) => ({ id })),
+    ).id,
+    writingVariantId: pickVariant('mock-writing', WRITING_VARIANTS).id,
+    listeningAnswers: {},
+    listeningFlagged: {},
+    listeningGrade: null,
+    readingAnswers: {},
+    readingFlagged: {},
+    readingHighlights: {},
+    readingGrade: null,
+    writingEssays: { task1: '', task2: '' },
+    writingResults: { task1: null, task2: null },
+  };
+}
+
+export function loadExaminationState(): ExaminationState | null {
+  try {
+    const raw = localStorage.getItem(EXAM_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as ExaminationState;
+  } catch {
+    return null;
+  }
+}
+
+export function hasActiveExamination(): boolean {
+  const saved = loadExaminationState();
+  return Boolean(saved && ACTIVE_STAGES.includes(saved.stage));
+}
+
+function saveExaminationState(state: ExaminationState) {
+  try {
+    localStorage.setItem(EXAM_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function countWords(text: string): number {
+  const t = text.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+function zeroEvaluation(taskType: TaskType): EvaluationResult {
+  const firstName = taskType === 'task1' ? 'Task Achievement' : 'Task Response';
+  return {
+    overallBand: 0,
+    cefrLevel: 'A2',
+    examinerSummary:
+      'Ответ не был написан (менее 10 слов). По правилам IELTS за невыполненное задание выставляется Band 0.0.',
+    criteria: [
+      { name: firstName, band: 0, feedback: 'Недостаточно текста для оценки выполнения задания.' },
+      { name: 'Coherence & Cohesion', band: 0, feedback: 'Структура и связность отсутствуют.' },
+      { name: 'Lexical Resource', band: 0, feedback: 'Недостаточно лексики для оценки.' },
+      { name: 'Grammatical Range & Accuracy', band: 0, feedback: 'Недостаточно предложений для оценки.' },
+    ],
+    corrections: [],
+    rewrittenEssay: '',
+    rewriteHighlights: [],
+  };
+}
+
+function writingOverall(task1: number, task2: number): number {
+  return roundToHalfBand((task1 + 2 * task2) / 3);
+}
+
+export function ExaminationScreen({
+  onExit,
+  theme,
+  onToggleTheme,
+}: {
+  onExit: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
+}) {
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
+  const activeTheme = theme ?? localTheme;
+  const handleToggleTheme =
+    onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
+
+  const [state, setState] = useState<ExaminationState>(() => {
+    const saved = loadExaminationState();
+    if (saved) return saved;
+    return createEmptyExamState();
+  });
+  const [nameInput, setNameInput] = useState(state.student.fullName);
+  const [groupInput, setGroupInput] = useState(state.student.group);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const [writingEvalLoading, setWritingEvalLoading] = useState<Record<TaskType, boolean>>({
+    task1: false,
+    task2: false,
+  });
+  const [writingEvalError, setWritingEvalError] = useState<Record<TaskType, string | null>>({
+    task1: null,
+    task2: null,
+  });
+  const [reviewTab, setReviewTab] = useState<'listening' | 'reading' | 'writing'>('listening');
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong'>('all');
+  const [activeWritingTask, setActiveWritingTask] = useState<TaskType>('task1');
+  const [copiedReport, setCopiedReport] = useState(false);
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const evalTriggeredRef = useRef<Record<TaskType, boolean>>({ task1: false, task2: false });
+
+  useBeforeUnload(state.stage === 'pause_reading' || state.stage === 'pause_writing');
+
+  useEffect(() => {
+    saveExaminationState(state);
+  }, [state]);
+
+  const evaluateWritingTask = useCallback(async (task: TaskType) => {
+    const current = stateRef.current;
+    if (current.writingResults[task]) return;
+
+    const essayText = current.writingEssays[task] ?? '';
+    const words = countWords(essayText);
+
+    if (words < MIN_ESSAY_WORDS) {
+      setState((prev) => ({
+        ...prev,
+        writingResults: { ...prev.writingResults, [task]: zeroEvaluation(task) },
+      }));
+      return;
+    }
+
+    if (words > MAX_ESSAY_WORDS) {
+      setWritingEvalError((p) => ({
+        ...p,
+        [task]: `Текст превышает лимит ${MAX_ESSAY_WORDS} слов (${words} слов) и не может быть проверен.`,
+      }));
+      return;
+    }
+
+    const variant =
+      WRITING_VARIANTS.find((v) => v.id === current.writingVariantId) ?? WRITING_VARIANTS[0];
+    const cfg = task === 'task1' ? variant.task1 : variant.task2;
+
+    setWritingEvalLoading((p) => ({ ...p, [task]: true }));
+    setWritingEvalError((p) => ({ ...p, [task]: null }));
+
+    try {
+      const payload = await evaluateEssayRequest({
+        taskType: task,
+        topicPrompt: cfg.prompt,
+        tableDataText: cfg.dataText ?? '',
+        essayText,
+        wordCount: words,
+      });
+      setState((prev) => ({
+        ...prev,
+        writingResults: { ...prev.writingResults, [task]: payload },
+      }));
+    } catch (err) {
+      evalTriggeredRef.current[task] = false;
+      setWritingEvalError((p) => ({
+        ...p,
+        [task]: err instanceof Error ? err.message : 'Не удалось проверить эссе.',
+      }));
+    } finally {
+      setWritingEvalLoading((p) => ({ ...p, [task]: false }));
+    }
+  }, []);
+
+  // Автоматическая проверка Task 1 и Task 2 на экране результатов
+  useEffect(() => {
+    if (state.stage !== 'results') return;
+    (['task1', 'task2'] as const).forEach((task) => {
+      if (!state.writingResults[task] && !evalTriggeredRef.current[task]) {
+        evalTriggeredRef.current[task] = true;
+        void evaluateWritingTask(task);
+      }
+    });
+  }, [state.stage, state.writingResults, evaluateWritingTask]);
+
+  const writingBand =
+    state.writingResults.task1 && state.writingResults.task2
+      ? writingOverall(state.writingResults.task1.overallBand, state.writingResults.task2.overallBand)
+      : null;
+
+  const allCompleted = Boolean(
+    state.stage === 'results' &&
+      state.listeningGrade &&
+      state.readingGrade &&
+      state.writingResults.task1 &&
+      state.writingResults.task2 &&
+      writingBand !== null,
+  );
+
+  const overallBand =
+    allCompleted && state.listeningGrade && state.readingGrade && writingBand !== null
+      ? examOverallBand(state.listeningGrade.band, state.readingGrade.band, writingBand)
+      : null;
+
+  // Запись завершённого полного экзамена в общую статистику Home
+  useEffect(() => {
+    if (
+      !allCompleted ||
+      !state.startedAt ||
+      !state.listeningGrade ||
+      !state.readingGrade ||
+      writingBand === null
+    ) {
+      return;
+    }
+    const stamp = state.startedAt;
+    const studentTag = state.student.fullName ? ` (${state.student.fullName})` : '';
+    recordAttempt({
+      dedupeKey: `exam-l:${stamp}`,
+      module: 'listening',
+      mode: 'mock',
+      band: state.listeningGrade.band,
+      raw: state.listeningGrade.raw,
+      total: state.listeningGrade.total,
+      label: `Examination · Listening${studentTag}`,
+    });
+    recordAttempt({
+      dedupeKey: `exam-r:${stamp}`,
+      module: 'reading',
+      mode: 'mock',
+      band: state.readingGrade.band,
+      raw: state.readingGrade.score,
+      total: state.readingGrade.total,
+      label: `Examination · Reading${studentTag}`,
+    });
+    recordAttempt({
+      dedupeKey: `exam-w:${stamp}`,
+      module: 'writing',
+      mode: 'mock',
+      band: writingBand,
+      label: `Examination · Writing${studentTag}`,
+    });
+  }, [allCompleted, state.startedAt, state.listeningGrade, state.readingGrade, state.student.fullName, writingBand]);
+
+  const handleStartExam = () => {
+    const trimmedName = nameInput.trim();
+    if (!trimmedName) {
+      setNameError('Введите имя и фамилию ученика перед началом экзамена.');
+      return;
+    }
+    setNameError(null);
+    const now = Date.now();
+    evalTriggeredRef.current = { task1: false, task2: false };
+    setState({
+      ...createEmptyExamState(),
+      stage: 'listening',
+      student: { fullName: trimmedName, group: groupInput.trim() },
+      startedAt: now,
+      sectionEndsAt: now + LISTENING_DURATION_MS,
+    });
+  };
+
+  const handleResetToNewExam = () => {
+    try {
+      localStorage.removeItem(EXAM_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    evalTriggeredRef.current = { task1: false, task2: false };
+    const fresh = createEmptyExamState();
+    setState(fresh);
+    setNameInput('');
+    setGroupInput('');
+    setNameError(null);
+  };
+
+  const handleExitFromResults = () => {
+    try {
+      localStorage.removeItem(EXAM_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    onExit();
+  };
+
+  /* ---------- 1. Экран ввода данных ученика ---------- */
+  if (state.stage === 'setup') {
+    return (
+      <div className="min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors flex items-center justify-center p-4 sm:p-8">
+        <SurfaceCard className="max-w-xl w-full space-y-6">
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400">
+                  easy9band · Полный экзамен IELTS
+                </p>
+                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-slate-950 dark:text-white">
+                  Режим Examination
+                </h1>
+              </div>
+              <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+            </div>
+            <p className="text-base text-slate-600 dark:text-zinc-200 leading-relaxed">
+              Три секции подряд в экзаменационных условиях. Выход во время раздела недоступен, а результаты и
+              итоговый Overall откроются только после сдачи Writing.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                <Headphones className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>1. Listening</span>
+              </div>
+              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">30 + 2 мин</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>2. Reading</span>
+              </div>
+              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">60 мин</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                <PenTool className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>3. Writing</span>
+              </div>
+              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">60 мин</p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="exam-student-name"
+                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+              >
+                Имя и фамилия ученика <span className="text-red-600 dark:text-red-400">*</span>
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-zinc-300" />
+                <input
+                  id="exam-student-name"
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => {
+                    setNameInput(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  placeholder="Например: Алия Нурланова"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+                />
+              </div>
+              {nameError && <p className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400">{nameError}</p>}
+            </div>
+
+            <div>
+              <label
+                htmlFor="exam-student-group"
+                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+              >
+                Класс или группа <span className="text-slate-500 dark:text-zinc-300 font-normal">(необязательно)</span>
+              </label>
+              <input
+                id="exam-student-group"
+                type="text"
+                value={groupInput}
+                onChange={(e) => setGroupInput(e.target.value)}
+                placeholder="Например: 11A / Group B2"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-1">
+            <AppButton variant="primary" size="lg" onClick={handleStartExam} className="flex-1">
+              <span>Начать полный экзамен</span>
+              <ArrowRight className="h-4 w-4" />
+            </AppButton>
+            <AppButton variant="secondary" size="lg" onClick={onExit}>
+              Назад
+            </AppButton>
+          </div>
+        </SurfaceCard>
+      </div>
+    );
+  }
+
+  /* ---------- 2. Секция Listening ---------- */
+  if (state.stage === 'listening') {
+    const endsAt = state.sectionEndsAt ?? Date.now() + LISTENING_DURATION_MS;
+    return (
+      <div className="min-h-screen flex flex-col bg-white text-[#0F172A] dark:bg-[#09090B] dark:text-[#F4F4F5] transition-colors">
+        <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo />
+            <span className="font-semibold text-slate-950 dark:text-white">
+              · Examination · Этап 1 из 3: Listening · {state.student.fullName}
+            </span>
+          </div>
+          <span>Таймер: 30 мин аудио + 2 мин перенос</span>
+        </div>
+        <ListeningTest
+          isMock
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          examSession={{
+            endsAt,
+            initialAnswers: state.listeningAnswers,
+            initialFlagged: state.listeningFlagged,
+            onUpdateState: (answers, flagged) => {
+              setState((prev) => ({
+                ...prev,
+                listeningAnswers: answers,
+                listeningFlagged: flagged,
+              }));
+            },
+            onCompleteSection: (answers, grade) => {
+              setState((prev) => ({
+                ...prev,
+                listeningAnswers: answers,
+                listeningGrade: grade,
+                stage: 'pause_reading',
+                sectionEndsAt: null,
+              }));
+            },
+          }}
+        />
+      </div>
+    );
+  }
+
+  /* ---------- 3. Пауза перед Reading ---------- */
+  if (state.stage === 'pause_reading') {
+    return (
+      <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors flex items-center justify-center p-6">
+        <SurfaceCard className="max-w-lg w-full space-y-5 text-center">
+          <div className="flex items-center justify-between">
+            <BrandLogo />
+            <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+          </div>
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">
+              Этап 1 из 3 завершён · {state.student.fullName}
+            </p>
+            <h1 className="font-display text-2xl font-semibold text-slate-950 dark:text-white">
+              Ответы Listening сохранены
+            </h1>
+            <p className="text-base text-slate-600 dark:text-zinc-200 leading-relaxed">
+              Результаты откроются после завершения всего экзамена. Далее: <strong>Academic Reading</strong> — 3
+              текста, 40 вопросов, строго 60 минут.
+            </p>
+          </div>
+          <AppButton
+            variant="primary"
+            size="lg"
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                stage: 'reading',
+                sectionEndsAt: Date.now() + READING_DURATION_MS,
+              }))
+            }
+            className="w-full"
+          >
+            <span>Начать следующий раздел (Reading)</span>
+            <ArrowRight className="h-4 w-4" />
+          </AppButton>
+        </SurfaceCard>
+      </div>
+    );
+  }
+
+  /* ---------- 4. Секция Reading ---------- */
+  if (state.stage === 'reading') {
+    const endsAt = state.sectionEndsAt ?? Date.now() + READING_DURATION_MS;
+    return (
+      <MockReading
+        theme={activeTheme}
+        onToggleTheme={handleToggleTheme}
+        onExit={onExit}
+        examSession={{
+          variantId: state.readingVariantId,
+          endsAt,
+          initialAnswers: state.readingAnswers,
+          initialFlagged: state.readingFlagged,
+          initialHighlights: state.readingHighlights,
+          onUpdateState: ({ answers, flagged, highlights }) => {
+            setState((prev) => ({
+              ...prev,
+              readingAnswers: answers,
+              readingFlagged: flagged,
+              readingHighlights: highlights,
+            }));
+          },
+          onCompleteSection: (answers, grade) => {
+            setState((prev) => ({
+              ...prev,
+              readingAnswers: answers,
+              readingGrade: grade,
+              stage: 'pause_writing',
+              sectionEndsAt: null,
+            }));
+          },
+        }}
+      />
+    );
+  }
+
+  /* ---------- 5. Пауза перед Writing ---------- */
+  if (state.stage === 'pause_writing') {
+    return (
+      <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors flex items-center justify-center p-6">
+        <SurfaceCard className="max-w-lg w-full space-y-5 text-center">
+          <div className="flex items-center justify-between">
+            <BrandLogo />
+            <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+          </div>
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">
+              Этап 2 из 3 завершён · {state.student.fullName}
+            </p>
+            <h1 className="font-display text-2xl font-semibold text-slate-950 dark:text-white">
+              Ответы Reading сохранены
+            </h1>
+            <p className="text-base text-slate-600 dark:text-zinc-200 leading-relaxed">
+              Финальный раздел: <strong>Academic Writing</strong> — Task 1 (отчёт от 150 слов) и Task 2 (эссе от
+              250 слов), всего 60 минут.
+            </p>
+          </div>
+          <AppButton
+            variant="primary"
+            size="lg"
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                stage: 'writing',
+                sectionEndsAt: Date.now() + WRITING_DURATION_MS,
+              }))
+            }
+            className="w-full"
+          >
+            <span>Начать следующий раздел (Writing)</span>
+            <ArrowRight className="h-4 w-4" />
+          </AppButton>
+        </SurfaceCard>
+      </div>
+    );
+  }
+
+  /* ---------- 6. Секция Writing ---------- */
+  if (state.stage === 'writing') {
+    const endsAt = state.sectionEndsAt ?? Date.now() + WRITING_DURATION_MS;
+    return (
+      <MockWriting
+        theme={activeTheme}
+        onToggleTheme={handleToggleTheme}
+        onExit={onExit}
+        examSession={{
+          variantId: state.writingVariantId,
+          endsAt,
+          initialEssays: state.writingEssays,
+          onUpdateEssays: (essays) => {
+            setState((prev) => ({ ...prev, writingEssays: essays }));
+          },
+          onCompleteSection: (essays) => {
+            setState((prev) => ({
+              ...prev,
+              writingEssays: essays,
+              stage: 'results',
+              sectionEndsAt: null,
+              completedAt: prev.completedAt ?? Date.now(),
+            }));
+          },
+        }}
+      />
+    );
+  }
+
+  /* ---------- 7. Итоговые результаты экзамена ---------- */
+  const completedDate = new Date(state.completedAt ?? Date.now()).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const anyWritingLoading = writingEvalLoading.task1 || writingEvalLoading.task2;
+  const listeningGrade = state.listeningGrade;
+  const readingGrade = state.readingGrade;
+  const t1Result = state.writingResults.task1;
+  const t2Result = state.writingResults.task2;
+
+  const handleCopyReport = async () => {
+    if (!allCompleted || !listeningGrade || !readingGrade || writingBand === null || overallBand === null || !t1Result || !t2Result) {
+      return;
+    }
+    const lines = [
+      'easy9band — IELTS Examination Report',
+      `Ученик: ${state.student.fullName}${state.student.group ? ` (${state.student.group})` : ''}`,
+      `Дата: ${completedDate}`,
+      `Overall Band (без Speaking): ${formatBandValue(overallBand)}`,
+      '',
+      `Listening: Band ${formatBandValue(listeningGrade.band)} (${listeningGrade.raw}/${listeningGrade.total})`,
+      `Reading:   Band ${formatBandValue(readingGrade.band)} (${readingGrade.score}/${readingGrade.total})`,
+      `Writing:   Band ${formatBandValue(writingBand)} (Task 1: ${formatBandValue(t1Result.overallBand)}, Task 2: ${formatBandValue(t2Result.overallBand)})`,
+      '',
+      'Критерии Writing Task 1:',
+      ...t1Result.criteria.map((c) => `  - ${c.name}: ${formatBandValue(c.band)}`),
+      'Критерии Writing Task 2:',
+      ...t2Result.criteria.map((c) => `  - ${c.name}: ${formatBandValue(c.band)}`),
+    ];
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedReport(true);
+      window.setTimeout(() => setCopiedReport(false), 2200);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = lines.join('\n');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopiedReport(true);
+      window.setTimeout(() => setCopiedReport(false), 2200);
+    }
+  };
+
+  return (
+    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-950 dark:bg-[#09090B] dark:text-[#F4F4F5] transition-colors p-3 sm:p-8">
+      {/* Специальный печатный лист для PDF / window.print() */}
+      {allCompleted && listeningGrade && readingGrade && writingBand !== null && overallBand !== null && t1Result && t2Result && (
+        <section className="exam-print-only space-y-6 text-slate-900">
+          <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-700">
+                easy9band · IELTS Academic Certificate
+              </p>
+              <h1 className="mt-1 text-2xl font-bold">Результаты полного экзамена</h1>
+            </div>
+            <div className="text-right text-sm">
+              <p className="font-semibold">{state.student.fullName}</p>
+              {state.student.group && <p className="text-slate-600">{state.student.group}</p>}
+              <p className="text-slate-600">{completedDate}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-slate-300 bg-slate-50 p-5">
+            <div>
+              <p className="text-xs uppercase tracking-wider text-slate-600">Overall Band Score</p>
+              <p className="text-4xl font-bold text-blue-700">{formatBandValue(overallBand)}</p>
+              <p className="text-xs font-medium text-slate-700 mt-1">без Speaking</p>
+            </div>
+            <div className="grid grid-cols-3 gap-6 text-center">
+              <div>
+                <p className="text-xs text-slate-600">Listening</p>
+                <p className="text-xl font-bold">{formatBandValue(listeningGrade.band)}</p>
+                <p className="text-xs text-slate-600">{listeningGrade.raw}/{listeningGrade.total}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-600">Reading</p>
+                <p className="text-xl font-bold">{formatBandValue(readingGrade.band)}</p>
+                <p className="text-xs text-slate-600">{readingGrade.score}/{readingGrade.total}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-600">Writing</p>
+                <p className="text-xl font-bold">{formatBandValue(writingBand)}</p>
+                <p className="text-xs text-slate-600">
+                  T1 {formatBandValue(t1Result.overallBand)} · T2 {formatBandValue(t2Result.overallBand)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="rounded-xl border border-slate-300 p-4 space-y-1.5">
+              <h2 className="font-semibold text-sm">Writing Task 1 — критерии ({formatBandValue(t1Result.overallBand)})</h2>
+              {t1Result.criteria.map((c) => (
+                <div key={c.name} className="flex justify-between border-b border-slate-200 pb-1 last:border-0">
+                  <span>{c.name}</span>
+                  <span className="font-semibold">{formatBandValue(c.band)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border border-slate-300 p-4 space-y-1.5">
+              <h2 className="font-semibold text-sm">Writing Task 2 — критерии ({formatBandValue(t2Result.overallBand)})</h2>
+              {t2Result.criteria.map((c) => (
+                <div key={c.name} className="flex justify-between border-b border-slate-200 pb-1 last:border-0">
+                  <span>{c.name}</span>
+                  <span className="font-semibold">{formatBandValue(c.band)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <BandConversionTable type="listening" highlightRaw={listeningGrade.raw} contrastMode="black-on-white" />
+            <BandConversionTable type="reading" highlightRaw={readingGrade.score} contrastMode="black-on-white" />
+          </div>
+        </section>
+      )}
+
+      {/* Интерактивный экран результатов */}
+      <div className="no-print mx-auto max-w-5xl space-y-6">
+        <AppHeader
+          maxWidthClass="max-w-5xl"
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          right={
+            <div className="flex flex-wrap items-center gap-2">
+              {allCompleted && (
+                <>
+                  <AppButton variant="secondary" size="sm" onClick={() => window.print()}>
+                    <Printer className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <span>PDF</span>
+                  </AppButton>
+                  <AppButton variant="secondary" size="sm" onClick={() => void handleCopyReport()}>
+                    {copiedReport ? (
+                      <>
+                        <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Скопировано</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" />
+                        <span>Копировать</span>
+                      </>
+                    )}
+                  </AppButton>
+                </>
+              )}
+
+              <AppButton variant="secondary" size="sm" onClick={handleResetToNewExam}>
+                <RotateCcw className="h-4 w-4" />
+                <span>Новый экзамен</span>
+              </AppButton>
+              <AppButton variant="primary" size="sm" onClick={handleExitFromResults}>
+                В меню
+              </AppButton>
+            </div>
+          }
+        />
+
+        <SurfaceCard className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">
+              Итоговый отчёт Examination
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-950 dark:text-white">
+              {state.student.fullName}
+              {state.student.group && (
+                <span className="ml-2 text-base font-normal text-slate-600 dark:text-zinc-200">
+                  · {state.student.group}
+                </span>
+              )}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-zinc-200">Дата сдачи: {completedDate}</p>
+          </div>
+          <span className="text-sm font-medium text-slate-600 dark:text-zinc-200">
+            Listening · Reading · Writing
+          </span>
+        </SurfaceCard>
+
+        {/* Ожидание оценки Writing (Overall заблокирован, пока все 3 секции не готовы) */}
+        {!allCompleted && (
+          <div className="space-y-4">
+            {anyWritingLoading && (
+              <LoadingState label="Проверяем Writing Task 1 и Task 2… Итоговый Overall откроется автоматически." />
+            )}
+
+            {(['task1', 'task2'] as const).some((t) => !state.writingResults[t] && !writingEvalLoading[t]) && (
+              <SurfaceCard className="text-center space-y-3">
+                <p className="text-base font-medium text-slate-900 dark:text-white">
+                  Для расчёта Overall нужно завершить проверку обоих заданий Writing.
+                </p>
+                {(['task1', 'task2'] as const).map(
+                  (t) =>
+                    writingEvalError[t] &&
+                    !writingEvalLoading[t] && (
+                      <p key={t} className="text-sm sm:text-base text-red-700 dark:text-red-300">
+                        <span className="font-semibold">{t === 'task1' ? 'Task 1' : 'Task 2'}:</span>{' '}
+                        {writingEvalError[t]}
+                      </p>
+                    ),
+                )}
+                <div className="flex flex-wrap justify-center gap-2">
+                  {(['task1', 'task2'] as const).map(
+                    (t) =>
+                      !state.writingResults[t] &&
+                      !writingEvalLoading[t] && (
+                        <AppButton
+                          key={t}
+                          variant="primary"
+                          size="sm"
+                          onClick={() => void evaluateWritingTask(t)}
+                        >
+                          {writingEvalError[t]
+                            ? `Повторить проверку ${t === 'task1' ? 'Task 1' : 'Task 2'}`
+                            : `Проверить ${t === 'task1' ? 'Task 1' : 'Task 2'}`}
+                        </AppButton>
+                      ),
+                  )}
+                </div>
+              </SurfaceCard>
+            )}
+          </div>
+        )}
+
+        {/* Итоговый Overall (только когда все 3 раздела полностью завершены) */}
+        {allCompleted && listeningGrade && readingGrade && writingBand !== null && overallBand !== null && t1Result && t2Result && (
+          <PageTransition transitionKey="exam-overall-ready" className="space-y-6">
+            <ResultHeroCard
+              title="Итоговый Overall Band Examination"
+              badgeText="без Speaking"
+              band={overallBand}
+              previousBand={(() => {
+                if (!state.startedAt) return null;
+                const prevL = getPreviousBandForModule('listening', listeningGrade.band, `exam-l:${state.startedAt}`);
+                const prevR = getPreviousBandForModule('reading', readingGrade.band, `exam-r:${state.startedAt}`);
+                const prevW = getPreviousBandForModule('writing', writingBand, `exam-w:${state.startedAt}`);
+                return prevL !== null && prevR !== null && prevW !== null
+                  ? examOverallBand(prevL, prevR, prevW)
+                  : null;
+              })()}
+              subtitle="Среднее по трём модулям (Listening, Reading, Writing) с округлением до 0.5 по правилам IELTS."
+              bars={[
+                {
+                  label: 'Listening',
+                  valueLabel: `Band ${formatBandValue(listeningGrade.band)} · ${listeningGrade.raw}/${listeningGrade.total}`,
+                  percent: Math.round((listeningGrade.band / 9) * 100),
+                  toneBand: listeningGrade.band,
+                },
+                {
+                  label: 'Reading',
+                  valueLabel: `Band ${formatBandValue(readingGrade.band)} · ${readingGrade.score}/${readingGrade.total}`,
+                  percent: Math.round((readingGrade.band / 9) * 100),
+                  toneBand: readingGrade.band,
+                },
+                {
+                  label: 'Writing',
+                  valueLabel: `Band ${formatBandValue(writingBand)} (T1 ${formatBandValue(t1Result.overallBand)} · T2 ${formatBandValue(t2Result.overallBand)})`,
+                  percent: Math.round((writingBand / 9) * 100),
+                  toneBand: writingBand,
+                },
+              ]}
+            />
+
+            <SurfaceCard className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <BandConversionTable type="listening" highlightRaw={listeningGrade.raw} />
+              <BandConversionTable type="reading" highlightRaw={readingGrade.score} />
+            </SurfaceCard>
+
+            {/* Детальный разбор по 3 разделам */}
+            <section className="rounded-3xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-[#111114] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/[0.08] px-5 py-3.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'listening', label: `Listening (${listeningGrade.raw}/${listeningGrade.total})` },
+                      { id: 'reading', label: `Reading (${readingGrade.score}/${readingGrade.total})` },
+                      { id: 'writing', label: `Writing (${formatBandValue(writingBand)})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setReviewTab(tab.id)}
+                      className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
+                        reviewTab === tab.id
+                          ? 'bg-blue-600 text-white'
+                          : 'text-neutral-700 hover:bg-neutral-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {reviewTab !== 'writing' && (
+                  <div className="flex items-center gap-1 rounded-lg border border-neutral-200 dark:border-white/[0.1] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setReviewFilter('all')}
+                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                        reviewFilter === 'all'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-neutral-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      Все (40)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReviewFilter('wrong')}
+                      className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                        reviewFilter === 'wrong'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-neutral-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      Только ошибки
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {reviewTab === 'listening' && (
+                <div className="divide-y divide-neutral-200 dark:divide-white/[0.06]">
+                  {listeningGrade.perQuestion
+                    .filter((item) => (reviewFilter === 'wrong' ? !item.correct : true))
+                    .map((item) => (
+                      <div key={item.n} className="px-5 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-mono-tabular font-semibold w-7 shrink-0">#{item.n}</span>
+                          {item.correct ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                          )}
+                          <span className="text-neutral-700 dark:text-zinc-300">
+                            Ваш ответ:{' '}
+                            <strong className={item.correct ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+                              {item.userAnswer || '—'}
+                            </strong>
+                          </span>
+                          <span className="text-neutral-700 dark:text-zinc-300">
+                            · Правильно:{' '}
+                            <strong className="text-neutral-950 dark:text-zinc-100">{item.correctLabel}</strong>
+                          </span>
+                        </div>
+                        <span className="rounded bg-neutral-100 dark:bg-white/[0.06] px-2 py-0.5 text-xs text-neutral-700 dark:text-zinc-300">
+                          Part {item.sectionIndex + 1}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {reviewTab === 'reading' && (
+                <div className="divide-y divide-neutral-200 dark:divide-white/[0.06]">
+                  {readingGrade.perQuestion
+                    .filter((item) => (reviewFilter === 'wrong' ? !item.correct : true))
+                    .map((item) => (
+                      <div key={item.n} className="px-5 py-3.5 text-sm space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-mono-tabular font-semibold w-7 shrink-0">#{item.n}</span>
+                            {item.correct ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                            ) : (
+                              <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                            )}
+                            <span className="text-neutral-700 dark:text-zinc-300">
+                              Ваш ответ:{' '}
+                              <strong className={item.correct ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+                                {item.userAnswer || '—'}
+                              </strong>
+                            </span>
+                            <span className="text-neutral-700 dark:text-zinc-300">
+                              · Правильно:{' '}
+                              <strong className="text-neutral-950 dark:text-zinc-100">{item.correctAnswer}</strong>
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="rounded bg-neutral-100 dark:bg-white/[0.06] px-2 py-0.5 text-neutral-700 dark:text-zinc-300">
+                              Part {item.partIndex + 1}
+                            </span>
+                            {item.evidenceParagraph && (
+                              <span className="rounded bg-blue-500/10 px-2 py-0.5 font-medium text-blue-700 dark:text-blue-300">
+                                {item.evidenceParagraph}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {item.evidenceSnippet && (
+                          <p className="pl-9 text-xs italic text-neutral-600 dark:text-zinc-400">
+                            «{item.evidenceSnippet}»
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {reviewTab === 'writing' && (
+                <div className="p-4 sm:p-6">
+                  <EvaluationPanel
+                    taskType={activeWritingTask}
+                    wordCount={countWords(state.writingEssays[activeWritingTask] ?? '')}
+                    isLoading={writingEvalLoading[activeWritingTask]}
+                    error={writingEvalError[activeWritingTask]}
+                    result={state.writingResults[activeWritingTask]}
+                    resultsByTask={state.writingResults}
+                    onSelectTask={setActiveWritingTask}
+                    onRetry={() => void evaluateWritingTask(activeWritingTask)}
+                  />
+                </div>
+              )}
+            </section>
+
+            <FeedbackForm
+              context="examination"
+              contrastMode={activeTheme === 'dark' ? 'white-on-black' : 'black-on-white'}
+            />
+          </PageTransition>
+        )}
+      </div>
+    </div>
+  );
+}

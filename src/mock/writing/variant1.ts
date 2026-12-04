@@ -6,22 +6,17 @@ export const WRITING_VARIANT_1: WritingVariant = {
   durationMinutes: 60,
 
   task1: {
-    prompt: `The chart below shows the total number of minutes (in billions) of telephone calls in the UK, divided into three categories, from 1995-2002.
+    prompt: `The bar chart below shows residential solar electricity output (in terawatt-hours, TWh) in four European countries between 2005 and 2020.
 
 Summarise the information by selecting and reporting the main features, and make comparisons where relevant.`,
-    imageSrc: '/mock/writing/v1-task1.png',
-    imageAlt: 'Bar chart: UK telephone calls by category, 1995-2002',
-    // Значения считаны с графика приблизительно (±1-2). Проверьте и поправьте при необходимости.
-    dataText: `Chart: UK telephone calls, by category, 1995-2002. Total minutes, in billions.
-Year | Local - fixed line | National and international - fixed line | Mobiles (all calls)
-1995 | 72 | 37 | 3
-1996 | 79 | 41 | 5
-1997 | 85 | 45 | 7
-1998 | 89 | 48 | 9
-1999 | 90 | 50 | 13
-2000 | 85 | 56 | 24
-2001 | 79 | 60 | 39
-2002 | 72 | 61 | 45`,
+    imageSrc: '/mock/writing/v1-task1.svg',
+    imageAlt: 'Bar chart: Residential solar electricity output in four European countries, 2005–2020',
+    dataText: `Chart: Residential solar electricity output (TWh), 2005–2020.
+Country | 2005 | 2010 | 2015 | 2020
+Germany | 2 | 12 | 39 | 49
+Spain | 1 | 7 | 14 | 21
+Italy | 0.5 | 5 | 23 | 25
+Netherlands | 0.4 | 1 | 8 | 17`,
   },
 
   task2: {

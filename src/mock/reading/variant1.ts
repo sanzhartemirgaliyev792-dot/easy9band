@@ -25,34 +25,31 @@ export const READING_VARIANT_1: ReadingVariant = {
     /* ===================== PART 1 ===================== */
     {
       passage: {
-        title: 'The History of Woodlands in Britain',
+        title: 'The Forgotten Oasis: How the Garamantes Farmed the Ancient Sahara',
         paragraphs: [
           {
-            text: `The climate in Britain has been arctic for the last several million years, punctuated by relatively warm timespans, or interglacials of thousands of years, one of which we are in as of now. Since the last glaciation, British woodland history is considered quite short in terms of geological time spans, and is also closely related to the human civilization developing.`,
+            text: `To modern travellers crossing the Fezzan desert in southwestern Libya—hundreds of kilometres of scorching gravel plains and towering sand dunes—the central Sahara looks profoundly inhospitable to permanent urban life. Classical Greek and Roman writers largely reinforced that impression: the fifth-century BCE historian Herodotus briefly dismissed the region’s inhabitants, the Garamantes, as elusive nomads chasing desert ostriches and raiding coastal caravans. Yet half a century of desert excavation has overturned that caricature, revealing an indigenous African civilization that engineered towns, trade routes, and lush irrigated farms across the hyper-arid Sahara for roughly a thousand years.`,
           },
           {
-            text: `At the peak of the last glaciation (100,000 – 12,000 BC), the majority of Britain would have had no trees. Birch and willow scrub may have grown along the lower reaches of the ice, with pine in some areas. It's possible that remnants of pre-glacial flora were sheltered along the western bays of Great Britain and Ireland's coasts, but as far as the southern parts of England, the ice kept any land barren. Information regarding the development of Britain's flora following glaciation can be found by studying the deposits of pollen and seed in peat, as well as by the use of radiocarbon dating. Tundra and moorland followed the retreating ice, which lead to phases of different tree species spreading from the south. First came birch, aspen and sallow, followed by pine and hazel continuing to spread north as of 8500 BC, replacing birch to make it less commonly found for the next few thousand years. Oak and alder came after pine, then lime, elm, beech, and maple, all spreading northwards one after the other. From the moment lime arrived, in about 7300, to about 4500 BC the climate remained stable for a length of time known as the Atlantic Period, a time in which numerous species grew to form a series of wildwood or wilderness types.`,
+            text: `Systematic archaeological fieldwork initiated by British archaeologist Charles Daniels in the 1960s, and later expanded dramatically by David Mattingly and international teams from the University of Leicester using satellite imagery and radiocarbon dating, uncovered dense clusters of mud-brick settlements along the Wadi al-Ajal valley. At its height between 100 BCE and 400 CE, the Garamantian heartland supported dozens of fortified villages and a capital city at Garama boasting stone temples, public baths, and workshops smelting imported copper and iron.`,
           },
           {
-            text: `What did the wilderness or wildwood look like, before man started interfering with it? One theory holds that Britain and Western Europe in Palaeolithic times was covered from coast to coast in a wildwood of continuous trees. However, a modern theory proposed by Francis Vera holds that Western Europe wilderness was a combination of grassland, scrub, and clusters or groves of trees. It was not a dense, impassable wildwood, but instead, an area similar to a park, kept up by wild herbivores eating the plants and grass. Throughout earlier interglacial periods, this may also have been the case in Britain, as creatures of the Palaeolithic era needed to roam large areas of grassland to survive. A variety of grassland plants continued to live there in the last interglacial, as according to pollen records. However, since the last glaciation, the bison, elk and other large herbivores which persisted on mainland Europe were extinct in Britain, so Vera's theory may not apply so well to Britain.`,
+            text: `Farming in a landscape receiving barely ten millimetres of annual rainfall required an audacious hydraulic solution. Below the desert floor lay vast reserves of "fossil water"—non-renewable aquifers trapped beneath sandstone layers since wetter prehistoric millennia. To bring that subterranean water to sunlit fields without modern pumps, Garamantian engineers dug hundreds of sloping underground tunnels known locally as foggaras, inspired by Persian qanat technology yet adapted ingeniously to Saharan geology.`,
           },
           {
-            text: `Meanwhile, throughout the period since it's spread northwards after the last glaciation, the sustained growth of oak in Britain demonstrates that the wildwood was not as continual as once believed. Oak is a pioneer species, which requires vacant space to generate more of itself. Grazing animals are also present to keep areas open, so Oak regenerates in the thorny brush as a protective measure from their grazing. Archaeological evidence indicates that red deer, who graze on grass as well as browse from trees, were essential to the economy in Mesolithic Britain, with people utilizing them for meat, skins, antlers and bones.`,
+            text: `Constructing a single foggara demanded extraordinary labour and geometric precision. Crews sank vertical access shafts spaced every ten to twenty metres along a straight line from elevated gravel escarpments down toward low-lying valley fields, then connected their bases with gently inclined galleries up to five kilometres long. Satellite surveys by Mattingly and Martin Sterry mapped over 600 distinct foggara channels—spanning more than two thousand kilometres of underground excavation—ventilated and maintained through thousands of circular spoil rings still visible from orbit today.`,
           },
           {
-            text: `As the Mesolithic (10,000-3000 BC) era ended, evidence of the beginnings of agriculture emerges. Agricultural weeds, such as plantain and stinging nettle, were also increasing in number. Nearly all the wildwood was cut down as the population increased rapidly. However, the falling elm population around 4,000 BC all across Europe has been attributed not to the clearing of trees, but to what's referred to as Elm disease.`,
+            text: `Once groundwater emerged softly into surface ditches, Garamantian farmers cultivated an unexpectedly diverse agricultural calendar. Archaeobotanical sieving of ancient middens and desiccated dung revealed Mediterranean winter crops such as bread wheat, barley, olives, figs, and grapes grown alongside heat-tolerant sub-Saharan summer staples including sorghum, pearl millet, and cotton—all shaded beneath canopies of date palms that slowed surface evaporation.`,
           },
           {
-            text: `Throughout the Bronze Age (2400-750 BC), people were cutting down trees more than ever before, until the prevalence of the practice "coppicing" peaked, likely at some point during the early Iron Age. Oliver Rackham (1990) theorizes that nearly 50% of land throughout England was no longer wildwood by 500 BC. The regrowth from a stump grows more readily than the original tree, and Neolithic man had discovered this practice, known as coppicing. Much of the remaining woods were maintained by way of this method during the Bronze Age.`,
+            text: `Agricultural surplus fuelled long-distance commerce linking Mediterranean Roman ports with sub-Saharan West Africa. Excavated tombs near Garama contain finely blown Roman glassware, fine North African red-slip pottery, and wine amphorae exchanged for Saharan carnelian gemstones, desert salt, ivory, and enslaved captives. Rather than living at Rome’s passive periphery, the Garamantes acted as indispensable middlemen controlling central Saharan oases.`,
           },
           {
-            text: `The Celtic peoples living in the Iron Age were able to master woodworking as an artform. Today, Celtic woodworking can be seen in houses, boats, wheels and other artifacts of the time. Coppicing as a means to manage woodland was of massive importance throughout two millennia that followed. Buildings, roads, fences, carts, and the fuel for heating, cooking, metalworking and pottery were all made possible due to wood materials gained from the vital practice of coppicing.`,
+            text: `That hydraulic prosperity nonetheless carried steep social and ecological costs. Excavating and clearing silt from kilometres of narrow, unlined tunnels was exhausting, dangerous work; bioarchaeological skeletons from Garamantian cemeteries show severe spinal compression and bone wear consistent with forced captive labour. Worse still, foggaras relied on gravity flow from finite fossil aquifers whose water tables dropped gradually century after century.`,
           },
           {
-            text: `A clear divide has existed between wooded and non-wooded regions of Britain since the time of the Romans. As evidenced by The Domesday Book (1086), all the wood in England had an economic value and was the property of either an individual or community owner. Woods were the territories, or 'exclaves' of communities who lived some miles away. Even though it had to be transported over long distances, the materials which woodlands produced were of obvious value, and their ownership was long before established. Merely around 15% of land in England was represented by woodland or wood-pasture in the year 1086.`,
-          },
-          {
-            text: `English woodlands produced mostly underwood used as fuel along with other things, with small oaks being used to construct buildings. The average wood-framed houses of the Medieval era mostly used oaks shorter than 18" in diameter. Longer pieces of timber were hard to come by, and kept only for elaborate buildings intended for the Church. Imported boards of thin oak or wainscot from Central Europe were brought in for the purpose of domestic building. Woodland cover was as low as 15% in 1086, and continued to decline as a result of an ever-growing population to 10% by 1350. This stopped suddenly with the plague of the Black Death of 1349 wiping out some of the human population. Woods which had persisted up to 1350 mostly prospered over the next 500 years.`,
+            text: `By the fifth and sixth centuries CE, declining groundwater levels forced engineers to deepen tunnels repeatedly before abandoning channel after channel. As irrigated fields shrank, Garama contracted into smaller mud-brick hamlets reliant on shallow shaduf bucket-lifts until desert trade shifted eastward. Yet the surviving foggara lines remain a vivid monument to ancient dryland ingenuity—proving that thriving cities once bloomed where only barren dunes appear today.`,
           },
         ],
       },
@@ -63,12 +60,12 @@ export const READING_VARIANT_1: ReadingVariant = {
           input: 'tfng',
           options: TFNG,
           questions: [
-            { n: 1, text: 'Southern England was completely free of ice during the peak of the last glaciation.', answer: ['FALSE'] },
-            { n: 2, text: 'Evidence of post-glacial plant development in Britain comes from peat deposits and radiocarbon dating.', answer: ['TRUE'] },
-            { n: 3, text: 'Pine and hazel began spreading northwards in Britain around 8500 BC, gradually replacing birch.', answer: ['TRUE'] },
-            { n: 4, text: "Francis Vera's theory of open woodland fits Britain after the last glaciation because large wild herbivores like bison and elk remained abundant there.", answer: ['FALSE'] },
-            { n: 5, text: 'Red deer were used by people in Mesolithic Britain for several practical materials, including bones and antlers.', answer: ['TRUE'] },
-            { n: 6, text: 'The decline of elm populations in Europe around 4000 BC was caused mainly by farmers clearing land for crops.', answer: ['FALSE'] },
+            { n: 1, text: 'Classical writer Herodotus portrayed the Garamantes as settled engineers of major desert cities.', answer: ['FALSE'] },
+            { n: 2, text: 'Fieldwork by Charles Daniels and David Mattingly revealed mud-brick towns and metal workshops at Garama.', answer: ['TRUE'] },
+            { n: 3, text: 'The underground water tapped by Garamantian foggaras was replenished every year by heavy winter rains.', answer: ['FALSE'] },
+            { n: 4, text: 'Aerial and satellite surveys identified over two thousand kilometres of Garamantian underground channels.', answer: ['TRUE'] },
+            { n: 5, text: 'Roman engineers travelled personally to Garama to instruct local workers in building public baths.', answer: ['NOT GIVEN'] },
+            { n: 6, text: 'Skeletal evidence from cemeteries suggests physically gruelling tunnel labour was carried out by captives.', answer: ['TRUE'] },
           ],
         },
         {
@@ -76,13 +73,13 @@ export const READING_VARIANT_1: ReadingVariant = {
           instruction: `Complete the notes below. Choose NO MORE THAN TWO WORDS AND/OR A NUMBER from the passage for each answer.`,
           input: 'text',
           questions: [
-            { n: 7, text: 'Coppicing: remained crucial for two millennia for building materials and fuel (heating, cooking, pottery, and ________).', answer: ['metalworking'] },
-            { n: 8, text: 'Domesday Book (1086): woodland and wood-pasture covered roughly ________ of England.', answer: ['15%', '15 %', '15 percent', '15'] },
-            { n: 9, text: 'Medieval timber: small oaks were used for ordinary wood-framed houses, typically under ________ in diameter.', answer: ['18"', '18', '18 inches', '18in'] },
-            { n: 10, text: 'Long timber was reserved for major ________ buildings.', answer: ['Church'] },
-            { n: 11, text: 'Thin oak boards called ________ were imported from Central Europe for domestic construction.', answer: ['wainscot'] },
-            { n: 12, text: '14th-century shift: woodland cover fell to ________ by 1350 due to population growth.', answer: ['10%', '10 %', '10 percent', '10'] },
-            { n: 13, text: 'The ________ of 1349 sharply reduced the population and allowed surviving woods to flourish for 500 years.', answer: ['Black Death'] },
+            { n: 7, text: 'Climate challenge: the Wadi al-Ajal valley receives roughly ________ of rain per year.', answer: ['ten millimetres', '10 millimetres', '10 mm'] },
+            { n: 8, text: 'Water source: engineers tapped ancient underground reserves known as ________.', answer: ['fossil water'] },
+            { n: 9, text: 'Tunnel design: vertical ________ were dug every 10–20 metres and linked below ground.', answer: ['access shafts', 'shafts'] },
+            { n: 10, text: 'Crop protection: ________ canopies helped shade summer crops and reduce evaporation.', answer: ['date palms', 'date palm'] },
+            { n: 11, text: 'Trade goods: the Garamantes traded desert salt, ivory, and ________ gemstones for Roman glassware.', answer: ['carnelian'] },
+            { n: 12, text: 'Later adaptation: after gravity tunnels dried up, shrinking hamlets drew water with shallow ________ lifts.', answer: ['shaduf'] },
+            { n: 13, text: 'Peak timeline: Garamantian urban life flourished most strongly between 100 BCE and ________.', answer: ['400 CE'] },
           ],
         },
       ],
