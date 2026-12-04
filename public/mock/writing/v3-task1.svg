@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 520" width="820" height="520" font-family="'Plus Jakarta Sans', 'DM Sans', Arial, sans-serif">
+  <rect width="820" height="520" fill="#ffffff" />
+
+  <!-- Title -->
+  <text x="410" y="36" text-anchor="middle" font-size="18" font-weight="700" fill="#111827">
+    Average household expenditure in Country X, 1975 and 2025
+  </text>
+
+  <!-- Subtitles -->
+  <text x="215" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2937">1975</text>
+  <text x="605" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2937">2025</text>
+
+  <!-- LEFT PIE (1975): center (215, 230), r = 125 -->
+  <!-- Food & Drink 34% (0 -> 122.4 deg): (-90 to +32.4) => start (215,105), end (320.5,297.0) -->
+  <!-- Housing & Utilities 22% (122.4 -> 201.6 deg): (+32.4 to +111.6) => end (169.0,346.2) -->
+  <!-- Clothing 14% (201.6 -> 252.0 deg): (+111.6 to +162.0) => end (96.1,268.6) -->
+  <!-- Transport 12% (252.0 -> 295.2 deg): (+162.0 to +205.2) => end (101.9,176.8) -->
+  <!-- Leisure 10% (295.2 -> 331.2 deg): (+205.2 to +241.2) => end (154.8,120.5) -->
+  <!-- Healthcare 8% (331.2 -> 360 deg): (+241.2 to +270) => end (215,105) -->
+  <g stroke="#ffffff" stroke-width="2">
+    <path d="M 215 230 L 215 105 A 125 125 0 0 1 320.5 297.0 Z" fill="#1e3a8a" />
+    <path d="M 215 230 L 320.5 297.0 A 125 125 0 0 1 169.0 346.2 Z" fill="#0d9488" />
+    <path d="M 215 230 L 169.0 346.2 A 125 125 0 0 1 96.1 268.6 Z" fill="#d97706" />
+    <path d="M 215 230 L 96.1 268.6 A 125 125 0 0 1 101.9 176.8 Z" fill="#4f46e5" />
+    <path d="M 215 230 L 101.9 176.8 A 125 125 0 0 1 154.8 120.5 Z" fill="#16a34a" />
+    <path d="M 215 230 L 154.8 120.5 A 125 125 0 0 1 215 105 Z" fill="#6b7280" />
+  </g>
+
+  <!-- 1975 Labels -->
+  <g font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <text x="275" y="198">34%</text>
+    <text x="238" y="306">22%</text>
+    <text x="150" y="286">14%</text>
+    <text x="134" y="224">12%</text>
+    <text x="154" y="172">10%</text>
+    <text x="190" y="148">8%</text>
+  </g>
+
+  <!-- RIGHT PIE (2025): center (605, 230), r = 125 -->
+  <!-- Housing & Utilities 33% (0 -> 118.8 deg): (-90 to +28.8) => start (605,105), end (714.5,290.2) -->
+  <!-- Transport 18% (118.8 -> 183.6 deg): (+28.8 to +93.6) => end (597.2,354.8) -->
+  <!-- Leisure 17% (183.6 -> 244.8 deg): (+93.6 to +154.8) => end (491.9,283.2) -->
+  <!-- Food & Drink 15% (244.8 -> 298.8 deg): (+154.8 to +208.8) => end (495.5,169.8) -->
+  <!-- Healthcare 11% (298.8 -> 338.4 deg): (+208.8 to +248.4) => end (559.0,113.8) -->
+  <!-- Clothing 6% (338.4 -> 360 deg): (+248.4 to +270) => end (605,105) -->
+  <g stroke="#ffffff" stroke-width="2">
+    <path d="M 605 230 L 605 105 A 125 125 0 0 1 714.5 290.2 Z" fill="#0d9488" />
+    <path d="M 605 230 L 714.5 290.2 A 125 125 0 0 1 597.2 354.8 Z" fill="#4f46e5" />
+    <path d="M 605 230 L 597.2 354.8 A 125 125 0 0 1 491.9 283.2 Z" fill="#16a34a" />
+    <path d="M 605 230 L 491.9 283.2 A 125 125 0 0 1 495.5 169.8 Z" fill="#1e3a8a" />
+    <path d="M 605 230 L 495.5 169.8 A 125 125 0 0 1 559.0 113.8 Z" fill="#6b7280" />
+    <path d="M 605 230 L 559.0 113.8 A 125 125 0 0 1 605 105 Z" fill="#d97706" />
+  </g>
+
+  <!-- 2025 Labels -->
+  <g font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <text x="665" y="196">33%</text>
+    <text x="650" y="302">18%</text>
+    <text x="556" y="300">17%</text>
+    <text x="524" y="232">15%</text>
+    <text x="548" y="168">11%</text>
+    <text x="586" y="142">6%</text>
+  </g>
+
+  <!-- Legend Box -->
+  <rect x="75" y="395" width="670" height="92" rx="10" fill="#f9fafb" stroke="#d1d5db" stroke-width="1.2" />
+  <g font-size="13" fill="#111827">
+    <rect x="105" y="416" width="14" height="14" rx="2" fill="#1e3a8a" />
+    <text x="127" y="428">Food &amp; Drink</text>
+
+    <rect x="305" y="416" width="14" height="14" rx="2" fill="#0d9488" />
+    <text x="327" y="428">Housing &amp; Utilities</text>
+
+    <rect x="530" y="416" width="14" height="14" rx="2" fill="#4f46e5" />
+    <text x="552" y="428">Transport</text>
+
+    <rect x="105" y="452" width="14" height="14" rx="2" fill="#16a34a" />
+    <text x="127" y="464">Leisure &amp; Entertainment</text>
+
+    <rect x="305" y="452" width="14" height="14" rx="2" fill="#d97706" />
+    <text x="327" y="464">Clothing &amp; Footwear</text>
+
+    <rect x="530" y="452" width="14" height="14" rx="2" fill="#6b7280" />
+    <text x="552" y="464">Healthcare &amp; Other</text>
+  </g>
+</svg>

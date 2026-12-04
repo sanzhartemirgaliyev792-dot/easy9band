@@ -65,7 +65,7 @@ export function MockReading({ onExit }: { onExit: () => void }) {
       variant={variant}
       onExit={onExit}
       onRestart={() => {
-        setVariant(pickVariant(SCOPE, READING_VARIANTS));
+        setVariant((prev) => pickVariant(SCOPE, READING_VARIANTS, prev.id));
         setRun((r) => r + 1);
       }}
     />
@@ -94,8 +94,9 @@ function MockReadingRun({
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [now, setNow] = useState(Date.now());
 
-  // сохраняем всё при каждом изменении
+  // сохраняем только после старта, чтобы при выходе без старта в следующий раз снова выпал случайный вариант
   useEffect(() => {
+    if (endsAt === null && !submitted) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, answers, submitted }));
     } catch {
@@ -166,7 +167,7 @@ function MockReadingRun({
     return (
       <div className={`${shell} flex items-center justify-center p-6`}>
         <div className={`${card} max-w-lg w-full p-8 space-y-5`}>
-          <h1 className="font-display text-2xl font-semibold">{variant.title}</h1>
+          <h1 className="font-display text-2xl font-semibold">Academic Reading — Mock Test</h1>
           <ul className="space-y-1.5 text-sm text-neutral-700 dark:text-zinc-400">
             <li>• 3 текста, 40 вопросов</li>
             <li>• {variant.durationMinutes} минут на всё, как на реальном экзамене</li>

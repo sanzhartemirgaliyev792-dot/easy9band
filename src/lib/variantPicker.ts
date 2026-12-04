@@ -39,19 +39,25 @@ export function markVariantSeen(scope: string, id: string) {
 }
 
 /** Выбрать случайный вариант из списка */
-export function pickVariant<T extends { id: string }>(scope: string, variants: T[]): T {
+export function pickVariant<T extends { id: string }>(
+  scope: string,
+  variants: T[],
+  excludeId?: string,
+): T {
   if (variants.length === 1) return variants[0];
 
   let seen = readSeen(scope).filter((id) => variants.some((v) => v.id === id));
-  let pool = variants.filter((v) => !seen.includes(v.id));
+  let pool = variants.filter((v) => !seen.includes(v.id) && v.id !== excludeId);
 
   if (pool.length === 0) {
-    // все пройдены: начинаем новый круг
-    let last: string | null = null;
-    try {
-      last = localStorage.getItem(lastKey(scope));
-    } catch {
-      // ignore
+    // все пройдены (или остался только excludeId): начинаем новый круг
+    let last: string | null = excludeId ?? null;
+    if (!last) {
+      try {
+        last = localStorage.getItem(lastKey(scope));
+      } catch {
+        // ignore
+      }
     }
     seen = [];
     writeSeen(scope, []);

@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 520" width="820" height="520" font-family="'Plus Jakarta Sans', 'DM Sans', Arial, sans-serif">
+  <rect width="820" height="520" fill="#ffffff" />
+
+  <!-- Title -->
+  <text x="410" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#111827">
+    How geothermal energy is used to produce electricity
+  </text>
+
+  <!-- Sky / Ground / Geothermal strata -->
+  <rect x="40" y="55" width="740" height="190" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <rect x="40" y="245" width="740" height="130" fill="#f3f4f6" stroke="#cbd5e1" stroke-width="1" />
+  <rect x="40" y="375" width="740" height="110" fill="#fee2e2" stroke="#fca5a5" stroke-width="1" />
+
+  <!-- Ground level line -->
+  <line x1="40" y1="245" x2="780" y2="245" stroke="#374151" stroke-width="2" />
+  <text x="54" y="236" font-size="11" font-weight="600" fill="#4b5563">Ground level</text>
+  <text x="54" y="366" font-size="11" font-weight="600" fill="#4b5563">4.5 km underground</text>
+
+  <!-- Stage 1: Cold water tank & Injection well -->
+  <rect x="92" y="170" width="96" height="54" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8" />
+  <text x="140" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Cold water</text>
+  <text x="140" y="210" text-anchor="middle" font-size="11" fill="#1e40af">pumped down</text>
+
+  <!-- Badge 1 -->
+  <circle cx="92" cy="170" r="12" fill="#1e3a8a" />
+  <text x="92" y="174" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+
+  <!-- Injection well shaft -->
+  <rect x="128" y="224" width="24" height="186" fill="#bfdbfe" stroke="#2563eb" stroke-width="1.6" />
+  <line x1="140" y1="240" x2="140" y2="395" stroke="#1d4ed8" stroke-width="2.5" />
+  <polygon points="140,404 134,392 146,392" fill="#1d4ed8" />
+  <text x="160" y="305" font-size="12" font-weight="600" fill="#1e3a8a">Injection well</text>
+
+  <!-- Stage 2: Geothermal zone (hot rocks) -->
+  <g fill="#fca5a5" stroke="#b91c1c" stroke-width="1.4">
+    <ellipse cx="220" cy="425" rx="34" ry="18" />
+    <ellipse cx="295" cy="432" rx="38" ry="20" />
+    <ellipse cx="372" cy="424" rx="32" ry="18" />
+  </g>
+  <text x="295" y="400" text-anchor="middle" font-size="13" font-weight="700" fill="#991b1b">
+    Geothermal zone (hot rocks)
+  </text>
+  <text x="295" y="468" text-anchor="middle" font-size="11" fill="#7f1d1d">
+    Water passes through hot rocks and heats up
+  </text>
+
+  <!-- Horizontal flow through hot rocks -->
+  <line x1="158" y1="428" x2="410" y2="428" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="6 4" />
+  <polygon points="418,428 406,422 406,434" fill="#dc2626" />
+
+  <!-- Badge 2 -->
+  <circle cx="295" cy="378" r="12" fill="#991b1b" />
+  <text x="295" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+
+  <!-- Stage 3: Production well (hot water pumped up) -->
+  <rect x="424" y="210" width="24" height="200" fill="#fecaca" stroke="#dc2626" stroke-width="1.6" />
+  <line x1="436" y1="398" x2="436" y2="225" stroke="#dc2626" stroke-width="2.5" />
+  <polygon points="436,216 430,228 442,228" fill="#dc2626" />
+  <text x="458" y="305" font-size="12" font-weight="600" fill="#991b1b">Production well</text>
+  <text x="458" y="321" font-size="11" fill="#7f1d1d">(hot water pumped up)</text>
+
+  <!-- Badge 3 -->
+  <circle cx="436" cy="272" r="12" fill="#dc2626" />
+  <text x="436" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+
+  <!-- Stage 4: Condenser & Steam -> Turbine -->
+  <rect x="394" y="138" width="94" height="68" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.8" />
+  <text x="441" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">Condenser</text>
+  <text x="441" y="184" text-anchor="middle" font-size="11" fill="#92400e">produces steam</text>
+
+  <!-- Arrow Condenser -> Turbine -->
+  <line x1="488" y1="168" x2="538" y2="168" stroke="#d97706" stroke-width="2.5" />
+  <polygon points="547,168 535,162 535,174" fill="#d97706" />
+  <text x="516" y="156" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Steam</text>
+
+  <!-- Turbine -->
+  <circle cx="585" cy="168" r="34" fill="#ede9fe" stroke="#5b21b6" stroke-width="1.8" />
+  <line x1="563" y1="168" x2="607" y2="168" stroke="#5b21b6" stroke-width="1.5" />
+  <line x1="585" y1="146" x2="585" y2="190" stroke="#5b21b6" stroke-width="1.5" />
+  <text x="585" y="218" text-anchor="middle" font-size="12" font-weight="700" fill="#4c1d95">Turbine</text>
+
+  <!-- Badge 4 -->
+  <circle cx="441" cy="134" r="12" fill="#d97706" />
+  <text x="441" y="138" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+
+  <!-- Stage 5: Generator -> Electricity Grid -->
+  <line x1="619" y1="168" x2="652" y2="168" stroke="#4c1d95" stroke-width="2.5" />
+  <rect x="652" y="140" width="88" height="56" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.8" />
+  <text x="696" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">Generator</text>
+  <text x="696" y="181" text-anchor="middle" font-size="11" fill="#166534">Electricity</text>
+
+  <!-- Badge 5 -->
+  <circle cx="696" cy="136" r="12" fill="#15803d" />
+  <text x="696" y="140" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+
+  <!-- Grid tower icon -->
+  <line x1="696" y1="140" x2="696" y2="96" stroke="#15803d" stroke-width="2" />
+  <line x1="678" y1="106" x2="714" y2="106" stroke="#15803d" stroke-width="2" />
+  <line x1="696" y1="96" x2="758" y2="96" stroke="#15803d" stroke-width="2" stroke-dasharray="4 3" />
+  <text x="728" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="#14532d">To power grid</text>
+</svg>

@@ -115,7 +115,7 @@ interface EvaluationPanelProps {
   result: EvaluationResult | null;
   resultsByTask: Record<TaskType, EvaluationResult | null>;
   onSelectTask: (task: TaskType) => void;
-  onClearResults: () => void;
+  onClearResults?: () => void;
 }
 
 function getBandTone(band: number): { bar: string; text: string; label: string } {
@@ -376,15 +376,17 @@ export function EvaluationPanel({
             })}
           </div>
 
-          <div className="flex items-center justify-end">
-            <button
-              type="button"
-              onClick={onClearResults}
-              className="text-xs text-neutral-600 transition-colors hover:text-neutral-950 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
-            >
-              Сбросить обе оценки
-            </button>
-          </div>
+          {onClearResults && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={onClearResults}
+                className="text-xs text-neutral-600 transition-colors hover:text-neutral-950 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
+              >
+                Сбросить обе оценки
+              </button>
+            </div>
+          )}
         </div>
       )}
 

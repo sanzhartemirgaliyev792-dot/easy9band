@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 520" width="820" height="520" font-family="'Plus Jakarta Sans', 'DM Sans', Arial, sans-serif">
+  <rect width="820" height="520" fill="#ffffff" />
+
+  <!-- Title -->
+  <text x="410" y="36" text-anchor="middle" font-size="18" font-weight="700" fill="#111827">
+    Global primary energy consumption by source, 1990–2025
+  </text>
+
+  <!-- Legend -->
+  <g font-size="12" fill="#1f2937">
+    <line x1="85" y1="66" x2="112" y2="66" stroke="#1e3a8a" stroke-width="2.5" />
+    <circle cx="98.5" cy="66" r="4" fill="#1e3a8a" />
+    <text x="118" y="70">Oil</text>
+
+    <line x1="175" y1="66" x2="202" y2="66" stroke="#374151" stroke-width="2.5" stroke-dasharray="6 3" />
+    <rect x="184.5" y="62" width="8" height="8" fill="#374151" />
+    <text x="208" y="70">Coal</text>
+
+    <line x1="275" y1="66" x2="302" y2="66" stroke="#0d9488" stroke-width="2.5" />
+    <polygon points="288.5,60 293.5,66 288.5,72 283.5,66" fill="#0d9488" />
+    <text x="308" y="70">Natural Gas</text>
+
+    <line x1="415" y1="66" x2="442" y2="66" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="3 3" />
+    <polygon points="428.5,60 433.5,71 423.5,71" fill="#16a34a" />
+    <text x="448" y="70">Renewables (incl. Hydro)</text>
+
+    <line x1="630" y1="66" x2="657" y2="66" stroke="#d97706" stroke-width="2.5" />
+    <circle cx="643.5" cy="66" r="4" fill="#ffffff" stroke="#d97706" stroke-width="2" />
+    <text x="663" y="70">Nuclear</text>
+  </g>
+
+  <!-- Y-Axis Label -->
+  <text x="26" y="285" text-anchor="middle" transform="rotate(-90 26 285)" font-size="13" font-weight="600" fill="#111827">
+    Consumption (thousand TWh)
+  </text>
+
+  <!-- Gridlines & Y Ticks (0 to 60, y from 455 down to 115 -> 5.6667 px per unit) -->
+  <g stroke="#e5e7eb" stroke-width="1">
+    <line x1="85" y1="115" x2="775" y2="115" />
+    <line x1="85" y1="171.7" x2="775" y2="171.7" />
+    <line x1="85" y1="228.3" x2="775" y2="228.3" />
+    <line x1="85" y1="285" x2="775" y2="285" />
+    <line x1="85" y1="341.7" x2="775" y2="341.7" />
+    <line x1="85" y1="398.3" x2="775" y2="398.3" />
+  </g>
+  <rect x="85" y="115" width="690" height="340" fill="none" stroke="#374151" stroke-width="1.4" />
+
+  <g font-size="12" fill="#374151" text-anchor="end">
+    <text x="76" y="119">60</text>
+    <text x="76" y="175.7">50</text>
+    <text x="76" y="232.3">40</text>
+    <text x="76" y="289">30</text>
+    <text x="76" y="345.7">20</text>
+    <text x="76" y="402.3">10</text>
+    <text x="76" y="459">0</text>
+  </g>
+
+  <!-- X Ticks: 8 points from x=85 to x=775, step = 98.57 -->
+  <g font-size="12" fill="#374151" text-anchor="middle">
+    <text x="85" y="478">1990</text>
+    <text x="183.6" y="478">1995</text>
+    <text x="282.1" y="478">2000</text>
+    <text x="380.7" y="478">2005</text>
+    <text x="479.3" y="478">2010</text>
+    <text x="577.9" y="478">2015</text>
+    <text x="676.4" y="478">2020</text>
+    <text x="775" y="478">2025</text>
+  </g>
+  <text x="430" y="502" text-anchor="middle" font-size="13" font-weight="600" fill="#111827">Year</text>
+
+  <!-- Oil: 38, 40, 43, 46, 48, 51, 49, 53 -->
+  <polyline fill="none" stroke="#1e3a8a" stroke-width="2.6" points="85,239.7 183.6,228.3 282.1,211.3 380.7,194.3 479.3,183.0 577.9,166.0 676.4,177.3 775,154.7" />
+  <g fill="#1e3a8a">
+    <circle cx="85" cy="239.7" r="4" />
+    <circle cx="183.6" cy="228.3" r="4" />
+    <circle cx="282.1" cy="211.3" r="4" />
+    <circle cx="380.7" cy="194.3" r="4" />
+    <circle cx="479.3" cy="183.0" r="4" />
+    <circle cx="577.9" cy="166.0" r="4" />
+    <circle cx="676.4" cy="177.3" r="4" />
+    <circle cx="775" cy="154.7" r="4" />
+  </g>
+
+  <!-- Coal: 26, 27, 29, 36, 42, 45, 44, 43 -->
+  <polyline fill="none" stroke="#374151" stroke-width="2.6" stroke-dasharray="6 3" points="85,307.7 183.6,302.0 282.1,290.7 380.7,251.0 479.3,217.0 577.9,200.0 676.4,205.7 775,211.3" />
+  <g fill="#374151">
+    <rect x="81" y="303.7" width="8" height="8" />
+    <rect x="179.6" y="298.0" width="8" height="8" />
+    <rect x="278.1" y="286.7" width="8" height="8" />
+    <rect x="376.7" y="247.0" width="8" height="8" />
+    <rect x="475.3" y="213.0" width="8" height="8" />
+    <rect x="573.9" y="196.0" width="8" height="8" />
+    <rect x="672.4" y="201.7" width="8" height="8" />
+    <rect x="771" y="207.3" width="8" height="8" />
+  </g>
+
+  <!-- Natural Gas: 22, 24, 27, 31, 35, 39, 43, 47 -->
+  <polyline fill="none" stroke="#0d9488" stroke-width="2.6" points="85,330.3 183.6,319.0 282.1,302.0 380.7,279.3 479.3,256.7 577.9,234.0 676.4,211.3 775,188.7" />
+  <g fill="#0d9488">
+    <polygon points="85,324.3 90,330.3 85,336.3 80,330.3" />
+    <polygon points="183.6,313.0 188.6,319.0 183.6,325.0 178.6,319.0" />
+    <polygon points="282.1,296.0 287.1,302.0 282.1,308.0 277.1,302.0" />
+    <polygon points="380.7,273.3 385.7,279.3 380.7,285.3 375.7,279.3" />
+    <polygon points="479.3,250.7 484.3,256.7 479.3,262.7 474.3,256.7" />
+    <polygon points="577.9,228.0 582.9,234.0 577.9,240.0 572.9,234.0" />
+    <polygon points="676.4,205.3 681.4,211.3 676.4,217.3 671.4,211.3" />
+    <polygon points="775,182.7 780,188.7 775,194.7 770,188.7" />
+  </g>
+
+  <!-- Renewables: 7, 8, 9, 10, 13, 17, 23, 31 -->
+  <polyline fill="none" stroke="#16a34a" stroke-width="2.6" stroke-dasharray="3 3" points="85,415.3 183.6,409.7 282.1,404.0 380.7,398.3 479.3,381.3 577.9,358.7 676.4,324.7 775,279.3" />
+  <g fill="#16a34a">
+    <polygon points="85,409.3 90,419.3 80,419.3" />
+    <polygon points="183.6,403.7 188.6,413.7 178.6,413.7" />
+    <polygon points="282.1,398.0 287.1,408.0 277.1,408.0" />
+    <polygon points="380.7,392.3 385.7,402.3 375.7,402.3" />
+    <polygon points="479.3,375.3 484.3,385.3 474.3,385.3" />
+    <polygon points="577.9,352.7 582.9,362.7 572.9,362.7" />
+    <polygon points="676.4,318.7 681.4,328.7 671.4,328.7" />
+    <polygon points="775,273.3 780,283.3 770,283.3" />
+  </g>
+
+  <!-- Nuclear: 6, 7, 8, 8, 8, 7, 8, 9 -->
+  <polyline fill="none" stroke="#d97706" stroke-width="2.4" points="85,421.0 183.6,415.3 282.1,409.7 380.7,409.7 479.3,409.7 577.9,415.3 676.4,409.7 775,404.0" />
+  <g fill="#ffffff" stroke="#d97706" stroke-width="2">
+    <circle cx="85" cy="421.0" r="3.8" />
+    <circle cx="183.6" cy="415.3" r="3.8" />
+    <circle cx="282.1" cy="409.7" r="3.8" />
+    <circle cx="380.7" cy="409.7" r="3.8" />
+    <circle cx="479.3" cy="409.7" r="3.8" />
+    <circle cx="577.9" cy="415.3" r="3.8" />
+    <circle cx="676.4" cy="409.7" r="3.8" />
+    <circle cx="775" cy="404.0" r="3.8" />
+  </g>
+</svg>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, Loader2 } from 'lucide-react';
+import { Clock, Loader2, Maximize2, X } from 'lucide-react';
 import { WRITING_VARIANTS } from './variants';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
@@ -60,11 +60,13 @@ function writingOverall(task1: number, task2: number): number {
 
 const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
 
-/** Внешний компонент: выбирает вариант (случайный, без повторов) или продолжает начатую попытку */
 export function MockWriting({ onExit }: { onExit: () => void }) {
   const [variant, setVariant] = useState<WritingVariant>(() => {
     const saved = readRawSaved();
-    return WRITING_VARIANTS.find((v) => v.id === saved?.variantId) ?? pickVariant(SCOPE, WRITING_VARIANTS);
+    if (saved && (saved.endsAt !== null || saved.submitted)) {
+      return WRITING_VARIANTS.find((v) => v.id === saved.variantId) ?? pickVariant(SCOPE, WRITING_VARIANTS);
+    }
+    return pickVariant(SCOPE, WRITING_VARIANTS);
   });
   const [run, setRun] = useState(0);
 
@@ -74,7 +76,7 @@ export function MockWriting({ onExit }: { onExit: () => void }) {
       variant={variant}
       onExit={onExit}
       onRestart={() => {
-        setVariant(pickVariant(SCOPE, WRITING_VARIANTS));
+        setVariant((prev) => pickVariant(SCOPE, WRITING_VARIANTS, prev.id));
         setRun((r) => r + 1);
       }}
     />
@@ -100,6 +102,7 @@ function MockWritingRun({
   const [evaluating, setEvaluating] = useState<Record<TaskType, boolean>>({ task1: false, task2: false });
   const [activeTask, setActiveTask] = useState<TaskType>('task1');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const essaysRef = useRef(essays);
@@ -108,6 +111,7 @@ function MockWritingRun({
   submittedRef.current = submitted;
 
   useEffect(() => {
+    if (!endsAt && !submitted) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, essays, submitted, results }));
     } catch {
@@ -216,12 +220,12 @@ function MockWritingRun({
     return (
       <div className={`${shell} flex items-center justify-center p-6`}>
         <div className={`${card} max-w-lg w-full p-8 space-y-5`}>
-          <h1 className="font-display text-2xl font-semibold">{variant.title}</h1>
+          <h1 className="font-display text-2xl font-semibold">IELTS Academic Writing — Mock Test</h1>
           <ul className="space-y-1.5 text-sm text-neutral-700 dark:text-zinc-400">
-            <li>• Task 1 (минимум 150 слов) и Task 2 (минимум 250 слов)</li>
-            <li>• {variant.durationMinutes} минут на оба задания. Рекомендуем: 20 минут на Task 1 и 40 на Task 2</li>
+            <li>• Случайный экзаменационный вариант: Task 1 (минимум 150 слов) и Task 2 (минимум 250 слов)</li>
+            <li>• {variant.durationMinutes} минут на оба задания без паузы и подсказок (рекомендуем: 20 мин на Task 1 и 40 мин на Task 2)</li>
             <li>• Текст сохраняется автоматически, при перезагрузке страницы таймер не сбрасывается</li>
-            <li>• По окончании времени работа сдаётся сама и проверяется: каждое задание отдельно</li>
+            <li>• По окончании времени работа сдаётся автоматически и проверяется по официальным критериям IELTS</li>
           </ul>
           <div className="flex gap-3">
             <button
@@ -341,7 +345,6 @@ function MockWritingRun({
             result={results[activeTask]}
             resultsByTask={results}
             onSelectTask={setActiveTask}
-            onClearResults={() => setResults({ task1: null, task2: null })}
           />
         </div>
       </div>
@@ -412,11 +415,24 @@ function MockWritingRun({
           </h2>
           <p className="whitespace-pre-line text-[15px] leading-[1.7]">{cfg.prompt}</p>
           {cfg.imageSrc && (
-            <img
-              src={cfg.imageSrc}
-              alt={cfg.imageAlt ?? ''}
-              className="w-full max-w-xl rounded-xl border border-neutral-200 bg-white"
-            />
+            <div className="relative group w-full max-w-2xl">
+              <button
+                type="button"
+                onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
+                aria-label="Увеличить изображение задания"
+                className="block w-full overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <img src={cfg.imageSrc} alt={cfg.imageAlt ?? ''} className="w-full h-auto rounded-lg" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs text-neutral-600 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>Открыть график / схему крупнее</span>
+              </button>
+            </div>
           )}
           <p className="text-sm text-neutral-600 dark:text-zinc-400">
             {activeTask === 'task1'
@@ -438,6 +454,30 @@ function MockWritingRun({
           </p>
         </section>
       </main>
+
+      {zoomedImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomedImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-4 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedImage(null)}
+              aria-label="Закрыть просмотр"
+              className="absolute right-3 top-3 rounded-lg border border-neutral-300 bg-white/90 p-1.5 text-neutral-800 hover:bg-neutral-100 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img src={zoomedImage.src} alt={zoomedImage.alt} className="mx-auto max-h-[82vh] w-auto object-contain" />
+          </div>
+        </div>
+      )}
 
       {confirmingSubmit && (
         <div

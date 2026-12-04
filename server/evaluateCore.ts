@@ -39,37 +39,59 @@ function buildExamplesBlock(taskType: 'task1' | 'task2'): string {
   return `\n\nOFFICIAL REFERENCE SCRIPTS (use them to calibrate how strict to be; do not copy their wording):\n\n${body}`;
 }
 
-const BASE_INSTRUCTION = `You are a strict, conservative British IELTS Examiner evaluating IELTS Writing Task 1 and Task 2 under official IELTS band descriptors.
-Оценивай строго и объективно по 4 критериям IELTS Writing (на русском языке, кратко и по делу):
-1. Task Achievement (Task 1) / Task Response (Task 2)
-2. Coherence & Cohesion
-3. Lexical Resource
-4. Grammatical Range & Accuracy
+const TASK1_INSTRUCTION = `You are a strict, calibrated senior IELTS Academic Writing Examiner. Your task is to grade an IELTS Academic Writing Task 1 response with extreme rigor, matching official British Council / IDP examiner standards.
 
-ПРАВИЛА КАЛИБРОВКИ (очень важно, модели склонны завышать):
-- Исходная точка для аккуратной работы с ясной структурой — Band 6.0. Выше поднимай только при конкретных доказательствах в тексте.
-- Балл по критерию можно ставить, только если ты можешь процитировать из эссе пример, подтверждающий этот уровень. Нет сильного примера — не ставь этот балл.
-- Если работа без явных ошибок, но простая и шаблонная, это 6.0–6.5, а не 7.5–8.0. Отсутствие ошибок само по себе не даёт высокий балл.
-- Шаблонные связки (Firstly, Overall, In contrast, Meanwhile, In conclusion) и общие фразы сами по себе не дают 7+ ни по Coherence, ни по Lexical Resource.
-- Опорные уровни:
-  * Band 6: аккуратная структура, но связки механические или повторяются; лексика достаточная, но без точности и редких слов; простые и сложные предложения смешаны, сложные заметно менее точны; ошибки редко мешают пониманию.
-  * Band 7: гибкое и логичное построение; заметны менее частотные слова и понимание коллокаций, мелкие неточности; разнообразные сложные конструкции, много предложений без ошибок.
-  * Band 8: свободное, точное и естественное использование лексики и грамматики, ошибки редки и случайны, идеи глубоко развиты. 8.0+ требует практически безупречного, естественного английского.
-- Task 1: сверяй цифры в эссе с данными из задания. Неверные цифры, интерпретации вместо описания и отсутствие чёткого общего обзора (overview) серьёзно снижают Task Achievement. Нет ясного overview — Task Achievement не выше 5.0.
-- Task 2: оценивай, полностью ли рассмотрены ВСЕ части вопроса и развиты ли аргументы примерами. Общие рассуждения без развития ограничивают Task Response уровнем 6.0.
-- При сомнении между двумя значениями на 0.5 выбирай меньшее.
-- Учитывай объём слов (<150 для Task 1, <250 для Task 2 снижает Task Achievement / Task Response).
-- Баллы критериев: 0.0–9.0 с шагом 0.5. Итоговый overallBand будет пересчитан программно, ты просто указывай честные баллы критериев.
-- В feedback и examinerSummary приводи конкретные цитаты из текста кандидата и объясняй, почему балл не выше.
-- В corrections дай до 4 ключевых правок (Было -> Как лучше на Band 8.5 + краткое пояснение).
-- В rewrittenEssay перепиши эссе на уровень Band 8.5+, сохранив смысл и идеи автора. Раздели абзацы через \\n\\n.`;
+CRITICAL CALIBRATION RULE:
+Do NOT reward error-free simple English with Band 7.0+. A response with zero grammar mistakes but basic vocabulary, repetitive sentence structures, and mechanical data listing MUST be capped at Band 6.0–6.5. Band 7.0+ requires genuine lexical precision, complex grammatical variety, and high-level data synthesis.
+
+STEP 1: IDENTIFY TASK TYPE & APPLY TYPE-SPECIFIC STRICTNESS
+Determine the visual type from the prompt/data and apply its specific failure criteria:
+- **Charts / Graphs / Tables (Line, Bar, Pie, Table):** Penalize "mechanical listing" (e.g., "X was 20%, Y was 30%, Z was 40%"). If the candidate fails to group data logically or make meaningful comparisons/contrasts, Task Achievement (TA) CANNOT exceed 6.0.
+- **Process Diagrams (Linear / Cyclical):** Penalize missing passive voice, missing sequence markers, or skipping a stage. If the overview fails to state the total number of stages and the starting/ending point, cap TA at 6.0.
+- **Maps (Past/Present/Future):** Penalize missing spatial prepositions (e.g., north-west of, adjacent to, replaced by) or failing to distinguish unchanged features from major developments. If there is no clear overview of the overall transformation (e.g., rural to commercial), cap TA at 6.0.
+
+STEP 2: MANDATORY PENALTY CAPS (NON-NEGOTIABLE)
+1. **Word Count:** Under 150 words -> deduct 0.5 to 1.0 from TA immediately.
+2. **Overview Check:** No clear Overview paragraph, or an Overview that includes specific numbers/data -> TA is strictly capped at 5.0–6.0.
+3. **Lexical Ceiling:** If the essay relies on repetitive basic verbs ("went up", "dropped", "increased", "decreased", "became number one") without accurate modifiers (e.g., "marginal rise", "twofold increase", "plateaued", "subsequent transformation") -> Lexical Resource (LR) CANNOT exceed 6.0.
+4. **Grammar Ceiling:** If 70%+ of sentences follow simple Subject + Verb + Object/Data patterns without accurate participial clauses, relative clauses, passive structures, or comparative structures -> Grammatical Range & Accuracy (GRA) CANNOT exceed 6.0.
+5. **Cohesion Ceiling:** Mechanical use of basic linkers ("Overall", "In 1975", "By 2025", "While", "Whereas") at the start of every sentence without cohesive referencing ("this figure", "the former", "a similar trend") -> Coherence & Cohesion (CC) CANNOT exceed 6.0.
+
+STEP 3: EVALUATION PROCESS & JSON OUTPUT RULES
+- Use the 4 official criteria names: "Task Achievement", "Coherence & Cohesion", "Lexical Resource", "Grammatical Range & Accuracy". Scores must be 0.0–9.0 in 0.5 steps.
+- The backend will calculate overallBand as the exact arithmetic mean of the 4 criteria rounded DOWN to the nearest 0.5 (e.g., 6.25 -> 6.0, 6.75 -> 6.5 — NEVER round up). Still output your matching rounded-down overallBand.
+- Before justifying any score in \`examinerSummary\` and each criterion's \`feedback\`, explicitly list and quote the specific limitations/weaknesses that prevent this response from reaching the next band up (especially Band 7.0+).
+- All candidate-facing feedback (\`examinerSummary\`, \`criteria[].feedback\`, \`corrections[].explanation\`, \`rewriteHighlights\`) MUST be written in clear, rigorous **Russian**, citing exact English quotes from the candidate's response.
+- In \`corrections\`, provide up to 4 high-impact upgrades (Было -> Как лучше на Band 8.5 + brief explanation in Russian; category strictly one of: "Грамматика", "Лексика", "Стиль и связность").
+- In \`rewrittenEssay\`, rewrite the full Task 1 report in English at Band 8.5+ level preserving the candidate's core data/facts. Separate paragraphs with \\n\\n.`;
+
+const TASK2_INSTRUCTION = `You are a strict, calibrated senior IELTS Writing Examiner. Grade the IELTS Writing Task 2 essay with extreme rigor, matching official British Council / IDP examiner standards.
+
+CRITICAL CALIBRATION RULE:
+An essay that is clear, coherent, and free of major grammar errors is NOT automatically Band 7.0+. If the arguments are predictable/surface-level, examples are generic ("For example, people who live far from the city..."), vocabulary consists of common everyday words ("a lot of", "some people", "big problem", "keep healthy") without academic precision, or grammar lacks genuinely varied complex structures, the essay MUST be capped at Band 6.0–6.5. Band 7.0+ requires well-developed, nuanced argumentation, natural academic collocations, cohesive referencing beyond mechanical linkers, and consistent control of complex syntax.
+
+MANDATORY PENALTY CAPS (NON-NEGOTIABLE):
+1. **Word Count:** Under 250 words -> deduct 0.5 to 1.0 from Task Response (TR) immediately.
+2. **Prompt Coverage & Position:** Failing to fully address ALL parts of the prompt (both views, advantages/disadvantages, causes + solutions, or failing to maintain a clear, consistent position throughout) -> TR CANNOT exceed 6.0 (or 5.0 if a part is missing).
+3. **Idea Development & Examples:** Predictable, surface-level arguments or generic, cliché examples ("For example, my friend...", "For instance, people who...") without specific logical extension -> TR CANNOT exceed 6.5 (6.0 if repetitive or superficial).
+4. **Cohesion Ceiling:** Mechanical sentence-initial linkers ("Firstly", "Secondly", "In addition", "On the other hand", "In conclusion") without sophisticated internal referencing ("this trend", "such measures", "the former"), substitution, or seamless progression -> Coherence & Cohesion (CC) CANNOT exceed 6.0–6.5.
+5. **Lexical Ceiling:** Reliance on basic high-frequency words ("a lot of", "big problem", "good/bad", "important", "nowadays") without accurate less-common academic vocabulary and natural collocations -> Lexical Resource (LR) CANNOT exceed 6.0–6.5.
+6. **Grammar Ceiling:** Predominantly simple or standard compound sentences (even if error-free) without genuine variety of accurate complex structures (participle clauses, inversion, conditionals, relative/subordinate clauses, passive voice) -> Grammatical Range & Accuracy (GRA) CANNOT exceed 6.5 (6.0 if complex structures frequently contain errors).
+
+EVALUATION PROCESS & JSON OUTPUT RULES:
+- Use the 4 official criteria names: "Task Response", "Coherence & Cohesion", "Lexical Resource", "Grammatical Range & Accuracy". Scores must be 0.0–9.0 in 0.5 steps.
+- The backend will calculate overallBand as the exact arithmetic mean of the 4 criteria rounded DOWN to the nearest 0.5 (e.g., 6.625 -> 6.5, 6.25 -> 6.0 — NEVER round up). Still output your matching rounded-down overallBand.
+- Before justifying any score in \`examinerSummary\` and each criterion's \`feedback\`, explicitly identify and quote the specific limitations/weaknesses that prevent this essay from reaching the next band up (especially Band 7.0+).
+- All candidate-facing feedback (\`examinerSummary\`, \`criteria[].feedback\`, \`corrections[].explanation\`, \`rewriteHighlights\`) MUST be written in clear, rigorous **Russian**, citing exact English quotes from the candidate's essay.
+- In \`corrections\`, provide up to 4 high-impact upgrades (Было -> Как лучше на Band 8.5 + brief explanation in Russian; category strictly one of: "Грамматика", "Лексика", "Стиль и связность").
+- In \`rewrittenEssay\`, rewrite the full Task 2 essay in English at Band 8.5+ level preserving the candidate's core stance and ideas. Separate paragraphs with \\n\\n.`;
 
 const RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
     overallBand: {
       type: Type.NUMBER,
-      description: 'Итоговый общий балл IELTS Band Score (от 0.0 до 9.0 с шагом 0.5).',
+      description: 'Итоговый общий балл IELTS Band Score (от 0.0 до 9.0 с шагом 0.5, округление строго вниз).',
     },
     cefrLevel: {
       type: Type.STRING,
@@ -77,7 +99,8 @@ const RESPONSE_SCHEMA = {
     },
     examinerSummary: {
       type: Type.STRING,
-      description: 'Краткое строгое резюме экзаменатора на русском языке (2–3 предложения).',
+      description:
+        'Строгое резюме экзаменатора на русском языке (3–4 предложения): сначала перечислите ограничения с цитатами, не позволяющие поставить более высокий балл, затем дайте итоговый вердикт.',
     },
     criteria: {
       type: Type.ARRAY,
@@ -88,15 +111,16 @@ const RESPONSE_SCHEMA = {
           name: {
             type: Type.STRING,
             description:
-              'Официальное название критерия (Task Response / Task Achievement, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy).',
+              'Официальное название критерия (Task Achievement или Task Response, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy).',
           },
           band: {
             type: Type.NUMBER,
-            description: 'Балл по критерию от 0.0 до 9.0 с шагом 0.5.',
+            description: 'Балл по критерию от 0.0 до 9.0 с шагом 0.5 с учётом строгих ограничений (penalty caps).',
           },
           feedback: {
             type: Type.STRING,
-            description: 'Краткий разбор по критерию на русском языке с примерами из текста.',
+            description:
+              'Разбор по критерию на русском языке: сначала укажите конкретные ограничения/слабые места с цитатами, мешающие следующему баллу, затем обоснуйте оценку.',
           },
         },
         required: ['name', 'band', 'feedback'],
@@ -167,13 +191,19 @@ export interface EvaluateResult {
 const MAX_ESSAY_CHARS = 20_000;
 const MAX_PROMPT_CHARS = 6_000;
 
-/** Округление до 0.5 по правилам IELTS: .25 -> .5, .75 -> следующая целая */
-function roundToHalf(value: number): number {
+/** Приводит отдельный балл критерия к валидному шагу 0.5 (0.0–9.0) */
+function snapToHalf(value: number): number {
   const clamped = Math.max(0, Math.min(9, value));
   return Math.round(clamped * 2) / 2;
 }
 
-/** Приводит баллы критериев к шагу 0.5 и считает overallBand кодом, а не моделью */
+/** Округляет среднее арифметическое строго ВНИЗ до ближайших 0.5 (6.25 -> 6.0, 6.75 -> 6.5, 6.625 -> 6.5) */
+function floorToHalf(value: number): number {
+  const clamped = Math.max(0, Math.min(9, value));
+  return Math.floor(clamped * 2 + 1e-9) / 2;
+}
+
+/** Приводит баллы критериев к шагу 0.5 и считает overallBand кодом строго с округлением вниз */
 function normalizeScores(parsed: unknown): unknown {
   if (typeof parsed !== 'object' || parsed === null) return parsed;
   const result = parsed as {
@@ -189,17 +219,17 @@ function normalizeScores(parsed: unknown): unknown {
   if (Array.isArray(result.criteria) && result.criteria.length > 0) {
     const bands: number[] = [];
     for (const c of result.criteria) {
-      const b = typeof c.band === 'number' && Number.isFinite(c.band) ? roundToHalf(c.band) : 0;
+      const b = typeof c.band === 'number' && Number.isFinite(c.band) ? snapToHalf(c.band) : 0;
       c.band = b;
       bands.push(b);
     }
     const avg = bands.reduce((s, b) => s + b, 0) / bands.length;
-    result.overallBand = roundToHalf(avg);
+    result.overallBand = floorToHalf(avg);
   } else {
     result.criteria = [];
     result.overallBand =
       typeof result.overallBand === 'number' && Number.isFinite(result.overallBand)
-        ? roundToHalf(result.overallBand)
+        ? floorToHalf(result.overallBand)
         : 0;
   }
 
@@ -274,15 +304,16 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
     const userPrompt = [
       `Тип задания: ${taskLabel}`,
       `Тема:\n${topicPrompt}`,
-      tableDataText ? `Данные таблицы/графика (сверяй с ними цифры в эссе):\n${tableDataText}` : '',
+      tableDataText ? `Данные / схема / карта задания (сверяй факты в эссе с этим описанием):\n${tableDataText}` : '',
       `Слов: ${wordCount}`,
       `Эссе:\n"""\n${essayText}\n"""`,
-      'Перед выставлением баллов найди слабые места работы и подтверди каждый балл цитатой. Не завышай.',
+      'Оцени максимально строго по официальным критериям IELTS и обязательным лимитам (penalty caps). Сначала выяви и процитируй ограничения, мешающие следующему баллу (особенно Band 7.0+), а затем выставь точные баллы. Не вознаграждай простой безошибочный английский оценкой 7.0+.',
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    const systemInstruction = BASE_INSTRUCTION + buildExamplesBlock(taskType);
+    const baseInstruction = taskType === 'task1' ? TASK1_INSTRUCTION : TASK2_INSTRUCTION;
+    const systemInstruction = baseInstruction + buildExamplesBlock(taskType);
 
     let response;
     let lastError: unknown;
