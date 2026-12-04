@@ -10,11 +10,13 @@ import { ScoreSummary } from './ScoreSummary';
 interface ListeningTestProps {
   isMock?: boolean;
   onExit?: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 const STORAGE_KEY = 'easy9band_listening_answers_v2';
 
-export function ListeningTest({ isMock = false, onExit }: ListeningTestProps) {
+export function ListeningTest({ isMock = false, onExit, theme, onToggleTheme }: ListeningTestProps) {
   const [sectionIndex, setSectionIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>(() => {
     try {
@@ -27,13 +29,27 @@ export function ListeningTest({ isMock = false, onExit }: ListeningTestProps) {
   });
   const [submitted, setSubmitted] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
-  const [contrastMode, setContrastMode] = useState<ContrastMode>(() => {
+  const [localContrastMode, setLocalContrastMode] = useState<ContrastMode>(() => {
     if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
       return 'white-on-black';
     }
     return 'black-on-white';
   });
   const [lightboxImage, setLightboxImage] = useState<{ images: TaskSheetImage[]; index: number } | null>(null);
+
+  const contrastMode: ContrastMode = theme
+    ? theme === 'dark'
+      ? 'white-on-black'
+      : 'black-on-white'
+    : localContrastMode;
+
+  const toggleContrast = () => {
+    if (onToggleTheme) {
+      onToggleTheme();
+    } else {
+      setLocalContrastMode((prev) => (prev === 'white-on-black' ? 'black-on-white' : 'white-on-black'));
+    }
+  };
 
   const section = LISTENING_SECTIONS[sectionIndex];
   const isDark = contrastMode === 'white-on-black';
@@ -238,9 +254,7 @@ export function ListeningTest({ isMock = false, onExit }: ListeningTestProps) {
           sectionTitle={section.title}
           sectionContext={section.context}
           contrastMode={contrastMode}
-          onToggleContrast={() =>
-            setContrastMode((prev) => (prev === 'white-on-black' ? 'black-on-white' : 'white-on-black'))
-          }
+          onToggleContrast={toggleContrast}
           resetSignal={resetSignal}
           disabled={submitted}
         />

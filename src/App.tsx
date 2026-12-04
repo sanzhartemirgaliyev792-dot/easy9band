@@ -334,6 +334,8 @@ export default function App() {
       <div className="min-h-screen flex flex-col">
         <ListeningTest
           isMock
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           onExit={() => {
             setMode('training');
             setActiveModule('home');
@@ -438,7 +440,12 @@ export default function App() {
 
       {/* Main Two-Column Studio Workspace */}
       {activeModule === 'reading' && <ReadingScreen />}
-      {activeModule === 'listening' && <ListeningTest />}
+      {activeModule === 'listening' && (
+        <ListeningTest
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        />
+      )}
 
       {activeModule === 'writing' && (
         <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 sm:px-6 lg:px-8 py-6 sm:py-8 bg-white text-black dark:bg-transparent dark:text-inherit">
