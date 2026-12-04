@@ -99,6 +99,7 @@ function MockWritingRun({
   const [errors, setErrors] = useState<Errors>({ task1: null, task2: null });
   const [evaluating, setEvaluating] = useState<Record<TaskType, boolean>>({ task1: false, task2: false });
   const [activeTask, setActiveTask] = useState<TaskType>('task1');
+  const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const essaysRef = useRef(essays);
@@ -147,8 +148,8 @@ function MockWritingRun({
           wordCount: words,
         }),
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload?.error || `Ошибка сервера (${response.status})`);
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload) throw new Error(payload?.error || `Ошибка сервера (${response.status})`);
       setResults((p) => ({ ...p, [task]: payload as EvaluationResult }));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка при проверке эссе.';
@@ -195,7 +196,7 @@ function MockWritingRun({
   };
 
   const handleSubmit = () => {
-    if (window.confirm('Сдать работу? Вернуться к тексту после этого будет нельзя.')) finishTest();
+    setConfirmingSubmit(true);
   };
 
   const restart = () => {
@@ -437,6 +438,40 @@ function MockWritingRun({
           </p>
         </section>
       </main>
+
+      {confirmingSubmit && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div className={`${card} max-w-sm w-full p-6 space-y-4 shadow-xl`}>
+            <h2 className="font-display text-lg font-semibold">Сдать работу?</h2>
+            <p className="text-sm text-neutral-700 dark:text-zinc-400">
+              Вернуться к редактированию текста после отправки на проверку будет нельзя.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmingSubmit(false)}
+                className="rounded-lg border border-neutral-300 dark:border-white/[0.1] px-4 py-2 text-sm cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingSubmit(false);
+                  finishTest();
+                }}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
+              >
+                Сдать и проверить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

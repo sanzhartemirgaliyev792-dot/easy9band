@@ -1,99 +1,71 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Headphones, RotateCcw, Send, Square, Play } from 'lucide-react';
-import { LISTENING_SECTIONS } from '../data/listening';
-import type { ListeningSection } from '../data/testTypes';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, RotateCcw, Send, X } from 'lucide-react';
+import { LISTENING_SECTIONS, LISTENING_VIDEO_ID } from '../data/listening';
+import type { TaskSheetImage } from '../data/testTypes';
 import { LISTENING_BANDS, bandFromRaw, isCorrect } from '../lib/scoring';
+import { ListeningAudioBar, type ContrastMode } from './ListeningAudioBar';
 import { QuestionGroupView } from './QuestionGroupView';
 import { ScoreSummary } from './ScoreSummary';
 
-const FEMALE_HINTS = /female|zira|samantha|susan|hazel|karen|moira|serena|fiona|libby|sonia|jenny|aria|kate|victoria/i;
-const MALE_HINTS = /\bmale\b|david|daniel|george|mark|ryan|guy|alex|oliver|thomas|arthur|james|fred/i;
-
-function buildQueue(section: ListeningSection, voices: SpeechSynthesisVoice[]): SpeechSynthesisUtterance[] {
-  const english = voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('en'));
-  const british = english.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('en-gb'));
-  const pool = british.length > 0 ? british : english;
-  const find = (hint: RegExp) => pool.find((v) => hint.test(v.name)) ?? english.find((v) => hint.test(v.name));
-
-  const voiceFor = { female: find(FEMALE_HINTS), male: find(MALE_HINTS) };
-  const fallback = pool[0] ?? english[0];
-
-  const queue: SpeechSynthesisUtterance[] = [];
-  for (const line of section.script) {
-    const gender = section.speakers[line.speaker] ?? 'female';
-    const specific = voiceFor[gender];
-    // Длинные реплики режем на предложения: так надёжнее работает озвучка в Chrome
-    const sentences = line.text.match(/[^.!?]+[.!?]*/g) ?? [line.text];
-
-    for (const sentence of sentences) {
-      const text = sentence.trim();
-      if (!text) continue;
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-GB';
-      utterance.rate = 0.92;
-      const voice = specific ?? fallback;
-      if (voice) utterance.voice = voice;
-      // Если отдельного голоса под пол нет, различаем говорящих высотой тона
-      if (!specific) utterance.pitch = gender === 'female' ? 1.2 : 0.8;
-      queue.push(utterance);
-    }
-  }
-  return queue;
+interface ListeningTestProps {
+  isMock?: boolean;
+  onExit?: () => void;
 }
 
-export function ListeningTest() {
+const STORAGE_KEY = 'easy9band_listening_answers_v2';
+
+export function ListeningTest({ isMock = false, onExit }: ListeningTestProps) {
   const [sectionIndex, setSectionIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Record<number, string>>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved) as Record<number, string>;
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
   const [submitted, setSubmitted] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [examMode, setExamMode] = useState(false);
-  const [plays, setPlays] = useState<Record<string, number>>({});
-  const runIdRef = useRef(0);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [contrastMode, setContrastMode] = useState<ContrastMode>(() => {
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+      return 'white-on-black';
+    }
+    return 'black-on-white';
+  });
+  const [lightboxImage, setLightboxImage] = useState<{ images: TaskSheetImage[]; index: number } | null>(null);
 
-  const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const section = LISTENING_SECTIONS[sectionIndex];
+  const isDark = contrastMode === 'white-on-black';
 
-  const stop = useCallback(() => {
-    runIdRef.current += 1;
-    if (supported) window.speechSynthesis.cancel();
-    setIsPlaying(false);
-  }, [supported]);
-
+  // Persist answers safely
   useEffect(() => {
-    if (supported) window.speechSynthesis.getVoices(); // запускает загрузку списка голосов
-    return () => {
-      runIdRef.current += 1;
-      if (supported) window.speechSynthesis.cancel();
-    };
-  }, [supported]);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
+    } catch {
+      // ignore
+    }
+  }, [answers]);
 
-  const play = () => {
-    if (!supported) return;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const runId = ++runIdRef.current;
-    const queue = buildQueue(section, synth.getVoices());
-    if (queue.length === 0) return;
-
-    setPlays((prev) => ({ ...prev, [section.id]: (prev[section.id] ?? 0) + 1 }));
-    setIsPlaying(true);
-
-    let index = 0;
-    const next = () => {
-      if (runIdRef.current !== runId) return;
-      if (index >= queue.length) {
-        setIsPlaying(false);
-        return;
+  // Escape key closes lightbox
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxImage(null);
+      } else if (e.key === 'ArrowRight' && lightboxImage.images.length > 1) {
+        setLightboxImage((prev) =>
+          prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null,
+        );
+      } else if (e.key === 'ArrowLeft' && lightboxImage.images.length > 1) {
+        setLightboxImage((prev) =>
+          prev ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length } : null,
+        );
       }
-      const utterance = queue[index++];
-      utterance.onend = next;
-      utterance.onerror = () => {
-        if (runIdRef.current === runId) setIsPlaying(false);
-      };
-      synth.speak(utterance);
     };
-    next();
-  };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxImage]);
 
   const stats = useMemo(() => {
     const perSection = LISTENING_SECTIONS.map((s) => {
@@ -116,173 +88,337 @@ export function ListeningTest() {
     };
   }, [answers]);
 
+  const allQuestions = useMemo(
+    () =>
+      LISTENING_SECTIONS.flatMap((s, sIdx) =>
+        s.groups.flatMap((g) =>
+          g.questions.map((q) => ({
+            n: q.n,
+            sectionIndex: sIdx,
+            group: g,
+            question: q,
+          })),
+        ),
+      ),
+    [],
+  );
+
   const handleChange = (n: number, value: string) => {
     if (submitted) return;
     setAnswers((prev) => ({ ...prev, [n]: value }));
   };
 
   const handleSubmit = () => {
-    stop();
     setSubmitted(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleReset = () => {
-    stop();
     setAnswers({});
     setSubmitted(false);
-    setPlays({});
     setSectionIndex(0);
+    setResetSignal((n) => n + 1);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   };
 
-  const playsInSection = plays[section.id] ?? 0;
-  const playLocked = examMode && playsInSection >= 1 && !isPlaying;
+  const jumpToQuestion = (qNum: number, targetSectionIdx: number) => {
+    setSectionIndex(targetSectionIdx);
+    window.setTimeout(() => {
+      document.getElementById(`q-${qNum}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const shellCls = isDark ? 'bg-[#09090B] text-[#F4F4F5]' : 'bg-white text-black';
+  const subtleTextCls = isDark ? 'text-zinc-400' : 'text-neutral-600';
+  const tabBarCls = isDark
+    ? 'border-white/12 bg-white/[0.03]'
+    : 'border-neutral-300 bg-neutral-100';
+  const secondaryBtnCls = isDark
+    ? 'border-white/12 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.09]'
+    : 'border-neutral-300 bg-neutral-100 text-neutral-900 hover:bg-neutral-200';
+  const cardCls = isDark
+    ? 'border-white/12 bg-[#111114] text-zinc-100'
+    : 'border-neutral-300 bg-white text-black';
+
+  const sectionImages = section.images ?? [];
 
   return (
-    <main className="mx-auto w-full max-w-[1380px] flex-1 space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
-          {LISTENING_SECTIONS.map((s, index) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => {
-                stop();
-                setSectionIndex(index);
-              }}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                index === sectionIndex ? 'bg-white text-neutral-900 shadow-xs dark:bg-white/[0.1] dark:text-zinc-100' : 'text-neutral-700 hover:text-neutral-950 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
+    <div className={`w-full flex-1 transition-colors ${shellCls}`}>
+      <main className="mx-auto w-full max-w-[1380px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {/* Top Toolbar: Optional Mock Back + 4-Part Switcher + Reset & Submit */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isMock && onExit && (
+              <button
+                type="button"
+                onClick={onExit}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Назад</span>
+              </button>
+            )}
+
+            <div
+              role="tablist"
+              aria-label="Части IELTS Listening"
+              className={`flex flex-wrap gap-1 rounded-xl border p-1 ${tabBarCls}`}
             >
-              {s.title}
-              <span className="ml-2 font-mono-tabular text-xs text-neutral-600 dark:text-zinc-500">
-                {stats.perSection[index].answered}/{stats.perSection[index].total}
-              </span>
-            </button>
-          ))}
-        </div>
+              {LISTENING_SECTIONS.map((s, index) => {
+                const active = index === sectionIndex;
+                const activeTabCls = isDark
+                  ? 'bg-white/[0.12] text-white shadow-xs'
+                  : 'bg-white text-black shadow-xs';
+                const idleTabCls = isDark
+                  ? 'text-zinc-400 hover:text-zinc-100'
+                  : 'text-neutral-700 hover:text-black';
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-xs font-medium text-neutral-900 transition-colors hover:bg-neutral-200 dark:border-white/[0.09] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.08] cursor-pointer"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Сброс
-          </button>
-          {!submitted && (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer"
-            >
-              <Send className="h-4 w-4" />
-              Проверить ответы
-            </button>
-          )}
-        </div>
-      </div>
-
-      {submitted && (
-        <ScoreSummary
-          title="Listening"
-          raw={stats.raw}
-          total={stats.total}
-          band={bandFromRaw(stats.raw, LISTENING_BANDS)}
-          parts={stats.perSection.map((s) => ({ label: s.label, raw: s.raw, total: s.total }))}
-        />
-      )}
-
-      {/* Audio player */}
-      <section className="rounded-2xl border border-neutral-200 bg-neutral-50 p-5 sm:p-6 dark:border-white/[0.07] dark:bg-white/[0.02]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Headphones className="mt-1 h-5 w-5 text-blue-400" />
-            <div>
-              <h2 className="font-display text-lg font-semibold text-neutral-950 dark:text-zinc-50">{section.title}</h2>
-              <p className="mt-0.5 text-sm text-neutral-800 dark:text-zinc-400">{section.context}</p>
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSectionIndex(index)}
+                    className={`rounded-lg px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                      active ? activeTabCls : idleTabCls
+                    }`}
+                  >
+                    <span>{s.title}</span>
+                    <span className={`ml-2 font-mono-tabular text-xs ${subtleTextCls}`}>
+                      {stats.perSection[index].answered}/{stats.perSection[index].total}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-              <input
-                type="checkbox"
-                checked={examMode}
-                onChange={(e) => setExamMode(e.target.checked)}
-                className="h-4 w-4 accent-blue-600"
-              />
-              Режим экзамена: одно прослушивание
-            </label>
-            {isPlaying ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleReset}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Сброс
+            </button>
+            {!submitted && (
               <button
                 type="button"
-                onClick={stop}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:bg-white/[0.1] cursor-pointer"
+                onClick={handleSubmit}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 cursor-pointer"
               >
-                <Square className="h-4 w-4" />
-                Стоп
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={play}
-                disabled={!supported || playLocked}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-              >
-                <Play className="h-4 w-4" />
-                {playsInSection > 0 ? 'Послушать ещё раз' : 'Слушать'}
+                <Send className="h-4 w-4" />
+                Проверить ответы
               </button>
             )}
           </div>
         </div>
 
-        {!supported && (
-          <p className="mt-4 text-sm text-red-400">
-            Ваш браузер не поддерживает озвучку текста. Откройте сайт в Chrome, Edge или Safari.
-          </p>
+        {/* Score Summary after Submit */}
+        {submitted && (
+          <ScoreSummary
+            title="Listening"
+            raw={stats.raw}
+            total={stats.total}
+            band={bandFromRaw(stats.raw, LISTENING_BANDS)}
+            parts={stats.perSection.map((s) => ({ label: s.label, raw: s.raw, total: s.total }))}
+            contrastMode={contrastMode}
+          />
         )}
-        {playLocked && (
-          <p className="mt-4 text-xs text-zinc-500">
-            В режиме экзамена запись звучит один раз. Отключите режим, чтобы слушать повторно.
-          </p>
-        )}
-        <p className="mt-4 text-xs leading-5 text-zinc-500">
-          Записи озвучивает синтезатор речи вашего браузера, поэтому голоса звучат иначе, чем на экзамене, а текст
-          читается быстрее и ровнее. Для тренировки восприятия на слух этого достаточно.
-        </p>
-      </section>
 
-      {/* Questions */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {section.groups.map((group) => (
-          <div key={group.questions[0].n} className={section.groups.length === 1 ? 'lg:col-span-2' : ''}>
-            <QuestionGroupView group={group} answers={answers} onChange={handleChange} submitted={submitted} />
-          </div>
-        ))}
-      </div>
+        {/* Custom IELTS Exam YouTube Audio Bar (persistent across all 4 parts) */}
+        <ListeningAudioBar
+          videoId={LISTENING_VIDEO_ID}
+          sectionTitle={section.title}
+          sectionContext={section.context}
+          contrastMode={contrastMode}
+          onToggleContrast={() =>
+            setContrastMode((prev) => (prev === 'white-on-black' ? 'black-on-white' : 'white-on-black'))
+          }
+          resetSignal={resetSignal}
+          disabled={submitted}
+        />
 
-      {submitted && (
-        <details className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
-          <summary className="cursor-pointer text-sm font-medium text-zinc-200">
-            Текст записи ({section.title})
-          </summary>
-          <div className="mt-4 space-y-3">
-            {section.script.map((line, index) => (
-              <p key={index} className="text-sm leading-6 text-zinc-300">
-                <span className="mr-2 font-semibold text-blue-400">{line.speaker}:</span>
-                {line.text}
-              </p>
+        {/* Two-Column IELTS Workspace: Task Sheet Images (left) + 10 Questions (right) */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* Task Sheet Images */}
+          <div className="lg:col-span-6 space-y-4">
+            {sectionImages.map((img, idx) => (
+              <figure key={img.src} className={`rounded-2xl border overflow-hidden ${cardCls}`}>
+                <div
+                  className={`flex items-center justify-between gap-2 border-b px-4 py-2.5 ${
+                    isDark ? 'border-white/10' : 'border-neutral-200'
+                  }`}
+                >
+                  <figcaption className="text-xs sm:text-sm font-medium">{img.title}</figcaption>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxImage({ images: sectionImages, index: idx })}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    <span>Увеличить</span>
+                  </button>
+                </div>
+
+                {/* Always crisp white paper backdrop for maximum legibility of IELTS exam sheets */}
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage({ images: sectionImages, index: idx })}
+                  aria-label={`Открыть лист задания крупнее: ${img.title}`}
+                  className="block w-full bg-white p-2 sm:p-3 text-left cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  <img
+                    src={img.src}
+                    alt={img.alt}
+                    className="w-full h-auto rounded-lg object-contain select-none"
+                    loading="eager"
+                  />
+                </button>
+              </figure>
             ))}
           </div>
-        </details>
-      )}
 
-      <p className="text-xs leading-5 text-zinc-500">
-        Диалоги и лекции написаны специально для тренировки, а упомянутые в них места и люди вымышлены.
-      </p>
-    </main>
+          {/* Interactive Answer Sheet for the Active Section (10 questions) */}
+          <div className="lg:col-span-6 space-y-4">
+            {section.groups.map((group) => (
+              <QuestionGroupView
+                key={group.questions[0].n}
+                group={group}
+                answers={answers}
+                onChange={handleChange}
+                submitted={submitted}
+                contrastMode={contrastMode}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* 1–40 Question Navigator */}
+        <nav
+          aria-label="Навигатор по 40 вопросам Listening"
+          className={`rounded-2xl border p-4 ${cardCls}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span className="text-xs font-medium">Навигатор по вопросам (1–40)</span>
+            <span className={`font-mono-tabular text-xs ${subtleTextCls}`}>
+              Отвечено: {stats.perSection.reduce((s, p) => s + p.answered, 0)} / {stats.total}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {allQuestions.map((item) => {
+              const hasAnswer = Boolean((answers[item.n] ?? '').trim());
+              const isCurrentSection = item.sectionIndex === sectionIndex;
+              const ok = submitted && isCorrect(item.group, item.question, answers[item.n]);
+
+              let btnCls = '';
+              if (submitted) {
+                btnCls = ok
+                  ? 'border-emerald-500/60 bg-emerald-600 text-white'
+                  : 'border-red-500/60 bg-red-600 text-white';
+              } else if (hasAnswer) {
+                btnCls = 'border-blue-600 bg-blue-600 text-white';
+              } else if (isDark) {
+                btnCls = isCurrentSection
+                  ? 'border-white/30 bg-white/[0.08] text-zinc-100 hover:bg-white/[0.14]'
+                  : 'border-white/10 bg-transparent text-zinc-400 hover:bg-white/[0.06]';
+              } else {
+                btnCls = isCurrentSection
+                  ? 'border-neutral-500 bg-neutral-100 text-black hover:bg-neutral-200'
+                  : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100';
+              }
+
+              return (
+                <button
+                  key={item.n}
+                  type="button"
+                  onClick={() => jumpToQuestion(item.n, item.sectionIndex)}
+                  className={`h-8 w-8 rounded-lg border font-mono-tabular text-xs font-medium transition-colors cursor-pointer ${btnCls}`}
+                >
+                  {item.n}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </main>
+
+      {/* Fullscreen Image Lightbox for Reading Dense Diagrams/Forms */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.images[lightboxImage.index].title}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xs p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111114] text-zinc-100 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+              <span className="text-sm font-medium truncate">
+                {lightboxImage.images[lightboxImage.index].title}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {lightboxImage.images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage((prev) =>
+                          prev
+                            ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
+                            : null,
+                        )
+                      }
+                      aria-label="Предыдущий лист"
+                      className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxImage((prev) =>
+                          prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null,
+                        )
+                      }
+                      aria-label="Следующий лист"
+                      className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage(null)}
+                  aria-label="Закрыть просмотр"
+                  className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-auto bg-white p-3 sm:p-5">
+              <img
+                src={lightboxImage.images[lightboxImage.index].src}
+                alt={lightboxImage.images[lightboxImage.index].alt}
+                className="mx-auto max-h-[78vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

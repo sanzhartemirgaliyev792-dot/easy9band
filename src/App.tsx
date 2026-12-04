@@ -263,9 +263,9 @@ export default function App() {
         }),
       });
 
-      const payload = await response.json();
+      const payload = await response.json().catch(() => null);
 
-      if (!response.ok) {
+      if (!response.ok || !payload) {
         throw new Error(payload?.error || `Ошибка сервера (${response.status})`);
       }
 
@@ -327,6 +327,19 @@ export default function App() {
           setActiveModule('home');
         }}
       />
+    );
+  }
+      if (activeModule === 'listening') {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <ListeningTest
+          isMock
+          onExit={() => {
+            setMode('training');
+            setActiveModule('home');
+          }}
+        />
+      </div>
     );
   }
     return (

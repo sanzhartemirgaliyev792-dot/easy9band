@@ -1,8 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
-// Для суждения об уровне эссе модель посильнее надёжнее, чем lite.
-// Если хотите точнее: впишите первым более сильное имя модели (проверьте его в AI Studio),
-// а lite оставьте запасным вариантом.
 const MODEL_CANDIDATES = ['gemini-3.1-flash-lite'] as const;
 
 /* ------------------------------------------------------------------ *
@@ -179,7 +176,15 @@ function roundToHalf(value: number): number {
 /** Приводит баллы критериев к шагу 0.5 и считает overallBand кодом, а не моделью */
 function normalizeScores(parsed: unknown): unknown {
   if (typeof parsed !== 'object' || parsed === null) return parsed;
-  const result = parsed as { criteria?: { band?: unknown }[]; overallBand?: unknown };
+  const result = parsed as {
+    criteria?: { name?: unknown; band?: unknown; feedback?: unknown }[];
+    corrections?: unknown[];
+    rewriteHighlights?: unknown[];
+    rewrittenEssay?: unknown;
+    examinerSummary?: unknown;
+    cefrLevel?: unknown;
+    overallBand?: unknown;
+  };
 
   if (Array.isArray(result.criteria) && result.criteria.length > 0) {
     const bands: number[] = [];
@@ -190,10 +195,29 @@ function normalizeScores(parsed: unknown): unknown {
     }
     const avg = bands.reduce((s, b) => s + b, 0) / bands.length;
     result.overallBand = roundToHalf(avg);
-  } else if (typeof result.overallBand === 'number') {
-    result.overallBand = roundToHalf(result.overallBand);
+  } else {
+    result.criteria = [];
+    result.overallBand =
+      typeof result.overallBand === 'number' && Number.isFinite(result.overallBand)
+        ? roundToHalf(result.overallBand)
+        : 0;
   }
+
+  if (!Array.isArray(result.corrections)) result.corrections = [];
+  if (!Array.isArray(result.rewriteHighlights)) result.rewriteHighlights = [];
+  if (typeof result.rewrittenEssay !== 'string') result.rewrittenEssay = '';
+  if (typeof result.examinerSummary !== 'string') result.examinerSummary = '';
+  if (typeof result.cefrLevel !== 'string') result.cefrLevel = 'B2';
+
   return result;
+}
+
+function parseModelJson(rawText: string): unknown {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
 }
 
 function getStatus(err: unknown): number {
@@ -228,10 +252,22 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       console.error('GEMINI_API_KEY is not set on the server.');
-      return { status: 500, body: { error: 'Сервис проверки временно недоступен. Пожалуйста, попробуйте позже.' } };
+      return {
+        status: 500,
+        body: {
+          error: 'API-ключ Gemini (GEMINI_API_KEY) не настроен на сервере. Добавьте его в Settings → Secrets.',
+        },
+      };
     }
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
 
     const taskLabel =
       taskType === 'task1' ? 'IELTS Writing Task 1 (Academic Report, min 150 words)' : 'IELTS Writing Task 2 (Essay, min 250 words)';
@@ -263,7 +299,7 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
             config: {
               systemInstruction,
               temperature: 0.1,
-              maxOutputTokens: 2600,
+              maxOutputTokens: 8192,
               responseMimeType: 'application/json',
               responseSchema: RESPONSE_SCHEMA,
             },
@@ -314,13 +350,30 @@ export async function evaluateEssay(rawBody: unknown): Promise<EvaluateResult> {
       return { status: 502, body: { error: 'Модель вернула пустой ответ. Попробуйте повторить проверку.' } };
     }
 
-    return { status: 200, body: normalizeScores(JSON.parse(rawText)) };
+    let parsed: unknown;
+    try {
+      parsed = parseModelJson(rawText);
+    } catch (parseErr) {
+      console.error('Failed to parse Gemini JSON:', parseErr, rawText.slice(0, 300));
+      return {
+        status: 502,
+        body: { error: 'Модель вернула некорректный формат ответа. Попробуйте повторить проверку.' },
+      };
+    }
+
+    return { status: 200, body: normalizeScores(parsed) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     const status = getStatus(err);
 
     console.error('Evaluation failed:', message);
 
+    if (status === 401 || status === 403 || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
+      return {
+        status: status || 401,
+        body: { error: 'API-ключ Gemini недействителен или не имеет доступа к модели. Проверьте Settings → Secrets.' },
+      };
+    }
     if (status === 429 || message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
       return { status: 429, body: { error: 'Сервис сейчас перегружен запросами. Подождите немного и попробуйте снова.' } };
     }

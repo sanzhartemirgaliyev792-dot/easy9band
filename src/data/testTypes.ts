@@ -33,11 +33,18 @@ export interface ScriptLine {
   text: string;
 }
 
+export interface TaskSheetImage {
+  title: string;
+  src: string;
+  alt: string;
+}
+
 export interface ListeningSection {
   id: string;
   title: string;
   context: string;
   speakers: Record<string, 'female' | 'male'>;
+  images?: TaskSheetImage[];
   script: ScriptLine[];
   groups: QuestionGroup[];
 }

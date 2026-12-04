@@ -91,6 +91,7 @@ function MockReadingRun({
   const [answers, setAnswers] = useState<Record<number, string>>(saved.answers);
   const [submitted, setSubmitted] = useState(saved.submitted);
   const [partIdx, setPartIdx] = useState(0);
+  const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   // сохраняем всё при каждом изменении
@@ -131,9 +132,7 @@ function MockReadingRun({
   };
 
   const handleSubmit = () => {
-    const left = ALL_QUESTIONS.length - answeredCount;
-    const msg = left > 0 ? `Без ответа осталось вопросов: ${left}. Сдать работу?` : 'Сдать работу?';
-    if (window.confirm(msg)) setSubmitted(true);
+    setConfirmingSubmit(true);
   };
 
   const restart = () => {
@@ -454,6 +453,42 @@ function MockReadingRun({
           ))}
         </div>
       </footer>
+
+      {confirmingSubmit && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div className={`${card} max-w-sm w-full p-6 space-y-4 shadow-xl`}>
+            <h2 className="font-display text-lg font-semibold">Сдать работу?</h2>
+            <p className="text-sm text-neutral-700 dark:text-zinc-400">
+              {ALL_QUESTIONS.length - answeredCount > 0
+                ? `Без ответа осталось вопросов: ${ALL_QUESTIONS.length - answeredCount}. Завершить тест и посмотреть результат?`
+                : 'Завершить тест и посмотреть результат?'}
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmingSubmit(false)}
+                className="rounded-lg border border-neutral-300 dark:border-white/[0.1] px-4 py-2 text-sm cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingSubmit(false);
+                  setSubmitted(true);
+                }}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
+              >
+                Сдать работу
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
