@@ -6,11 +6,17 @@ import {
   Eraser,
   Flag,
   Highlighter,
+  Loader2,
   XCircle,
 } from 'lucide-react';
 import { BandConversionTable } from '../../components/BandConversionTable';
 import { FeedbackForm } from '../../components/FeedbackForm';
 import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import {
+  SchoolPreStartFields,
+  SchoolSaveStatusBanner,
+  type SchoolParticipantInput,
+} from '../../components/SchoolExamWidgets';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import {
   AppButton,
@@ -22,7 +28,13 @@ import {
   SurfaceCard,
 } from '../../components/ui/DesignSystem';
 import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
-import { useBeforeUnload, useNowTick, useSavedIndicator } from '../../lib/useExamProtection';
+import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
+import {
+  useActivityTracker,
+  useBeforeUnload,
+  useNowTick,
+  useSavedIndicator,
+} from '../../lib/useExamProtection';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import {
   READING_VARIANT_IDS,
@@ -57,6 +69,10 @@ interface Saved {
   highlights: Record<string, string[]>;
   submitted: boolean;
   gradeResult: MockReadingGradeResult | null;
+  studentName?: string;
+  studentGroup?: string;
+  sessionCode?: string;
+  tabSwitches?: number;
 }
 
 function readRawSaved(): Saved | null {
@@ -278,16 +294,32 @@ function MockReadingRun({
     x: number;
     y: number;
   } | null>(null);
+  const [participant, setParticipant] = useState<SchoolParticipantInput>({
+    studentName: initialSaved?.studentName ?? '',
+    studentGroup: initialSaved?.studentGroup ?? '',
+    sessionCode: initialSaved?.sessionCode ?? '',
+  });
+  const [preStartError, setPreStartError] = useState<string | null>(null);
+  const [validatingSession, setValidatingSession] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+
   const now = useNowTick(Boolean(endsAt && !submitted), 1000);
   useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
   const { justSaved } = useSavedIndicator(
     JSON.stringify({ answers, flagged, highlights }),
     Boolean((endsAt !== null || isExam) && !submitted),
   );
+  const { metrics: activityMetrics } = useActivityTracker(
+    !isExam && Boolean(endsAt) && !submitted,
+    { tabSwitches: initialSaved?.tabSwitches ?? 0 },
+  );
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const submitStartedRef = useRef(false);
+  const resultSentRef = useRef<string | null>(null);
   const examSessionRef = useRef(examSession);
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
@@ -312,22 +344,86 @@ function MockReadingRun({
         highlights,
         submitted,
         gradeResult,
+        studentName: participant.studentName,
+        studentGroup: participant.studentGroup,
+        sessionCode: participant.sessionCode,
+        tabSwitches: activityMetrics.tabSwitches,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // ignore
     }
-  }, [isExam, variant.id, endsAt, answers, flagged, highlights, submitted, gradeResult]);
+  }, [
+    isExam,
+    variant.id,
+    endsAt,
+    answers,
+    flagged,
+    highlights,
+    submitted,
+    gradeResult,
+    participant,
+    activityMetrics.tabSwitches,
+  ]);
 
   useEffect(() => {
     if (submitted) markVariantSeen(SCOPE, variant.id);
   }, [submitted, variant.id]);
 
+  const sendSchoolResult = useCallback(
+    async (grade: MockReadingGradeResult) => {
+      if (isExam) return;
+      setSaveStatus('saving');
+      setSaveError(null);
+      const wrongCount = Math.max(0, grade.total - grade.score);
+      const res = await submitSchoolResult({
+        dedupeKey: `mock-reading:${variant.id}:${endsAt ?? 'done'}`,
+        studentName: participant.studentName.trim() || 'Ученик (без имени)',
+        studentGroup: participant.studentGroup.trim(),
+        sessionCode: participant.sessionCode.trim().toUpperCase(),
+        mode: 'mock-reading',
+        completedAt: new Date().toISOString(),
+        bands: {
+          reading: grade.band,
+          overall: grade.band,
+        },
+        summary: {
+          readingRaw: `${grade.score}/${grade.total}`,
+          wrongCount,
+          totalQuestions: grade.total,
+          summaryText: `Reading (${grade.title}): ${grade.score}/${grade.total}, ошибок: ${wrongCount}`,
+        },
+        integrity: {
+          tabSwitches: activityMetrics.tabSwitches,
+          pasteCount: 0,
+          pastedChars: 0,
+        },
+      });
+      if (res.ok) {
+        setSaveStatus('saved');
+        setStorageStatus(res.storageStatus ?? null);
+      } else {
+        setSaveStatus('error');
+        setSaveError(res.error ?? 'Не удалось сохранить результат.');
+      }
+    },
+    [
+      isExam,
+      variant.id,
+      endsAt,
+      participant.studentName,
+      participant.studentGroup,
+      participant.sessionCode,
+      activityMetrics.tabSwitches,
+    ],
+  );
+
   // Запись прогресса только для standalone Mock Reading (Examination запишет общий итог в конце)
   useEffect(() => {
     if (isExam || !gradeResult) return;
+    const key = `mock-reading:${variant.id}:${endsAt ?? 'done'}`;
     recordAttempt({
-      dedupeKey: `mock-reading:${variant.id}:${endsAt ?? 'done'}`,
+      dedupeKey: key,
       module: 'reading',
       mode: 'mock',
       band: gradeResult.band,
@@ -335,7 +431,11 @@ function MockReadingRun({
       total: gradeResult.total,
       label: `Mock Reading · ${gradeResult.title}`,
     });
-  }, [isExam, gradeResult, variant.id, endsAt]);
+    if (resultSentRef.current !== key) {
+      resultSentRef.current = key;
+      void sendSchoolResult(gradeResult);
+    }
+  }, [isExam, gradeResult, variant.id, endsAt, sendSchoolResult]);
 
   // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
@@ -399,7 +499,22 @@ function MockReadingRun({
   const setAnswer = (n: number, v: string) => setAnswers((p) => ({ ...p, [n]: v }));
   const toggleFlag = (n: number) => setFlagged((p) => ({ ...p, [n]: !p[n] }));
 
-  const start = () => {
+  const start = async () => {
+    const cleanCode = participant.sessionCode.trim().toUpperCase();
+    if (cleanCode && !participant.studentName.trim()) {
+      setPreStartError('При вводе кода сессии обязательно укажите имя и фамилию ученика.');
+      return;
+    }
+    if (cleanCode) {
+      setValidatingSession(true);
+      const check = await validateSessionCode(cleanCode);
+      setValidatingSession(false);
+      if (!check.valid) {
+        setPreStartError(check.error || 'Код сессии недействителен.');
+        return;
+      }
+    }
+    setPreStartError(null);
     setEndsAt(Date.now() + DURATION_SEC * 1000);
   };
 
@@ -484,9 +599,30 @@ function MockReadingRun({
             <li>• Доступно выделение фрагментов текста и пометка вопросов флагом</li>
             <li>• Ответы сохраняются автоматически и проверяются на сервере после сдачи</li>
           </ul>
+          <SchoolPreStartFields
+            value={participant}
+            onChange={(next) => {
+              setParticipant(next);
+              if (preStartError) setPreStartError(null);
+            }}
+            error={preStartError}
+          />
           <div className="flex gap-3 pt-1">
-            <AppButton variant="primary" size="lg" onClick={start} className="flex-1">
-              Начать тест
+            <AppButton
+              variant="primary"
+              size="lg"
+              disabled={validatingSession}
+              onClick={() => void start()}
+              className="flex-1"
+            >
+              {validatingSession ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Проверяем код…</span>
+                </>
+              ) : (
+                'Начать тест'
+              )}
             </AppButton>
             <AppButton variant="secondary" size="lg" onClick={onExit}>
               Назад
@@ -553,6 +689,14 @@ function MockReadingRun({
                 type="reading"
                 highlightRaw={gradeResult.score}
                 contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
+              />
+
+              <SchoolSaveStatusBanner
+                status={saveStatus}
+                error={saveError}
+                storageStatus={storageStatus}
+                sessionCode={participant.sessionCode.trim().toUpperCase()}
+                onRetry={() => void sendSchoolResult(gradeResult)}
               />
             </>
           ) : submitting ? (
@@ -669,7 +813,7 @@ function MockReadingRun({
   }
 
   /* ---------- Сам тест (Strict Light-Paper Exam Mode) ---------- */
-  const part = variant.parts[partIdx];
+  const part = variant.parts[partIdx] ?? variant.parts[0];
   const timerLow = secondsLeft <= 300;
   const partHighlightsCount = part.passage.paragraphs.reduce(
     (sum, _, i) => sum + (highlights[`${partIdx}-${i}`]?.length ?? 0),

@@ -96,9 +96,16 @@ export function ListeningAudioBar({
 
   const isDark = contrastMode === 'white-on-black';
 
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+
   // Initialize YouTube IFrame Player
   useEffect(() => {
+    if (!videoId) return;
     let active = true;
+    let readyReached = false;
     setIsReady(false);
     setIsPlaying(false);
     setIsBuffering(false);
@@ -107,6 +114,15 @@ export function ListeningAudioBar({
     setCurrentTime(0);
     setDuration(0);
     setError(null);
+
+    const readyFallbackTimer = window.setTimeout(() => {
+      if (!active || readyReached) return;
+      setError({
+        code: null,
+        message:
+          'Плеер YouTube не ответил вовремя. Нажмите «Повторить» или откройте запись напрямую на YouTube.',
+      });
+    }, 15000);
 
     const mountPlayer = async () => {
       try {
@@ -136,10 +152,12 @@ export function ListeningAudioBar({
           events: {
             onReady: (event) => {
               if (!active) return;
+              readyReached = true;
+              window.clearTimeout(readyFallbackTimer);
               const p = event.target;
               playerRef.current = p;
-              p.setVolume(volume);
-              if (isMuted) p.mute();
+              p.setVolume(volumeRef.current);
+              if (isMutedRef.current) p.mute();
               else p.unMute();
               const d = p.getDuration();
               if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -174,6 +192,8 @@ export function ListeningAudioBar({
             },
             onError: (event) => {
               if (!active) return;
+              readyReached = true;
+              window.clearTimeout(readyFallbackTimer);
               setIsPlaying(false);
               setIsBuffering(false);
               setError(mapYouTubeError(event.data));
@@ -184,6 +204,8 @@ export function ListeningAudioBar({
         playerRef.current = player;
       } catch (err) {
         if (!active) return;
+        readyReached = true;
+        window.clearTimeout(readyFallbackTimer);
         const message = err instanceof Error ? err.message : 'Не удалось инициализировать аудиоплеер YouTube.';
         setError({ code: null, message });
       }
@@ -193,6 +215,7 @@ export function ListeningAudioBar({
 
     return () => {
       active = false;
+      window.clearTimeout(readyFallbackTimer);
       try {
         playerRef.current?.destroy();
       } catch {
@@ -200,7 +223,6 @@ export function ListeningAudioBar({
       }
       playerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, reloadKey]);
 
   // Poll current time & duration while playing (read-only progress indicator, no seeking)

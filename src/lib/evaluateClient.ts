@@ -42,6 +42,7 @@ export interface EvaluateRequestInput {
   tableDataText?: string;
   essayText: string;
   wordCount?: number;
+  sessionCode?: string;
 }
 
 export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise<EvaluationResult> {
@@ -82,6 +83,7 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
           tableDataText: input.tableDataText ?? '',
           essayText,
           wordCount: words,
+          ...(input.sessionCode?.trim() ? { sessionCode: input.sessionCode.trim() } : {}),
         }),
       });
 

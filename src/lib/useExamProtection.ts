@@ -79,3 +79,80 @@ export function useSavedIndicator(signature: string, enabled = true): {
 
   return { justSaved, savedTime };
 }
+
+export interface ActivityMetrics {
+  tabSwitches: number;
+  pasteCount: number;
+  pastedChars: number;
+}
+
+/**
+ * Фиксирует переключения вкладки/потерю фокуса и вставки текста в редактор эссе
+ * во время прохождения Mock или Examination (без блокировки интерфейса).
+ */
+export function useActivityTracker(
+  active: boolean,
+  initial?: Partial<ActivityMetrics>,
+): {
+  metrics: ActivityMetrics;
+  recordPaste: (pastedText: string) => void;
+  resetMetrics: () => void;
+} {
+  const [metrics, setMetrics] = useState<ActivityMetrics>({
+    tabSwitches: initial?.tabSwitches ?? 0,
+    pasteCount: initial?.pasteCount ?? 0,
+    pastedChars: initial?.pastedChars ?? 0,
+  });
+
+  const lastHiddenStampRef = useRef(0);
+
+  useEffect(() => {
+    if (!active) return;
+
+    const bumpSwitch = () => {
+      const now = Date.now();
+      // Deduplicate visibilitychange + blur firing together
+      if (now - lastHiddenStampRef.current < 800) return;
+      lastHiddenStampRef.current = now;
+      setMetrics((prev) => ({
+        ...prev,
+        tabSwitches: prev.tabSwitches + 1,
+      }));
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        bumpSwitch();
+      }
+    };
+
+    const onBlur = () => {
+      bumpSwitch();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [active]);
+
+  const recordPaste = (pastedText: string) => {
+    if (!active) return;
+    const len = pastedText.trim().length;
+    if (len === 0) return;
+    setMetrics((prev) => ({
+      ...prev,
+      pasteCount: prev.pasteCount + 1,
+      pastedChars: prev.pastedChars + len,
+    }));
+  };
+
+  const resetMetrics = () => {
+    setMetrics({ tabSwitches: 0, pasteCount: 0, pastedChars: 0 });
+  };
+
+  return { metrics, recordPaste, resetMetrics };
+}
+

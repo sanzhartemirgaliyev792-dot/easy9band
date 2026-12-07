@@ -7,6 +7,8 @@ import {
   Clock,
   Copy,
   Headphones,
+  KeyRound,
+  Loader2,
   PenTool,
   Printer,
   RotateCcw,
@@ -25,6 +27,7 @@ import { EvaluationPanel } from './EvaluationPanel';
 import { BandConversionTable } from './BandConversionTable';
 import { FeedbackForm } from './FeedbackForm';
 import { ResultHeroCard } from './ResultHeroCard';
+import { SchoolSaveStatusBanner } from './SchoolExamWidgets';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   AppButton,
@@ -37,7 +40,8 @@ import {
 import { MAX_ESSAY_WORDS, MIN_ESSAY_WORDS, evaluateEssayRequest } from '../lib/evaluateClient';
 import { formatBandValue, getPreviousBandForModule, recordAttempt } from '../lib/progress';
 import { examOverallBand, roundToHalfBand } from '../lib/scoring';
-import { useBeforeUnload } from '../lib/useExamProtection';
+import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../lib/schoolClient';
+import { useActivityTracker, useBeforeUnload } from '../lib/useExamProtection';
 import { pickVariant } from '../lib/variantPicker';
 import type { EvaluationResult, TaskType } from '../types/ielts';
 
@@ -59,6 +63,13 @@ export type ExamStage =
 interface StudentInfo {
   fullName: string;
   group: string;
+  sessionCode: string;
+}
+
+interface ExamIntegrityMetrics {
+  tabSwitches: number;
+  pasteCount: number;
+  pastedChars: number;
 }
 
 interface ExaminationState {
@@ -78,6 +89,7 @@ interface ExaminationState {
   readingGrade: MockReadingGradeResult | null;
   writingEssays: Record<TaskType, string>;
   writingResults: Record<TaskType, EvaluationResult | null>;
+  integrity: ExamIntegrityMetrics;
 }
 
 const ACTIVE_STAGES: ExamStage[] = [
@@ -91,7 +103,7 @@ const ACTIVE_STAGES: ExamStage[] = [
 function createEmptyExamState(): ExaminationState {
   return {
     stage: 'setup',
-    student: { fullName: '', group: '' },
+    student: { fullName: '', group: '', sessionCode: '' },
     startedAt: null,
     completedAt: null,
     sectionEndsAt: null,
@@ -109,6 +121,7 @@ function createEmptyExamState(): ExaminationState {
     readingGrade: null,
     writingEssays: { task1: '', task2: '' },
     writingResults: { task1: null, task2: null },
+    integrity: { tabSwitches: 0, pasteCount: 0, pastedChars: 0 },
   };
 }
 
@@ -116,7 +129,16 @@ export function loadExaminationState(): ExaminationState | null {
   try {
     const raw = localStorage.getItem(EXAM_STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as ExaminationState;
+    const parsed = JSON.parse(raw) as Partial<ExaminationState>;
+    const base = createEmptyExamState();
+    return {
+      ...base,
+      ...parsed,
+      student: { ...base.student, ...(parsed.student ?? {}) },
+      integrity: { ...base.integrity, ...(parsed.integrity ?? {}) },
+      writingEssays: { ...base.writingEssays, ...(parsed.writingEssays ?? {}) },
+      writingResults: { ...base.writingResults, ...(parsed.writingResults ?? {}) },
+    };
   } catch {
     return null;
   }
@@ -184,7 +206,13 @@ export function ExaminationScreen({
   });
   const [nameInput, setNameInput] = useState(state.student.fullName);
   const [groupInput, setGroupInput] = useState(state.student.group);
+  const [sessionCodeInput, setSessionCodeInput] = useState(state.student.sessionCode);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [validatingSession, setValidatingSession] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
 
   const [writingEvalLoading, setWritingEvalLoading] = useState<Record<TaskType, boolean>>({
     task1: false,
@@ -202,8 +230,43 @@ export function ExaminationScreen({
   const stateRef = useRef(state);
   stateRef.current = state;
   const evalTriggeredRef = useRef<Record<TaskType, boolean>>({ task1: false, task2: false });
+  const schoolResultSentRef = useRef<string | null>(null);
+
+  const isInActiveSection =
+    state.stage === 'listening' || state.stage === 'reading' || state.stage === 'writing';
+  const {
+    metrics: activityMetrics,
+    recordPaste: recordExamEssayPaste,
+    resetMetrics: resetActivityMetrics,
+  } = useActivityTracker(isInActiveSection, state.integrity);
 
   useBeforeUnload(state.stage === 'pause_reading' || state.stage === 'pause_writing');
+
+  useEffect(() => {
+    if (!isInActiveSection) return;
+    setState((prev) => {
+      if (
+        activityMetrics.tabSwitches <= prev.integrity.tabSwitches &&
+        activityMetrics.pasteCount <= prev.integrity.pasteCount &&
+        activityMetrics.pastedChars <= prev.integrity.pastedChars
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        integrity: {
+          tabSwitches: Math.max(prev.integrity.tabSwitches, activityMetrics.tabSwitches),
+          pasteCount: Math.max(prev.integrity.pasteCount, activityMetrics.pasteCount),
+          pastedChars: Math.max(prev.integrity.pastedChars, activityMetrics.pastedChars),
+        },
+      };
+    });
+  }, [
+    isInActiveSection,
+    activityMetrics.tabSwitches,
+    activityMetrics.pasteCount,
+    activityMetrics.pastedChars,
+  ]);
 
   useEffect(() => {
     saveExaminationState(state);
@@ -246,6 +309,7 @@ export function ExaminationScreen({
         tableDataText: cfg.dataText ?? '',
         essayText,
         wordCount: words,
+        sessionCode: current.student.sessionCode || undefined,
       });
       setState((prev) => ({
         ...prev,
@@ -292,7 +356,59 @@ export function ExaminationScreen({
       ? examOverallBand(state.listeningGrade.band, state.readingGrade.band, writingBand)
       : null;
 
-  // Запись завершённого полного экзамена в общую статистику Home
+  const sendExamSchoolResult = useCallback(async () => {
+    const current = stateRef.current;
+    const lg = current.listeningGrade;
+    const rg = current.readingGrade;
+    const t1 = current.writingResults.task1;
+    const t2 = current.writingResults.task2;
+    if (!current.startedAt || !lg || !rg || !t1 || !t2) return;
+    const wBand = writingOverall(t1.overallBand, t2.overallBand);
+    const overall = examOverallBand(lg.band, rg.band, wBand);
+    const wrongCount = Math.max(0, lg.total - lg.raw) + Math.max(0, rg.total - rg.score);
+    const w1 = countWords(current.writingEssays.task1 ?? '');
+    const w2 = countWords(current.writingEssays.task2 ?? '');
+    setSaveStatus('saving');
+    setSaveError(null);
+    const res = await submitSchoolResult({
+      dedupeKey: `exam:${current.startedAt}`,
+      studentName: current.student.fullName.trim() || 'Ученик (без имени)',
+      studentGroup: current.student.group.trim(),
+      sessionCode: current.student.sessionCode.trim().toUpperCase(),
+      mode: 'examination',
+      completedAt: new Date(current.completedAt ?? Date.now()).toISOString(),
+      bands: {
+        listening: lg.band,
+        reading: rg.band,
+        writing: wBand,
+        writingTask1: t1.overallBand,
+        writingTask2: t2.overallBand,
+        overall,
+      },
+      summary: {
+        listeningRaw: `${lg.raw}/${lg.total}`,
+        readingRaw: `${rg.score}/${rg.total}`,
+        wrongCount,
+        totalQuestions: lg.total + rg.total,
+        wordCounts: { task1: w1, task2: w2 },
+        summaryText: `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · W ${formatBandValue(wBand)} · Ошибок в тестах: ${wrongCount}`,
+      },
+      integrity: {
+        tabSwitches: current.integrity.tabSwitches,
+        pasteCount: current.integrity.pasteCount,
+        pastedChars: current.integrity.pastedChars,
+      },
+    });
+    if (res.ok) {
+      setSaveStatus('saved');
+      setStorageStatus(res.storageStatus ?? null);
+    } else {
+      setSaveStatus('error');
+      setSaveError(res.error ?? 'Не удалось сохранить результат.');
+    }
+  }, []);
+
+  // Запись завершённого полного экзамена в общую статистику Home и журнал учителя
   useEffect(() => {
     if (
       !allCompleted ||
@@ -330,21 +446,50 @@ export function ExaminationScreen({
       band: writingBand,
       label: `Examination · Writing${studentTag}`,
     });
-  }, [allCompleted, state.startedAt, state.listeningGrade, state.readingGrade, state.student.fullName, writingBand]);
 
-  const handleStartExam = () => {
+    const examKey = `exam:${stamp}`;
+    if (schoolResultSentRef.current !== examKey) {
+      schoolResultSentRef.current = examKey;
+      void sendExamSchoolResult();
+    }
+  }, [
+    allCompleted,
+    state.startedAt,
+    state.listeningGrade,
+    state.readingGrade,
+    state.student.fullName,
+    writingBand,
+    sendExamSchoolResult,
+  ]);
+
+  const handleStartExam = async () => {
     const trimmedName = nameInput.trim();
+    const cleanCode = sessionCodeInput.trim().toUpperCase();
     if (!trimmedName) {
       setNameError('Введите имя и фамилию ученика перед началом экзамена.');
       return;
     }
     setNameError(null);
+    if (cleanCode) {
+      setValidatingSession(true);
+      const check = await validateSessionCode(cleanCode);
+      setValidatingSession(false);
+      if (!check.valid) {
+        setSessionError(check.error || 'Код сессии недействителен.');
+        return;
+      }
+    }
+    setSessionError(null);
     const now = Date.now();
     evalTriggeredRef.current = { task1: false, task2: false };
+    schoolResultSentRef.current = null;
+    setSaveStatus('idle');
+    setSaveError(null);
+    resetActivityMetrics();
     setState({
       ...createEmptyExamState(),
       stage: 'listening',
-      student: { fullName: trimmedName, group: groupInput.trim() },
+      student: { fullName: trimmedName, group: groupInput.trim(), sessionCode: cleanCode },
       startedAt: now,
       sectionEndsAt: now + LISTENING_DURATION_MS,
     });
@@ -357,11 +502,17 @@ export function ExaminationScreen({
       // ignore
     }
     evalTriggeredRef.current = { task1: false, task2: false };
+    schoolResultSentRef.current = null;
+    setSaveStatus('idle');
+    setSaveError(null);
+    resetActivityMetrics();
     const fresh = createEmptyExamState();
     setState(fresh);
     setNameInput('');
     setGroupInput('');
+    setSessionCodeInput('');
     setNameError(null);
+    setSessionError(null);
   };
 
   const handleExitFromResults = () => {
@@ -461,12 +612,55 @@ export function ExaminationScreen({
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
               />
             </div>
+
+            <div>
+              <label
+                htmlFor="exam-session-code"
+                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+              >
+                Код сессии <span className="text-slate-500 dark:text-zinc-300 font-normal">(если сдаёте школьный пробник)</span>
+              </label>
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-zinc-300" />
+                <input
+                  id="exam-session-code"
+                  type="text"
+                  value={sessionCodeInput}
+                  onChange={(e) => {
+                    setSessionCodeInput(e.target.value.toUpperCase());
+                    if (sessionError) setSessionError(null);
+                  }}
+                  placeholder="Например: SCH-4821"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 font-mono-tabular text-base uppercase tracking-wider text-slate-950 placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+                />
+              </div>
+              {sessionError && (
+                <p className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400" role="alert">
+                  {sessionError}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-3 pt-1">
-            <AppButton variant="primary" size="lg" onClick={handleStartExam} className="flex-1">
-              <span>Начать полный экзамен</span>
-              <ArrowRight className="h-4 w-4" />
+            <AppButton
+              variant="primary"
+              size="lg"
+              disabled={validatingSession}
+              onClick={() => void handleStartExam()}
+              className="flex-1"
+            >
+              {validatingSession ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Проверяем код сессии…</span>
+                </>
+              ) : (
+                <>
+                  <span>Начать полный экзамен</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
             </AppButton>
             <AppButton variant="secondary" size="lg" onClick={onExit}>
               Назад
@@ -657,9 +851,11 @@ export function ExaminationScreen({
           variantId: state.writingVariantId,
           endsAt,
           initialEssays: state.writingEssays,
+          sessionCode: state.student.sessionCode || undefined,
           onUpdateEssays: (essays) => {
             setState((prev) => ({ ...prev, writingEssays: essays }));
           },
+          onEssayPaste: recordExamEssayPaste,
           onCompleteSection: (essays) => {
             setState((prev) => ({
               ...prev,
@@ -740,6 +936,7 @@ export function ExaminationScreen({
             <div className="text-right text-sm">
               <p className="font-semibold">{state.student.fullName}</p>
               {state.student.group && <p className="text-slate-600">{state.student.group}</p>}
+              {state.student.sessionCode && <p className="text-slate-600">Сессия: {state.student.sessionCode}</p>}
               <p className="text-slate-600">{completedDate}</p>
             </div>
           </div>
@@ -853,7 +1050,10 @@ export function ExaminationScreen({
                 </span>
               )}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-zinc-200">Дата сдачи: {completedDate}</p>
+            <p className="text-sm text-slate-600 dark:text-zinc-200">
+              Дата сдачи: {completedDate}
+              {state.student.sessionCode ? ` · Сессия: ${state.student.sessionCode}` : ''}
+            </p>
           </div>
           <span className="text-sm font-medium text-slate-600 dark:text-zinc-200">
             Listening · Reading · Writing
@@ -942,6 +1142,14 @@ export function ExaminationScreen({
                   toneBand: writingBand,
                 },
               ]}
+            />
+
+            <SchoolSaveStatusBanner
+              status={saveStatus}
+              error={saveError}
+              storageStatus={storageStatus}
+              sessionCode={state.student.sessionCode}
+              onRetry={() => void sendExamSchoolResult()}
             />
 
             <SurfaceCard className="grid grid-cols-1 lg:grid-cols-2 gap-4">

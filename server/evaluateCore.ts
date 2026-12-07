@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { verifySessionForEvaluate } from './schoolCore.js';
 
 const MODEL_CANDIDATES = ['gemini-3.1-flash-lite'] as const;
 
@@ -181,6 +182,7 @@ interface EvaluateBody {
   tableDataText?: string;
   essayText?: string;
   wordCount?: number;
+  sessionCode?: string;
 }
 
 export interface EvaluateRequestMeta {
@@ -448,6 +450,17 @@ export async function evaluateEssay(
       return {
         status: 400,
         body: { error: 'Текст слишком длинный для проверки. Сократите его и попробуйте снова.' },
+      };
+    }
+
+    const sessionCheck = await verifySessionForEvaluate(body.sessionCode);
+    if (!sessionCheck.allowed) {
+      return {
+        status: sessionCheck.status ?? 403,
+        body: {
+          error: sessionCheck.error || 'Доступ к проверке ограничен для данной сессии.',
+          sessionBlocked: true,
+        },
       };
     }
 

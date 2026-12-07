@@ -299,7 +299,9 @@ export default function ReadingScreen() {
 
     if (!forceNew) {
       const saved = readActiveAttempt();
-      if (saved) {
+      const savedHasAnswers =
+        saved && Object.values(saved.answers).some((v) => typeof v === 'string' && v.trim() !== '');
+      if (saved && (saved.endsAt > Date.now() || savedHasAnswers)) {
         setPassage(saved.passage);
         setAnswers(saved.answers);
         setFlagged(saved.flagged);
@@ -307,6 +309,7 @@ export default function ReadingScreen() {
         setLoading(false);
         return;
       }
+      if (saved) writeActiveAttempt(null);
     } else {
       writeActiveAttempt(null);
     }

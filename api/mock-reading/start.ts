@@ -1,0 +1,17 @@
+import { startMockReading } from '../../server/reading/mockReadingCore.js';
+
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const excludeId = url.searchParams.get('excludeId');
+  const variantId = url.searchParams.get('variantId');
+  const seenRaw = url.searchParams.get('seen') ?? '';
+  const seenIds = seenRaw
+    ? seenRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  const { status, body } = startMockReading(excludeId, variantId, seenIds);
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}

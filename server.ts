@@ -8,6 +8,12 @@ import { submitFeedback } from './server/feedbackCore.js';
 import { startReading, submitReading } from './server/reading/readingCore.js';
 import { startMockReading, submitMockReading } from './server/reading/mockReadingCore.js';
 import { startListening, submitListening } from './server/listening/listeningCore.js';
+import {
+  handleResultsGet,
+  handleResultsPost,
+  handleSessionsGet,
+  handleSessionsPost,
+} from './server/schoolCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,6 +79,36 @@ async function createServer() {
 
   app.post('/api/listening/submit', (req: Request, res: Response) => {
     const { status, body } = submitListening(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/sessions', async (req: Request, res: Response) => {
+    const action = typeof req.query.action === 'string' ? req.query.action : null;
+    const code = typeof req.query.code === 'string' ? req.query.code : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleSessionsGet({ action, code }, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/sessions', async (req: Request, res: Response) => {
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleSessionsPost(req.body, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/results', async (req: Request, res: Response) => {
+    const sessionCode =
+      typeof req.query.sessionCode === 'string' ? req.query.sessionCode : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleResultsGet({ sessionCode }, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/results', async (req: Request, res: Response) => {
+    const { status, body } = await handleResultsPost(req.body);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

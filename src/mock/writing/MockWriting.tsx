@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Clock, Maximize2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Clock, Loader2, Maximize2, X } from 'lucide-react';
 import { WRITING_VARIANTS } from './variants';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
 import { FeedbackForm } from '../../components/FeedbackForm';
 import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import {
+  SchoolPreStartFields,
+  SchoolSaveStatusBanner,
+  type SchoolParticipantInput,
+} from '../../components/SchoolExamWidgets';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import {
   AppButton,
@@ -15,13 +20,19 @@ import {
   SurfaceCard,
 } from '../../components/ui/DesignSystem';
 import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
+import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
 import {
   MAX_ESSAY_WORDS,
   MIN_ESSAY_WORDS,
   countEssayWords,
   evaluateEssayRequest,
 } from '../../lib/evaluateClient';
-import { useBeforeUnload, useNowTick, useSavedIndicator } from '../../lib/useExamProtection';
+import {
+  useActivityTracker,
+  useBeforeUnload,
+  useNowTick,
+  useSavedIndicator,
+} from '../../lib/useExamProtection';
 import type { EvaluationResult, TaskType } from '../../types/ielts';
 import type { WritingVariant } from './types';
 
@@ -33,7 +44,9 @@ export interface WritingExamSession {
   variantId: string;
   endsAt: number;
   initialEssays: Record<TaskType, string>;
+  sessionCode?: string;
   onUpdateEssays?: (essays: Record<TaskType, string>) => void;
+  onEssayPaste?: (pastedText: string) => void;
   onCompleteSection: (essays: Record<TaskType, string>) => void;
 }
 
@@ -47,6 +60,12 @@ interface Saved {
   essays: Essays;
   submitted: boolean;
   results: Results;
+  studentName?: string;
+  studentGroup?: string;
+  sessionCode?: string;
+  tabSwitches?: number;
+  pasteCount?: number;
+  pastedChars?: number;
 }
 
 function readRawSaved(): Saved | null {
@@ -162,17 +181,37 @@ function MockWritingRun({
   const [mobilePane, setMobilePane] = useState<'prompt' | 'editor'>('prompt');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
+  const [participant, setParticipant] = useState<SchoolParticipantInput>({
+    studentName: saved.studentName ?? '',
+    studentGroup: saved.studentGroup ?? '',
+    sessionCode: saved.sessionCode ?? '',
+  });
+  const [preStartError, setPreStartError] = useState<string | null>(null);
+  const [validatingSession, setValidatingSession] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+
   const now = useNowTick(Boolean(endsAt && !submitted), 1000);
   useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
   const { justSaved, savedTime } = useSavedIndicator(
     JSON.stringify(essays),
     Boolean((endsAt !== null || isExam) && !submitted),
   );
+  const { metrics: activityMetrics, recordPaste } = useActivityTracker(
+    !isExam && Boolean(endsAt) && !submitted,
+    {
+      tabSwitches: saved.tabSwitches ?? 0,
+      pasteCount: saved.pasteCount ?? 0,
+      pastedChars: saved.pastedChars ?? 0,
+    },
+  );
 
   const essaysRef = useRef(essays);
   essaysRef.current = essays;
   const submittedRef = useRef(submitted);
   submittedRef.current = submitted;
+  const resultSentRef = useRef<string | null>(null);
   const examSessionRef = useRef(examSession);
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
@@ -188,16 +227,95 @@ function MockWritingRun({
     }
     if (!endsAt && !submitted) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ variantId: variant.id, endsAt, essays, submitted, results }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          variantId: variant.id,
+          endsAt,
+          essays,
+          submitted,
+          results,
+          studentName: participant.studentName,
+          studentGroup: participant.studentGroup,
+          sessionCode: participant.sessionCode,
+          tabSwitches: activityMetrics.tabSwitches,
+          pasteCount: activityMetrics.pasteCount,
+          pastedChars: activityMetrics.pastedChars,
+        }),
+      );
     } catch {
       // ignore
     }
-  }, [isExam, variant.id, endsAt, essays, submitted, results]);
+  }, [
+    isExam,
+    variant.id,
+    endsAt,
+    essays,
+    submitted,
+    results,
+    participant,
+    activityMetrics.tabSwitches,
+    activityMetrics.pasteCount,
+    activityMetrics.pastedChars,
+  ]);
 
   // как только работа сдана, вариант считается пройденным
   useEffect(() => {
     if (submitted) markVariantSeen(SCOPE, variant.id);
   }, [submitted, variant.id]);
+
+  const sendSchoolResult = useCallback(
+    async (b1: number, b2: number) => {
+      if (isExam) return;
+      const overall = writingOverall(b1, b2);
+      const w1 = countWords(essaysRef.current.task1);
+      const w2 = countWords(essaysRef.current.task2);
+      setSaveStatus('saving');
+      setSaveError(null);
+      const res = await submitSchoolResult({
+        dedupeKey: `mock-writing:${variant.id}:${endsAt ?? 'done'}`,
+        studentName: participant.studentName.trim() || 'Ученик (без имени)',
+        studentGroup: participant.studentGroup.trim(),
+        sessionCode: participant.sessionCode.trim().toUpperCase(),
+        mode: 'mock-writing',
+        completedAt: new Date().toISOString(),
+        bands: {
+          writing: overall,
+          writingTask1: b1,
+          writingTask2: b2,
+          overall,
+        },
+        summary: {
+          wordCounts: { task1: w1, task2: w2 },
+          summaryText: `Writing (${variant.title}): Band ${fmtBand(overall)} (T1 ${fmtBand(b1)} / ${w1} сл., T2 ${fmtBand(b2)} / ${w2} сл.)`,
+        },
+        integrity: {
+          tabSwitches: activityMetrics.tabSwitches,
+          pasteCount: activityMetrics.pasteCount,
+          pastedChars: activityMetrics.pastedChars,
+        },
+      });
+      if (res.ok) {
+        setSaveStatus('saved');
+        setStorageStatus(res.storageStatus ?? null);
+      } else {
+        setSaveStatus('error');
+        setSaveError(res.error ?? 'Не удалось сохранить результат.');
+      }
+    },
+    [
+      isExam,
+      variant.id,
+      variant.title,
+      endsAt,
+      participant.studentName,
+      participant.studentGroup,
+      participant.sessionCode,
+      activityMetrics.tabSwitches,
+      activityMetrics.pasteCount,
+      activityMetrics.pastedChars,
+    ],
+  );
 
   // Запись итогового Writing Overall в общую историю прогресса (только standalone Mock)
   useEffect(() => {
@@ -205,14 +323,19 @@ function MockWritingRun({
     const b1 = results.task1?.overallBand;
     const b2 = results.task2?.overallBand;
     if (!submitted || typeof b1 !== 'number' || typeof b2 !== 'number') return;
+    const key = `mock-writing:${variant.id}:${endsAt ?? 'done'}`;
     recordAttempt({
-      dedupeKey: `mock-writing:${variant.id}:${endsAt ?? 'done'}`,
+      dedupeKey: key,
       module: 'writing',
       mode: 'mock',
       band: writingOverall(b1, b2),
       label: `Mock Writing · ${variant.title}`,
     });
-  }, [isExam, submitted, results.task1, results.task2, variant.id, variant.title, endsAt]);
+    if (resultSentRef.current !== key) {
+      resultSentRef.current = key;
+      void sendSchoolResult(b1, b2);
+    }
+  }, [isExam, submitted, results.task1, results.task2, variant.id, variant.title, endsAt, sendSchoolResult]);
 
   // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
@@ -234,6 +357,8 @@ function MockWritingRun({
       return;
     }
     const cfg = task === 'task1' ? variant.task1 : variant.task2;
+    const activeSessionCode =
+      (examSessionRef.current?.sessionCode ?? participant.sessionCode).trim().toUpperCase() || undefined;
     setEvaluating((p) => ({ ...p, [task]: true }));
     setErrors((p) => ({ ...p, [task]: null }));
     try {
@@ -243,6 +368,7 @@ function MockWritingRun({
         tableDataText: cfg.dataText ?? '',
         essayText: text,
         wordCount: words,
+        sessionCode: activeSessionCode,
       });
       setResults((p) => ({ ...p, [task]: payload }));
     } catch (err: unknown) {
@@ -289,7 +415,22 @@ function MockWritingRun({
   const words1 = countWords(essays.task1);
   const words2 = countWords(essays.task2);
 
-  const start = () => {
+  const start = async () => {
+    const cleanCode = participant.sessionCode.trim().toUpperCase();
+    if (cleanCode && !participant.studentName.trim()) {
+      setPreStartError('При вводе кода сессии обязательно укажите имя и фамилию ученика.');
+      return;
+    }
+    if (cleanCode) {
+      setValidatingSession(true);
+      const check = await validateSessionCode(cleanCode);
+      setValidatingSession(false);
+      if (!check.valid) {
+        setPreStartError(check.error || 'Код сессии недействителен.');
+        return;
+      }
+    }
+    setPreStartError(null);
     setEndsAt(Date.now() + DURATION_SEC * 1000);
   };
 
@@ -300,7 +441,19 @@ function MockWritingRun({
         try {
           localStorage.setItem(
             STORAGE_KEY,
-            JSON.stringify({ variantId: variant.id, endsAt, essays: next, submitted, results }),
+            JSON.stringify({
+              variantId: variant.id,
+              endsAt,
+              essays: next,
+              submitted,
+              results,
+              studentName: participant.studentName,
+              studentGroup: participant.studentGroup,
+              sessionCode: participant.sessionCode,
+              tabSwitches: activityMetrics.tabSwitches,
+              pasteCount: activityMetrics.pasteCount,
+              pastedChars: activityMetrics.pastedChars,
+            }),
           );
         } catch {
           // ignore
@@ -349,9 +502,30 @@ function MockWritingRun({
             <li>• Текст сохраняется автоматически, при перезагрузке страницы таймер не сбрасывается</li>
             <li>• По окончании времени работа сдаётся автоматически и проверяется по строгим критериям IELTS</li>
           </ul>
+          <SchoolPreStartFields
+            value={participant}
+            onChange={(next) => {
+              setParticipant(next);
+              if (preStartError) setPreStartError(null);
+            }}
+            error={preStartError}
+          />
           <div className="flex gap-3 pt-1">
-            <AppButton variant="primary" size="lg" onClick={start} className="flex-1">
-              Начать тест
+            <AppButton
+              variant="primary"
+              size="lg"
+              disabled={validatingSession}
+              onClick={() => void start()}
+              className="flex-1"
+            >
+              {validatingSession ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Проверяем код…</span>
+                </>
+              ) : (
+                'Начать тест'
+              )}
             </AppButton>
             <AppButton variant="secondary" size="lg" onClick={onExit}>
               Назад
@@ -445,14 +619,23 @@ function MockWritingRun({
             </SurfaceCard>
           )}
 
-          {both && overall !== null && (
-            <ResultHeroCard
-              title={`Результат Mock Writing · ${variant.title}`}
-              badgeText="Task 1 (1/3) + Task 2 (2/3)"
-              band={overall}
-              previousBand={previousBand}
-              bars={writingBars}
-            />
+          {both && overall !== null && b1 !== undefined && b2 !== undefined && (
+            <>
+              <ResultHeroCard
+                title={`Результат Mock Writing · ${variant.title}`}
+                badgeText="Task 1 (1/3) + Task 2 (2/3)"
+                band={overall}
+                previousBand={previousBand}
+                bars={writingBars}
+              />
+              <SchoolSaveStatusBanner
+                status={saveStatus}
+                error={saveError}
+                storageStatus={storageStatus}
+                sessionCode={participant.sessionCode.trim().toUpperCase()}
+                onRetry={() => void sendSchoolResult(b1, b2)}
+              />
+            </>
           )}
 
           <EvaluationPanel
@@ -634,6 +817,15 @@ function MockWritingRun({
           <textarea
             value={essays[activeTask]}
             onChange={(e) => handleEssayChange(activeTask, e.target.value)}
+            onPaste={(e) => {
+              const pastedText = e.clipboardData?.getData('text') ?? '';
+              if (!pastedText.trim()) return;
+              if (isExam) {
+                examSessionRef.current?.onEssayPaste?.(pastedText);
+              } else {
+                recordPaste(pastedText);
+              }
+            }}
             spellCheck={false}
             placeholder="Пишите ответ здесь…"
             className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-slate-300 bg-white p-4 text-base leading-[1.78] text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-100 dark:placeholder:text-zinc-500"

@@ -45,6 +45,7 @@ declare global {
   }
 }
 
+const YT_SCRIPT_SRC = 'https://www.youtube.com/iframe_api';
 let apiPromise: Promise<YTNamespace> | null = null;
 
 export function loadYouTubeIframeApi(): Promise<YTNamespace> {
@@ -61,14 +62,42 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
   }
 
   apiPromise = new Promise<YTNamespace>((resolve, reject) => {
+    let settled = false;
     const prevReady = window.onYouTubeIframeAPIReady;
-    const timeoutId = window.setTimeout(() => {
+
+    const cleanupTimers = (timeoutId: number, pollId: number) => {
+      window.clearTimeout(timeoutId);
+      window.clearInterval(pollId);
+    };
+
+    const finishSuccess = (yt: YTNamespace, timeoutId: number, pollId: number) => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers(timeoutId, pollId);
+      resolve(yt);
+    };
+
+    const finishError = (message: string, timeoutId: number, pollId: number) => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers(timeoutId, pollId);
       apiPromise = null;
-      reject(new Error('Не удалось загрузить YouTube IFrame API (превышено время ожидания).'));
+      const stale = document.querySelector<HTMLScriptElement>(`script[src="${YT_SCRIPT_SRC}"]`);
+      if (stale) stale.remove();
+      reject(new Error(message));
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      finishError('Не удалось загрузить YouTube IFrame API (превышено время ожидания).', timeoutId, pollId);
     }, 12000);
 
+    const pollId = window.setInterval(() => {
+      if (window.YT?.Player) {
+        finishSuccess(window.YT, timeoutId, pollId);
+      }
+    }, 150);
+
     window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeoutId);
       if (typeof prevReady === 'function') {
         try {
           prevReady();
@@ -77,27 +106,29 @@ export function loadYouTubeIframeApi(): Promise<YTNamespace> {
         }
       }
       if (window.YT?.Player) {
-        resolve(window.YT);
+        finishSuccess(window.YT, timeoutId, pollId);
       } else {
-        apiPromise = null;
-        reject(new Error('YouTube IFrame API загрузился некорректно.'));
+        finishError('YouTube IFrame API загрузился некорректно.', timeoutId, pollId);
       }
     };
 
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[src="https://www.youtube.com/iframe_api"]',
-    );
-    if (!existingScript) {
-      const script = document.createElement('script');
-      script.src = 'https://www.youtube.com/iframe_api';
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeoutId);
-        apiPromise = null;
-        reject(new Error('Не удалось подключиться к YouTube IFrame API. Проверьте сеть или блокировщик.'));
-      };
-      document.head.appendChild(script);
+    const existingScript = document.querySelector<HTMLScriptElement>(`script[src="${YT_SCRIPT_SRC}"]`);
+    if (existingScript) {
+      // Remove potentially stalled tag on retry if YT didn't populate yet
+      if (!window.YT) {
+        existingScript.remove();
+      } else {
+        return;
+      }
     }
+
+    const script = document.createElement('script');
+    script.src = YT_SCRIPT_SRC;
+    script.async = true;
+    script.onerror = () => {
+      finishError('Не удалось подключиться к YouTube IFrame API. Проверьте сеть или блокировщик.', timeoutId, pollId);
+    };
+    document.head.appendChild(script);
   });
 
   return apiPromise;
