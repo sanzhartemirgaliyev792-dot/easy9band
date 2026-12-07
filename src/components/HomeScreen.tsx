@@ -382,13 +382,13 @@ export function HomeScreen({
                   setSelectedFlow(null);
                   onStartSpeaking();
                 }}
-                className="lg:col-span-3 group relative rounded-2xl border border-slate-200 bg-slate-50/90 hover:border-blue-500/60 hover:bg-white dark:border-white/[0.12] dark:bg-[#13141A] dark:hover:border-blue-400/60 dark:hover:bg-[#171923] p-5 sm:p-6 transition-all cursor-pointer flex flex-col justify-between min-h-[210px]"
+                className="lg:col-span-3 group relative rounded-2xl border border-slate-200 bg-white hover:border-slate-300 dark:border-white/[0.12] dark:bg-[#111114] dark:hover:border-white/[0.24] p-5 sm:p-6 transition-all cursor-pointer flex flex-col justify-between min-h-[210px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 dark:border-white/[0.14] dark:bg-white/[0.06]">
                     <Mic className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   </span>
-                  <span className="text-xs font-semibold tracking-wider uppercase text-blue-600 dark:text-blue-400">
+                  <span className="text-xs font-semibold tracking-wider uppercase text-slate-600 dark:text-zinc-200">
                     Part 1–3 · Банк тем
                   </span>
                 </div>
@@ -398,7 +398,7 @@ export function HomeScreen({
                     <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-slate-950 dark:text-white">
                       Speaking
                     </h3>
-                    <ArrowRight className="h-5 w-5 text-blue-600 transition-transform duration-200 group-hover:translate-x-1 dark:text-blue-400" />
+                    <ArrowRight className="h-5 w-5 text-slate-500 transition-transform duration-200 group-hover:translate-x-1 dark:text-zinc-200" />
                   </div>
                   <p className="mt-2 text-base leading-relaxed text-slate-600 dark:text-zinc-200">
                     Случайные темы, Cue Card с таймерами 1 и 2 мин и скрытый режим.
@@ -413,13 +413,13 @@ export function HomeScreen({
                   setSelectedFlow(null);
                   onStartExamination();
                 }}
-                className="lg:col-span-3 group relative rounded-2xl border border-blue-500/40 bg-white hover:border-blue-600 dark:border-blue-500/35 dark:bg-[#121520] dark:hover:border-blue-400 p-5 sm:p-6 transition-all cursor-pointer flex flex-col justify-between min-h-[210px]"
+                className="lg:col-span-3 group relative rounded-2xl border border-slate-200 bg-white hover:border-slate-300 dark:border-white/[0.12] dark:bg-[#111114] dark:hover:border-white/[0.24] p-5 sm:p-6 transition-all cursor-pointer flex flex-col justify-between min-h-[210px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 dark:border-white/[0.14] dark:bg-white/[0.06]">
                     <Award className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   </span>
-                  <span className="text-xs font-semibold tracking-wider uppercase text-blue-600 dark:text-blue-400">
+                  <span className="text-xs font-semibold tracking-wider uppercase text-slate-600 dark:text-zinc-200">
                     Полный экзамен
                   </span>
                 </div>
@@ -429,7 +429,7 @@ export function HomeScreen({
                     <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-slate-950 dark:text-white">
                       Examination
                     </h3>
-                    <ArrowRight className="h-5 w-5 text-blue-600 transition-transform duration-200 group-hover:translate-x-1 dark:text-blue-400" />
+                    <ArrowRight className="h-5 w-5 text-slate-500 transition-transform duration-200 group-hover:translate-x-1 dark:text-zinc-200" />
                   </div>
                   <p className="mt-2 text-base leading-relaxed text-slate-600 dark:text-zinc-200">
                     Listening → Reading → Writing подряд с итоговым Band и PDF.
