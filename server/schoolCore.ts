@@ -154,7 +154,11 @@ async function readStore(): Promise<SchoolStoreData> {
       if (res.ok) {
         const json = (await res.json()) as { result?: string | null };
         if (typeof json.result === 'string' && json.result.length > 0) {
-          const parsed = sanitizeLoadedStore(JSON.parse(json.result));
+          let rawValue: unknown = JSON.parse(json.result);
+          if (typeof rawValue === 'string') {
+            rawValue = JSON.parse(rawValue);
+          }
+          const parsed = sanitizeLoadedStore(rawValue);
           memoryStore = parsed;
           return parsed;
         }
@@ -186,13 +190,13 @@ async function writeStore(data: SchoolStoreData): Promise<void> {
   const kv = getKvConfig();
   if (kv) {
     try {
-      const res = await fetch(`${kv.url}/set/${encodeURIComponent(STORE_KEY)}`, {
+      const res = await fetch(kv.url, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${kv.token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(serialized),
+        body: JSON.stringify(['SET', STORE_KEY, serialized]),
       });
       if (res.ok) return;
       console.warn('External KV write returned non-OK status:', res.status);

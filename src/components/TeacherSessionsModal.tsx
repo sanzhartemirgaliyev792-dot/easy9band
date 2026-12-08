@@ -8,7 +8,6 @@ import {
   Lock,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -22,10 +21,8 @@ import {
   fetchTeacherSessions,
   loginTeacherAdmin,
   toggleTeacherSession,
-  updateTeacherSettings,
   type SchoolResultRecord,
   type SchoolSessionView,
-  type SchoolSettings,
   type StorageStatus,
 } from '../lib/schoolClient';
 import { formatBandValue } from '../lib/progress';
@@ -62,7 +59,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
 
   const [activeTab, setActiveTab] = useState<'sessions' | 'results'>('sessions');
   const [sessions, setSessions] = useState<SchoolSessionView[]>([]);
-  const [settings, setSettings] = useState<SchoolSettings>({ requireSessionCodeForEvaluate: false });
   const [results, setResults] = useState<SchoolResultRecord[]>([]);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -98,7 +94,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
           fetchTeacherResults(token, filterCode || undefined),
         ]);
         setSessions(sessData.sessions);
-        setSettings(sessData.settings);
         setResults(resData.results);
         setStorageStatus(resData.storageStatus);
       } catch (err) {
@@ -206,18 +201,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   };
 
-  const handleToggleGlobalRestrict = async () => {
-    if (!adminToken) return;
-    try {
-      const updated = await updateTeacherSettings(adminToken, {
-        requireSessionCodeForEvaluate: !settings.requireSessionCodeForEvaluate,
-      });
-      setSettings(updated.settings);
-    } catch (err) {
-      setDataError(err instanceof Error ? err.message : 'Не удалось обновить настройку квоты.');
-    }
-  };
-
   const copyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
@@ -251,7 +234,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                 Кабинет организатора · Школьные сессии
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 truncate">
-                Коды доступа, контроль AI-квоты и выгрузка результатов в Excel (CSV)
+                Коды доступа для классов и выгрузка результатов в Excel (CSV)
               </p>
             </div>
           </div>
@@ -379,30 +362,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
 
               {activeTab === 'sessions' && (
                 <div className="space-y-5">
-                  {/* Global Gemini Quota Toggle */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-white/[0.1] dark:bg-[#09090B]/70 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5 max-w-2xl">
-                      <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-sm sm:text-base font-semibold">
-                          Защита квоты Gemini для /api/evaluate
-                        </p>
-                        <p className="text-sm text-slate-600 dark:text-zinc-200">
-                          {settings.requireSessionCodeForEvaluate
-                            ? 'Включено: проверять эссе через AI могут только ученики с активным кодом школьной сессии.'
-                            : 'Выключено: проверять эссе можно и без кода (одиночное прохождение), а при указании кода действует проверка активности и лимита сессии.'}
-                        </p>
-                      </div>
-                    </div>
-                    <AppButton
-                      variant={settings.requireSessionCodeForEvaluate ? 'primary' : 'secondary'}
-                      size="sm"
-                      onClick={() => void handleToggleGlobalRestrict()}
-                    >
-                      {settings.requireSessionCodeForEvaluate ? 'Только по коду: ВКЛ' : 'Только по коду: ВЫКЛ'}
-                    </AppButton>
-                  </div>
-
                   {/* Create New Session Form */}
                   <form
                     onSubmit={(e) => void handleCreateSession(e)}
