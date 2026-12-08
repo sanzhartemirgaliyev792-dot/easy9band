@@ -5,7 +5,7 @@ export const MAX_ESSAY_WORDS = 800;
 
 const CLIENT_ID_KEY = 'easy9band_client_id_v1';
 const RETRY_DELAYS_MS = [2000, 5000] as const;
-const FETCH_TIMEOUT_MS = 65_000;
+const FETCH_TIMEOUT_MS = 70_000;
 
 export const SERVER_BUSY_MESSAGE =
   'Сервер занят, ваш текст сохранён, нажмите «Повторить проверку»';

@@ -274,12 +274,16 @@ export function ExaminationScreen({
 
   const evaluateWritingTask = useCallback(async (task: TaskType) => {
     const current = stateRef.current;
-    if (current.writingResults[task]) return;
+    if (current.writingResults[task]) {
+      setWritingEvalLoading((p) => ({ ...p, [task]: false }));
+      return;
+    }
 
     const essayText = current.writingEssays[task] ?? '';
     const words = countWords(essayText);
 
     if (words < MIN_ESSAY_WORDS) {
+      setWritingEvalLoading((p) => ({ ...p, [task]: false }));
       setState((prev) => ({
         ...prev,
         writingResults: { ...prev.writingResults, [task]: zeroEvaluation(task) },
@@ -288,6 +292,7 @@ export function ExaminationScreen({
     }
 
     if (words > MAX_ESSAY_WORDS) {
+      setWritingEvalLoading((p) => ({ ...p, [task]: false }));
       setWritingEvalError((p) => ({
         ...p,
         [task]: `Текст превышает лимит ${MAX_ESSAY_WORDS} слов (${words} слов) и не может быть проверен.`,
@@ -326,15 +331,28 @@ export function ExaminationScreen({
     }
   }, []);
 
-  // Автоматическая проверка Task 1 и Task 2 на экране результатов
+  // Последовательная автоматическая проверка Task 1 и Task 2 на экране результатов
   useEffect(() => {
     if (state.stage !== 'results') return;
-    (['task1', 'task2'] as const).forEach((task) => {
-      if (!state.writingResults[task] && !evalTriggeredRef.current[task]) {
-        evalTriggeredRef.current[task] = true;
-        void evaluateWritingTask(task);
-      }
+    const pending = (['task1', 'task2'] as const).filter(
+      (task) => !state.writingResults[task] && !evalTriggeredRef.current[task],
+    );
+    if (pending.length === 0) return;
+
+    for (const task of pending) {
+      evalTriggeredRef.current[task] = true;
+    }
+    setWritingEvalLoading((p) => {
+      const next = { ...p };
+      for (const task of pending) next[task] = true;
+      return next;
     });
+
+    void (async () => {
+      for (const task of pending) {
+        await evaluateWritingTask(task);
+      }
+    })();
   }, [state.stage, state.writingResults, evaluateWritingTask]);
 
   const writingBand =

@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { verifySessionForEvaluate } from './schoolCore.js';
 
 const MODEL_CANDIDATES = ['gemini-3.1-flash-lite'] as const;
@@ -205,8 +205,9 @@ const MAX_REQUESTS_PER_CLIENT_HOUR = 6;
 const MAX_REQUESTS_PER_RAW_IP_HOUR = 6;
 const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 220; // Запас на класс до ~35 учеников за одним школьным Wi-Fi
 
-const RETRY_DELAYS_MS = [2000, 5000] as const;
-const GEMINI_ATTEMPT_TIMEOUT_MS = 16_000;
+const RETRY_DELAYS_MS = [2000] as const;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 28_000;
+const TOTAL_EVAL_BUDGET_MS = 52_000;
 
 export const SERVER_BUSY_MESSAGE =
   'Сервер занят, ваш текст сохранён, нажмите «Повторить проверку»';
@@ -373,6 +374,7 @@ async function generateWithTimeout(
   modelName: string,
   userPrompt: string,
   systemInstruction: string,
+  timeoutMs: number,
 ): Promise<{ text?: string }> {
   const controller = new AbortController();
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -383,7 +385,7 @@ async function generateWithTimeout(
       const timeoutErr = new Error('Gemini request timeout') as Error & { status?: number };
       timeoutErr.status = 504;
       reject(timeoutErr);
-    }, GEMINI_ATTEMPT_TIMEOUT_MS);
+    }, timeoutMs);
   });
 
   try {
@@ -394,7 +396,8 @@ async function generateWithTimeout(
         config: {
           systemInstruction,
           temperature: 0.1,
-          maxOutputTokens: 8192,
+          maxOutputTokens: 4096,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
           abortSignal: controller.signal,
@@ -491,6 +494,7 @@ export async function evaluateEssay(
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        retryOptions: { attempts: 1 },
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -519,11 +523,22 @@ export async function evaluateEssay(
 
     const modelName = MODEL_CANDIDATES[0];
     const maxAttempts = 1 + RETRY_DELAYS_MS.length;
+    const startedAt = Date.now();
     let lastError: unknown;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const remainingBudget = TOTAL_EVAL_BUDGET_MS - (Date.now() - startedAt);
+      if (remainingBudget < 5_000) break;
+      const attemptTimeout = Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remainingBudget);
+
       try {
-        const response = await generateWithTimeout(ai, modelName, userPrompt, systemInstruction);
+        const response = await generateWithTimeout(
+          ai,
+          modelName,
+          userPrompt,
+          systemInstruction,
+          attemptTimeout,
+        );
         const rawText = response?.text?.trim();
         if (!rawText) {
           throw new Error('Empty Gemini response');
@@ -551,20 +566,60 @@ export async function evaluateEssay(
           };
         }
 
-        console.warn(`Gemini evaluate attempt ${attempt + 1}/${maxAttempts} failed:`, msg);
+        const isModelOrRequestError =
+          errStatus === 400 ||
+          errStatus === 404 ||
+          msg.includes('NOT_FOUND') ||
+          msg.includes('INVALID_ARGUMENT');
 
-        if (attempt < RETRY_DELAYS_MS.length) {
+        if (isModelOrRequestError) {
+          releaseQuota(reserved.reservedKeys, reserved.stamp);
+          console.error(`Gemini non-retryable error (${errStatus || 'unknown'}):`, msg);
+          return {
+            status: 502,
+            body: {
+              error: `Ошибка конфигурации AI-модели (${errStatus || 'bad request'}). Ваш текст сохранён.`,
+              retriedOnServer: true,
+            },
+          };
+        }
+
+        console.warn(
+          `Gemini evaluate attempt ${attempt + 1}/${maxAttempts} (${modelName}) failed (${errStatus}):`,
+          msg,
+        );
+
+        const hasNextAttempt = attempt < RETRY_DELAYS_MS.length;
+        const elapsed = Date.now() - startedAt;
+        if (hasNextAttempt && elapsed + RETRY_DELAYS_MS[attempt] + 8_000 < TOTAL_EVAL_BUDGET_MS) {
           await sleep(RETRY_DELAYS_MS[attempt]);
           continue;
         }
+        break;
       }
     }
 
     releaseQuota(reserved.reservedKeys, reserved.stamp);
-    console.error(
-      'Evaluation failed after retries:',
-      lastError instanceof Error ? lastError.message : String(lastError),
-    );
+    const finalMsg = lastError instanceof Error ? lastError.message : String(lastError);
+    const finalStatus = getStatus(lastError);
+    console.error('Evaluation failed after retries:', finalStatus, finalMsg);
+
+    const isQuotaExceeded =
+      finalStatus === 429 ||
+      finalMsg.includes('RESOURCE_EXHAUSTED') ||
+      finalMsg.includes('Quota exceeded');
+
+    if (isQuotaExceeded) {
+      return {
+        status: 429,
+        body: {
+          error:
+            'Достигнут минутный лимит проверок. Ваш текст сохранён — подождите 20–30 секунд и нажмите «Повторить проверку».',
+          rateLimited: true,
+        },
+      };
+    }
+
     return {
       status: 503,
       body: {

@@ -343,6 +343,7 @@ function MockWritingRun({
     const text = essaysRef.current[task];
     const words = countWords(text);
     if (words < MIN_ESSAY_WORDS) {
+      setEvaluating((p) => ({ ...p, [task]: false }));
       setErrors((p) => ({
         ...p,
         [task]: `Эссе слишком короткое для проверки (меньше ${MIN_ESSAY_WORDS} слов).`,
@@ -350,6 +351,7 @@ function MockWritingRun({
       return;
     }
     if (words > MAX_ESSAY_WORDS) {
+      setEvaluating((p) => ({ ...p, [task]: false }));
       setErrors((p) => ({
         ...p,
         [task]: `Текст слишком длинный: ${words} слов (максимум ${MAX_ESSAY_WORDS} слов).`,
@@ -379,6 +381,18 @@ function MockWritingRun({
     }
   };
 
+  const evaluateSequential = async (tasks: TaskType[]) => {
+    if (tasks.length === 0) return;
+    setEvaluating((p) => {
+      const next = { ...p };
+      for (const t of tasks) next[t] = true;
+      return next;
+    });
+    for (const t of tasks) {
+      await evaluate(t);
+    }
+  };
+
   const finishTest = () => {
     if (submittedRef.current) return;
     submittedRef.current = true;
@@ -389,9 +403,8 @@ function MockWritingRun({
       return;
     }
     setSubmitted(true);
-    // два отдельных запроса, чтобы не упереться в таймаут Vercel
-    void evaluate('task1');
-    void evaluate('task2');
+    // последовательная проверка, чтобы не создавать двойную нагрузку на AI и счётчик сессии
+    void evaluateSequential(['task1', 'task2']);
   };
 
   // автосдача по окончании времени
@@ -405,9 +418,8 @@ function MockWritingRun({
   useEffect(() => {
     if (isExam || resumed.current || !saved.submitted) return;
     resumed.current = true;
-    (['task1', 'task2'] as const).forEach((t) => {
-      if (!saved.results[t]) void evaluate(t);
-    });
+    const pending = (['task1', 'task2'] as const).filter((t) => !saved.results[t]);
+    void evaluateSequential(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
