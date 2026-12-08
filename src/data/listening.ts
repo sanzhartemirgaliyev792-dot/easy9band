@@ -1,4 +1,4 @@
-import type { ListeningSection } from './testTypes';
+import type { ListeningSection } from './testTypes.js';
 
 export const LISTENING_VIDEO_ID = 'Y63kmQrofzo';
 

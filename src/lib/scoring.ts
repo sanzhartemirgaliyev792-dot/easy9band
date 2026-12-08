@@ -1,4 +1,4 @@
-import type { Question, QuestionGroup } from '../data/testTypes';
+import type { Question, QuestionGroup } from '../data/testTypes.js';
 
 /** Приводит ответ к виду без регистра, пробелов и знаков: "6.30 pm" -> "630pm", "off-peak" -> "offpeak" */
 export function normalizeAnswer(value: string): string {

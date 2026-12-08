@@ -1,4 +1,4 @@
-import type { Option, ReadingVariant } from './types';
+import type { Option, ReadingVariant } from './types.js';
 
 const TFNG: Option[] = ['TRUE', 'FALSE', 'NOT GIVEN'].map((v) => ({ value: v, label: v }));
 const YNNG: Option[] = ['YES', 'NO', 'NOT GIVEN'].map((v) => ({ value: v, label: v }));

@@ -154,7 +154,12 @@ export function MockReading({
           targetId = examVariantId;
         } else {
           saved = excludeId ? null : readRawSaved();
-          if (saved && (saved.endsAt !== null || saved.submitted)) {
+          if (
+            saved &&
+            typeof saved.variantId === 'string' &&
+            saved.variantId.length > 0 &&
+            (saved.endsAt !== null || saved.submitted)
+          ) {
             targetId = saved.variantId;
           } else {
             const picked = pickVariant(
