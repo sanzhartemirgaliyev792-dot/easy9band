@@ -68,6 +68,7 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const attemptStartedAt = Date.now();
 
     try {
       const response = await fetch('/api/evaluate', {
@@ -96,11 +97,18 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
         return payload as EvaluationResult;
       }
 
-      if (payload?.rateLimited || response.status === 400 || response.status === 401 || response.status === 403) {
+      if (
+        payload?.rateLimited ||
+        response.status === 400 ||
+        response.status === 401 ||
+        response.status === 403 ||
+        response.status === 502
+      ) {
         throw new Error(payload?.error || `Ошибка проверки (${response.status}).`);
       }
 
-      if (payload?.retriedOnServer) {
+      const elapsed = Date.now() - attemptStartedAt;
+      if (payload?.retriedOnServer && (attempt > 0 || elapsed >= 28_000)) {
         throw new Error(payload.error || SERVER_BUSY_MESSAGE);
       }
 

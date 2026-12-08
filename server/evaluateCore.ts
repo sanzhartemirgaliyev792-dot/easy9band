@@ -205,8 +205,8 @@ const MAX_REQUESTS_PER_CLIENT_HOUR = 6;
 const MAX_REQUESTS_PER_RAW_IP_HOUR = 6;
 const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 220; // Запас на класс до ~35 учеников за одним школьным Wi-Fi
 
-const RETRY_DELAYS_MS = [2000] as const;
-const GEMINI_ATTEMPT_TIMEOUT_MS = 28_000;
+const RETRY_DELAYS_MS = [1000, 1500, 2500, 3500, 4500] as const;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 24_000;
 const TOTAL_EVAL_BUDGET_MS = 52_000;
 
 export const SERVER_BUSY_MESSAGE =
@@ -396,7 +396,7 @@ async function generateWithTimeout(
         config: {
           systemInstruction,
           temperature: 0.1,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 6144,
           thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
@@ -590,9 +590,10 @@ export async function evaluateEssay(
         );
 
         const hasNextAttempt = attempt < RETRY_DELAYS_MS.length;
+        const nextDelay = RETRY_DELAYS_MS[attempt] ?? 1000;
         const elapsed = Date.now() - startedAt;
-        if (hasNextAttempt && elapsed + RETRY_DELAYS_MS[attempt] + 8_000 < TOTAL_EVAL_BUDGET_MS) {
-          await sleep(RETRY_DELAYS_MS[attempt]);
+        if (hasNextAttempt && elapsed + nextDelay + 8_000 < TOTAL_EVAL_BUDGET_MS) {
+          await sleep(nextDelay);
           continue;
         }
         break;
