@@ -9,6 +9,7 @@ import { startReading, submitReading } from './server/reading/readingCore.js';
 import { startMockReading, submitMockReading } from './server/reading/mockReadingCore.js';
 import { startListening, submitListening } from './server/listening/listeningCore.js';
 import {
+  handleResultsDelete,
   handleResultsGet,
   handleResultsPost,
   handleSessionsGet,
@@ -109,6 +110,16 @@ async function createServer() {
 
   app.post('/api/results', async (req: Request, res: Response) => {
     const { status, body } = await handleResultsPost(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.delete('/api/results', async (req: Request, res: Response) => {
+    const id = typeof req.query.id === 'string' ? req.query.id : null;
+    const sessionCode =
+      typeof req.query.sessionCode === 'string' ? req.query.sessionCode : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleResultsDelete({ id, sessionCode }, authHeader);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

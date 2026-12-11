@@ -108,7 +108,7 @@ export function SchoolSaveStatusBanner({
 }: SchoolSaveStatusBannerProps) {
   const [dismissedWarning, setDismissedWarning] = useState(false);
 
-  if (status === 'idle') return null;
+  if (status === 'idle' || !sessionCode?.trim()) return null;
 
   return (
     <div className="space-y-2">

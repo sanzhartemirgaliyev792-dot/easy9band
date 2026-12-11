@@ -11,6 +11,13 @@ export interface SchoolSession {
   maxEvaluations: number | null;
   evaluationsUsed: number;
   createdAt: string;
+  closedAt?: string;
+}
+
+export interface ArchivedSessionSummary {
+  code: string;
+  resultsCount: number;
+  lastResultAt: string;
 }
 
 export interface SchoolSettings {
@@ -67,7 +74,7 @@ interface SchoolStoreData {
 }
 
 const STORE_KEY = 'easy9band:school_store:v1';
-const MAX_RESULTS = 500;
+const MAX_RESULTS = 2000;
 const DEV_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 let memoryStore: SchoolStoreData | null = null;
@@ -363,11 +370,29 @@ export async function handleSessionsGet(
 
   const store = await readStore();
   const counts = new Map<string, number>();
+  const lastResultMap = new Map<string, string>();
   for (const r of store.results) {
-    if (r.sessionCode) {
-      counts.set(r.sessionCode, (counts.get(r.sessionCode) ?? 0) + 1);
+    const code = normalizeSessionCode(r.sessionCode);
+    if (!code) continue;
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+    const prevLast = lastResultMap.get(code);
+    if (!prevLast || Date.parse(r.completedAt) > Date.parse(prevLast)) {
+      lastResultMap.set(code, r.completedAt);
     }
   }
+
+  const sessionCodeSet = new Set(store.sessions.map((s) => s.code));
+  const archivedSessions: ArchivedSessionSummary[] = [];
+  for (const [code, resultsCount] of counts.entries()) {
+    if (!sessionCodeSet.has(code)) {
+      archivedSessions.push({
+        code,
+        resultsCount,
+        lastResultAt: lastResultMap.get(code) ?? new Date().toISOString(),
+      });
+    }
+  }
+  archivedSessions.sort((a, b) => Date.parse(b.lastResultAt) - Date.parse(a.lastResultAt));
 
   return {
     status: 200,
@@ -375,7 +400,9 @@ export async function handleSessionsGet(
       sessions: store.sessions.map((s) => ({
         ...s,
         resultsCount: counts.get(s.code) ?? 0,
+        lastResultAt: lastResultMap.get(s.code),
       })),
+      archivedSessions,
       settings: store.settings,
       storageStatus,
     },
@@ -497,7 +524,14 @@ export async function handleSessionsPost(
       if (!target) {
         return { result: { status: 404, body: { error: 'Сессия не найдена.' } } };
       }
-      if (typeof body.active === 'boolean') target.active = body.active;
+      if (typeof body.active === 'boolean') {
+        target.active = body.active;
+        if (!body.active) {
+          target.closedAt = new Date().toISOString();
+        } else {
+          delete target.closedAt;
+        }
+      }
       if (typeof body.restrictEvaluate === 'boolean') target.restrictEvaluate = body.restrictEvaluate;
       return {
         nextStore: store,
@@ -511,6 +545,7 @@ export async function handleSessionsPost(
     if (!code) {
       return { status: 400, body: { error: 'Укажите код сессии.' } };
     }
+    const deleteResults = body.deleteResults === true;
 
     return withStoreLock<{ status: number; body: unknown }>(async (store) => {
       const prevLen = store.sessions.length;
@@ -518,9 +553,18 @@ export async function handleSessionsPost(
       if (store.sessions.length === prevLen) {
         return { result: { status: 404, body: { error: 'Сессия не найдена.' } } };
       }
+      let deletedResultsCount = 0;
+      if (deleteResults) {
+        const prevResultsLen = store.results.length;
+        store.results = store.results.filter((r) => normalizeSessionCode(r.sessionCode) !== code);
+        deletedResultsCount = prevResultsLen - store.results.length;
+      }
       return {
         nextStore: store,
-        result: { status: 200, body: { ok: true, storageStatus: getStorageStatus() } },
+        result: {
+          status: 200,
+          body: { ok: true, deletedResultsCount, storageStatus: getStorageStatus() },
+        },
       };
     });
   }
@@ -639,6 +683,13 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
   const studentGroup =
     typeof body.studentGroup === 'string' ? body.studentGroup.trim().slice(0, 80) : '';
   const sessionCode = normalizeSessionCode(body.sessionCode);
+  if (!sessionCode) {
+    // Самостоятельные прохождения без кода сессии не записываются в школьный журнал преподавателя
+    return {
+      status: 200,
+      body: { ok: true, skipped: true, storageStatus: getStorageStatus() },
+    };
+  }
   const dedupeKey =
     typeof body.dedupeKey === 'string' ? body.dedupeKey.trim().slice(0, 120) : '';
 
@@ -766,11 +817,21 @@ export async function handleResultsGet(
     return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
   }
 
-  const store = await readStore();
   const filterCode = normalizeSessionCode(query.sessionCode);
-  const filtered = filterCode
-    ? store.results.filter((r) => r.sessionCode === filterCode)
-    : store.results;
+  if (!filterCode) {
+    return {
+      status: 200,
+      body: {
+        results: [],
+        storageStatus: getStorageStatus(),
+      },
+    };
+  }
+
+  const store = await readStore();
+  const filtered = store.results.filter(
+    (r) => normalizeSessionCode(r.sessionCode) === filterCode,
+  );
 
   return {
     status: 200,
@@ -779,4 +840,49 @@ export async function handleResultsGet(
       storageStatus: getStorageStatus(),
     },
   };
+}
+
+export async function handleResultsDelete(
+  query: { id?: string | null; sessionCode?: string | null },
+  authHeader?: string | null,
+): Promise<{ status: number; body: unknown }> {
+  if (!verifyAdminAuth(authHeader)) {
+    return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
+  }
+
+  const resultId = typeof query.id === 'string' ? query.id.trim().slice(0, 100) : '';
+  const sessionCode = normalizeSessionCode(query.sessionCode);
+
+  if (!resultId && !sessionCode) {
+    return {
+      status: 400,
+      body: { error: 'Укажите идентификатор результата или код сессии для удаления.' },
+    };
+  }
+
+  return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+    const prevLen = store.results.length;
+    if (resultId) {
+      store.results = store.results.filter((r) => r.id !== resultId);
+    } else if (sessionCode) {
+      store.results = store.results.filter(
+        (r) => normalizeSessionCode(r.sessionCode) !== sessionCode,
+      );
+    }
+
+    const deletedCount = prevLen - store.results.length;
+    if (deletedCount === 0) {
+      return {
+        result: { status: 404, body: { error: 'Результаты для удаления не найдены.' } },
+      };
+    }
+
+    return {
+      nextStore: store,
+      result: {
+        status: 200,
+        body: { ok: true, deletedCount, storageStatus: getStorageStatus() },
+      },
+    };
+  });
 }

@@ -12,7 +12,15 @@ export interface SchoolSessionView {
   maxEvaluations: number | null;
   evaluationsUsed: number;
   createdAt: string;
+  closedAt?: string;
   resultsCount?: number;
+  lastResultAt?: string;
+}
+
+export interface ArchivedSessionSummary {
+  code: string;
+  resultsCount: number;
+  lastResultAt: string;
 }
 
 export interface SchoolSettings {
@@ -122,6 +130,7 @@ export async function loginTeacherAdmin(pin: string): Promise<{
 
 export async function fetchTeacherSessions(token: string): Promise<{
   sessions: SchoolSessionView[];
+  archivedSessions: ArchivedSessionSummary[];
   settings: SchoolSettings;
   storageStatus: StorageStatus;
 }> {
@@ -170,14 +179,15 @@ export async function toggleTeacherSession(
 export async function deleteTeacherSession(
   token: string,
   code: string,
-): Promise<{ ok: boolean; storageStatus: StorageStatus }> {
+  deleteResults = false,
+): Promise<{ ok: boolean; deletedResultsCount?: number; storageStatus: StorageStatus }> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ action: 'delete', code }),
+    body: JSON.stringify({ action: 'delete', code, deleteResults }),
   });
   return parseJson(res);
 }
@@ -199,10 +209,41 @@ export async function updateTeacherSettings(
 
 export async function fetchTeacherResults(
   token: string,
-  sessionCode?: string,
+  sessionCode: string,
 ): Promise<{ results: SchoolResultRecord[]; storageStatus: StorageStatus }> {
-  const qs = sessionCode ? `?sessionCode=${encodeURIComponent(sessionCode)}` : '';
-  const res = await fetch(`/api/results${qs}`, {
+  const clean = sessionCode.trim().toUpperCase();
+  if (!clean) {
+    return {
+      results: [],
+      storageStatus: { mode: 'external-kv', persistent: true, warning: null },
+    };
+  }
+  const res = await fetch(`/api/results?sessionCode=${encodeURIComponent(clean)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function deleteTeacherResult(
+  token: string,
+  resultId: string,
+): Promise<{ ok: boolean; deletedCount: number; storageStatus: StorageStatus }> {
+  const res = await fetch(`/api/results?id=${encodeURIComponent(resultId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function deleteTeacherSessionResults(
+  token: string,
+  sessionCode: string,
+): Promise<{ ok: boolean; deletedCount: number; storageStatus: StorageStatus }> {
+  const clean = sessionCode.trim().toUpperCase();
+  const res = await fetch(`/api/results?sessionCode=${encodeURIComponent(clean)}`, {
+    method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   });
