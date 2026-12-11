@@ -3,5 +3,11 @@
   "outputDirectory": "dist",
   "functions": {
     "api/evaluate.ts": { "maxDuration": 60 }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/|mock/|robots\\.txt|sitemap\\.xml|favicon\\.ico|google[a-z0-9]+\\.html).*)",
+      "destination": "/index.html"
+    }
+  ]
 }
