@@ -67,6 +67,43 @@ export interface SchoolResultRecord extends SchoolResultPayload {
   id: string;
 }
 
+export type LiveTestStage =
+  | 'listening'
+  | 'pause_reading'
+  | 'reading'
+  | 'pause_writing'
+  | 'writing'
+  | 'completed';
+
+export interface LiveStudentProgress {
+  participantId: string;
+  sessionCode: string;
+  studentName: string;
+  studentGroup: string;
+  mode: SchoolResultMode;
+  stage: LiveTestStage;
+  detail: string;
+  sectionEndsAt: number | null;
+  startedAt: number;
+  updatedAt: number;
+  tabSwitches: number;
+  pasteCount: number;
+}
+
+export interface LiveProgressReportPayload {
+  participantId: string;
+  sessionCode: string;
+  studentName: string;
+  studentGroup: string;
+  mode: SchoolResultMode;
+  stage: LiveTestStage;
+  detail: string;
+  sectionEndsAt: number | null;
+  startedAt: number;
+  tabSwitches: number;
+  pasteCount: number;
+}
+
 async function parseJson<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || !data) {
@@ -244,6 +281,46 @@ export async function deleteTeacherSessionResults(
   const clean = sessionCode.trim().toUpperCase();
   const res = await fetch(`/api/results?sessionCode=${encodeURIComponent(clean)}`, {
     method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function reportLiveProgress(
+  payload: LiveProgressReportPayload,
+  options?: { keepalive?: boolean },
+): Promise<void> {
+  if (!payload.sessionCode.trim()) return;
+  try {
+    await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: Boolean(options?.keepalive),
+    });
+  } catch {
+    // Never interrupt an active student exam if a heartbeat fails
+  }
+}
+
+export async function fetchTeacherLiveProgress(
+  token: string,
+  sessionCode: string,
+): Promise<{
+  participants: LiveStudentProgress[];
+  serverNow: number;
+  storageStatus: StorageStatus;
+}> {
+  const clean = sessionCode.trim().toUpperCase();
+  if (!clean) {
+    return {
+      participants: [],
+      serverNow: Date.now(),
+      storageStatus: { mode: 'external-kv', persistent: true, warning: null },
+    };
+  }
+  const res = await fetch(`/api/progress?sessionCode=${encodeURIComponent(clean)}`, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
   });

@@ -20,6 +20,7 @@ import {
   useSavedIndicator,
 } from '../lib/useExamProtection';
 import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../lib/schoolClient';
+import { useLiveProgressReporter } from '../lib/useLiveProgress';
 import { FeedbackForm } from './FeedbackForm';
 import { ListeningAudioBar, type ContrastMode } from './ListeningAudioBar';
 import { QuestionGroupView } from './QuestionGroupView';
@@ -294,6 +295,21 @@ export function ListeningTest({
       // ignore
     }
   }, [isMock, isExam, mockStarted, attemptId, participant, activityMetrics.tabSwitches]);
+
+  useLiveProgressReporter({
+    enabled: isMock && !isExam && mockStarted,
+    sessionCode: participant.sessionCode,
+    attemptKey: `ml-${attemptId}`,
+    studentName: participant.studentName,
+    studentGroup: participant.studentGroup,
+    mode: 'mock-listening',
+    stage: submitted ? 'completed' : 'listening',
+    detail: submitted ? 'Listening сдан' : `Listening · Part ${sectionIndex + 1}`,
+    sectionEndsAt: null,
+    startedAt: Number(attemptId) || Date.now(),
+    tabSwitches: activityMetrics.tabSwitches,
+    pasteCount: 0,
+  });
 
   // Exam timer синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 

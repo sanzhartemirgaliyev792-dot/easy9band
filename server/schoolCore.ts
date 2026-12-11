@@ -90,7 +90,7 @@ function createDefaultStore(): SchoolStoreData {
   };
 }
 
-function getKvConfig(): { url: string; token: string } | null {
+export function getKvConfig(): { url: string; token: string } | null {
   const url =
     process.env.KV_REST_API_URL?.trim() ||
     process.env.UPSTASH_REDIS_REST_URL?.trim() ||
@@ -101,6 +101,26 @@ function getKvConfig(): { url: string; token: string } | null {
     '';
   if (url && token) return { url: url.replace(/\/+$/, ''), token };
   return null;
+}
+
+let sessionCodeCache: { codes: Set<string>; fetchedAt: number } | null = null;
+const SESSION_CODE_CACHE_TTL_MS = 30_000;
+
+function invalidateSessionCodeCache(): void {
+  sessionCodeCache = null;
+}
+
+export async function isKnownSessionCode(rawCode: unknown): Promise<boolean> {
+  const code = normalizeSessionCode(rawCode);
+  if (!code) return false;
+  const now = Date.now();
+  if (sessionCodeCache && now - sessionCodeCache.fetchedAt < SESSION_CODE_CACHE_TTL_MS) {
+    if (sessionCodeCache.codes.has(code)) return true;
+  }
+  const store = await readStore();
+  const codes = new Set(store.sessions.map((s) => normalizeSessionCode(s.code)).filter(Boolean));
+  sessionCodeCache = { codes, fetchedAt: now };
+  return codes.has(code);
 }
 
 function isVercelRuntime(): boolean {
@@ -228,6 +248,7 @@ function withStoreLock<T>(task: (store: SchoolStoreData) => Promise<{ nextStore?
     const { nextStore, result } = await task(cloned);
     if (nextStore) {
       await writeStore(nextStore);
+      invalidateSessionCodeCache();
     }
     return result;
   });

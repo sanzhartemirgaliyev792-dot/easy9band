@@ -29,6 +29,7 @@ import {
 } from '../../components/ui/DesignSystem';
 import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
 import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
+import { useLiveProgressReporter } from '../../lib/useLiveProgress';
 import {
   useActivityTracker,
   useBeforeUnload,
@@ -374,6 +375,21 @@ function MockReadingRun({
   useEffect(() => {
     if (submitted) markVariantSeen(SCOPE, variant.id);
   }, [submitted, variant.id]);
+
+  useLiveProgressReporter({
+    enabled: !isExam && (endsAt !== null || submitted),
+    sessionCode: participant.sessionCode,
+    attemptKey: `mr-${variant.id}-${endsAt ?? 'done'}`,
+    studentName: participant.studentName,
+    studentGroup: participant.studentGroup,
+    mode: 'mock-reading',
+    stage: submitted ? 'completed' : 'reading',
+    detail: submitted ? 'Reading сдан' : `Reading · Passage ${partIdx + 1}`,
+    sectionEndsAt: submitted ? null : endsAt,
+    startedAt: endsAt ? endsAt - DURATION_SEC * 1000 : Date.now(),
+    tabSwitches: activityMetrics.tabSwitches,
+    pasteCount: 0,
+  });
 
   const sendSchoolResult = useCallback(
     async (grade: MockReadingGradeResult) => {

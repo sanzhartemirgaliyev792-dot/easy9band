@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Archive,
+  BookOpen,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
+  Headphones,
   History,
   KeyRound,
   Lock,
   LockOpen,
   LogOut,
+  PauseCircle,
+  PenTool,
   Plus,
   RefreshCw,
   Search,
@@ -25,11 +32,14 @@ import {
   deleteTeacherSessionResults,
   downloadResultsCsv,
   fetchTeacherAuthStatus,
+  fetchTeacherLiveProgress,
   fetchTeacherResults,
   fetchTeacherSessions,
   loginTeacherAdmin,
   toggleTeacherSession,
   type ArchivedSessionSummary,
+  type LiveStudentProgress,
+  type LiveTestStage,
   type SchoolResultRecord,
   type SchoolSessionView,
   type StorageStatus,
@@ -101,6 +111,33 @@ function pluralizeWorks(count: number): string {
   return `${count} работ`;
 }
 
+const LIVE_STAGE_LABELS: Record<LiveTestStage, string> = {
+  listening: 'Listening',
+  pause_reading: 'Перерыв',
+  reading: 'Reading',
+  pause_writing: 'Перерыв',
+  writing: 'Writing',
+  completed: 'Завершено',
+};
+
+function formatCountdownMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatRelativeAgo(ageMs: number): string {
+  const sec = Math.max(0, Math.floor(ageMs / 1000));
+  if (sec < 10) return 'только что';
+  if (sec < 60) return `${sec} сек назад`;
+  const min = Math.floor(sec / 60);
+  return `${min} мин назад`;
+}
+
+const LIVE_POLL_INTERVAL_MS = 15_000;
+const STALE_CONNECTION_MS = 2.5 * 60 * 1000;
+
 export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalProps) {
   // Keep admin token strictly in React memory (never persisted in localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -113,13 +150,17 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'sessions' | 'history'>('sessions');
+  const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history'>('sessions');
   const [sessions, setSessions] = useState<SchoolSessionView[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSessionSummary[]>([]);
   const [results, setResults] = useState<SchoolResultRecord[]>([]);
+  const [liveParticipants, setLiveParticipants] = useState<LiveStudentProgress[]>([]);
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [loadingResults, setLoadingResults] = useState(false);
+  const [loadingLive, setLoadingLive] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
   // Create session form
@@ -173,6 +214,27 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     const sum = results.reduce((acc, r) => acc + r.bands.overall, 0);
     return Math.round((sum / results.length) * 2) / 2;
   }, [results]);
+
+  const liveStats = useMemo(() => {
+    let active = 0;
+    let listening = 0;
+    let reading = 0;
+    let writing = 0;
+    let pause = 0;
+    let completed = 0;
+    for (const p of liveParticipants) {
+      if (p.stage === 'completed') {
+        completed += 1;
+      } else {
+        active += 1;
+        if (p.stage === 'listening') listening += 1;
+        else if (p.stage === 'reading') reading += 1;
+        else if (p.stage === 'writing') writing += 1;
+        else pause += 1;
+      }
+    }
+    return { active, listening, reading, writing, pause, completed };
+  }, [liveParticipants]);
 
   const loadAuthStatus = useCallback(async () => {
     try {
@@ -228,6 +290,32 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   }, []);
 
+  const loadLiveProgress = useCallback(
+    async (token: string, code: string, silent = false) => {
+      const clean = code.trim().toUpperCase();
+      if (!clean) {
+        setLiveParticipants([]);
+        return;
+      }
+      if (!silent) setLoadingLive(true);
+      try {
+        const data = await fetchTeacherLiveProgress(token, clean);
+        setLiveParticipants(data.participants);
+        setServerClockOffsetMs(data.serverNow - Date.now());
+        setStorageStatus(data.storageStatus);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить прогресс.';
+        if (message.includes('PIN') || message.includes('истекла')) {
+          setAdminToken(null);
+        }
+        if (!silent) setDataError(message);
+      } finally {
+        if (!silent) setLoadingLive(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     void loadAuthStatus();
@@ -238,23 +326,53 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     void loadSessionsList(adminToken);
   }, [isOpen, adminToken, loadSessionsList]);
 
-  // Auto-select the latest session in History if nothing is selected yet
+  // Auto-select the latest session in History or Live if nothing is selected yet
   useEffect(() => {
-    if (activeTab !== 'history') return;
-    if (!selectedSessionCode && historyItems.length > 0) {
-      setSelectedSessionCode(historyItems[0].code);
+    if (activeTab !== 'history' && activeTab !== 'live') return;
+    if (!selectedSessionCode) {
+      if (activeTab === 'live' && sortedSessions.length > 0) {
+        setSelectedSessionCode(sortedSessions[0].code);
+      } else if (historyItems.length > 0) {
+        setSelectedSessionCode(historyItems[0].code);
+      }
     }
-  }, [activeTab, selectedSessionCode, historyItems]);
+  }, [activeTab, selectedSessionCode, sortedSessions, historyItems]);
 
-  // Load strictly scoped results whenever selectedSessionCode changes
+  // Load strictly scoped results whenever selectedSessionCode changes on History tab
   useEffect(() => {
-    if (!isOpen || !adminToken) return;
+    if (!isOpen || !adminToken || activeTab !== 'history') return;
     if (!selectedSessionCode) {
       setResults([]);
       return;
     }
     void loadSessionResults(adminToken, selectedSessionCode);
-  }, [isOpen, adminToken, selectedSessionCode, loadSessionResults]);
+  }, [isOpen, adminToken, activeTab, selectedSessionCode, loadSessionResults]);
+
+  // Poll live progress every 15s ONLY while on Live tab & browser tab is visible
+  useEffect(() => {
+    if (!isOpen || !adminToken || activeTab !== 'live') return;
+    if (!selectedSessionCode) {
+      setLiveParticipants([]);
+      return;
+    }
+    void loadLiveProgress(adminToken, selectedSessionCode, false);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        void loadLiveProgress(adminToken, selectedSessionCode, true);
+      }
+    }, LIVE_POLL_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [isOpen, adminToken, activeTab, selectedSessionCode, loadLiveProgress]);
+
+  // Local 1-second tick for smooth countdown timers with zero extra server requests
+  useEffect(() => {
+    if (!isOpen || !adminToken || activeTab !== 'live' || liveParticipants.length === 0) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen, adminToken, activeTab, liveParticipants.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -296,6 +414,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     setSessions([]);
     setArchivedSessions([]);
     setResults([]);
+    setLiveParticipants([]);
     setSelectedSessionCode('');
     setCodeSearchInput('');
     setPendingAction(null);
@@ -306,7 +425,11 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     if (!adminToken) return;
     await loadSessionsList(adminToken);
     if (selectedSessionCode) {
-      await loadSessionResults(adminToken, selectedSessionCode);
+      if (activeTab === 'live') {
+        await loadLiveProgress(adminToken, selectedSessionCode, false);
+      } else {
+        await loadSessionResults(adminToken, selectedSessionCode);
+      }
     }
   };
 
@@ -367,6 +490,11 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const openSessionResults = (code: string) => {
     setSelectedSessionCode(code);
     setActiveTab('history');
+  };
+
+  const openSessionLive = (code: string) => {
+    setSelectedSessionCode(code);
+    setActiveTab('live');
   };
 
   const requestCloseSession = (session: SchoolSessionView) => {
@@ -443,7 +571,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   };
 
-  const isRefreshing = loadingSessions || loadingResults;
+  const isRefreshing = loadingSessions || loadingResults || loadingLive;
 
   return (
     <div
@@ -576,7 +704,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
             <>
               {/* Navigation Tabs + Single Refresh Control */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.08] pb-4">
-                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
                   <button
                     type="button"
                     onClick={() => setActiveTab('sessions')}
@@ -588,6 +716,21 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     <span>Сессии ({sessions.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('live')}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                      activeTab === 'live'
+                        ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                        : 'text-slate-700 hover:text-slate-950 dark:text-zinc-300 dark:hover:text-white'
+                    }`}
+                  >
+                    <Activity className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>
+                      Сейчас пишут
+                      {activeTab === 'live' && liveStats.active > 0 ? ` (${liveStats.active})` : ''}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -785,6 +928,17 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {s.active && (
+                              <button
+                                type="button"
+                                onClick={() => openSessionLive(s.code)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300/80 bg-emerald-50/70 px-3 py-1.5 text-xs sm:text-sm font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <Activity className="h-3.5 w-3.5" />
+                                <span>Сейчас пишут</span>
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => openSessionResults(s.code)}
@@ -830,7 +984,295 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                 </div>
               )}
 
-              {/* TAB 2: SESSION HISTORY & STRICTLY-SCOPED RESULTS */}
+              {/* TAB 2: LIVE CLASS MONITOR ("СЕЙЧАС ПИШУТ") */}
+              {activeTab === 'live' && (
+                <div className="space-y-5">
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          Наблюдение за классом в реальном времени
+                        </h3>
+                        <p className="text-xs text-slate-600 dark:text-zinc-400">
+                          Показывает, какой раздел сейчас проходит каждый ученик и сколько времени осталось. Обновляется автоматически каждые 15 секунд.
+                        </p>
+                      </div>
+
+                      <form onSubmit={handleLookupCode} className="flex items-center gap-2 shrink-0">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={codeSearchInput}
+                            onChange={(e) => setCodeSearchInput(e.target.value.toUpperCase())}
+                            placeholder="Код: SCH-1462"
+                            aria-label="Открыть наблюдение по коду сессии"
+                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
+                          />
+                        </div>
+                        <AppButton
+                          type="submit"
+                          variant="secondary"
+                          size="sm"
+                          disabled={!codeSearchInput.trim()}
+                          className="whitespace-nowrap shrink-0"
+                        >
+                          Открыть код
+                        </AppButton>
+                      </form>
+                    </div>
+
+                    {sortedSessions.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {sortedSessions.map((s) => {
+                          const isSelected = selectedSessionCode === s.code;
+                          return (
+                            <button
+                              key={s.code}
+                              type="button"
+                              onClick={() => setSelectedSessionCode(s.code)}
+                              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:text-sm transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'border-blue-600 bg-blue-50/70 text-slate-950 dark:border-blue-500 dark:bg-blue-500/12 dark:text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#09090B]/60 dark:text-zinc-200 dark:hover:bg-white/[0.04]'
+                              }`}
+                            >
+                              <span className="font-mono-tabular font-bold text-blue-600 dark:text-blue-400">
+                                {s.code}
+                              </span>
+                              <span className="max-w-[160px] truncate">{s.schoolName}</span>
+                              <span
+                                className={`text-xs ${
+                                  s.active
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-slate-400 dark:text-zinc-500'
+                                }`}
+                              >
+                                {s.active ? 'Активна' : 'Закрыта'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {!selectedSessionCode ? (
+                    <EmptyState
+                      title="Выберите сессию для наблюдения"
+                      description="Создайте школьную сессию во вкладке «Сессии» или введите код выше — как только ученики начнут тест, их текущий этап и таймер появятся здесь."
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#09090B]">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-mono-tabular text-base font-bold text-blue-600 dark:text-blue-400">
+                              {selectedSessionCode}
+                            </span>
+                            {selectedHistoryMeta && (
+                              <>
+                                <span aria-hidden="true" className="text-slate-300 dark:text-zinc-600">
+                                  ·
+                                </span>
+                                <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">
+                                  {selectedHistoryMeta.schoolName}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-zinc-400 font-mono-tabular">
+                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                              Пишут сейчас: {liveStats.active}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>Listening: {liveStats.listening}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Reading: {liveStats.reading}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Writing: {liveStats.writing}</span>
+                            {liveStats.pause > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>Пауза: {liveStats.pause}</span>
+                              </>
+                            )}
+                            {liveStats.completed > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>Завершили: {liveStats.completed}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <AppButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openSessionResults(selectedSessionCode)}
+                          className="whitespace-nowrap shrink-0"
+                        >
+                          <Table2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                          <span>К результатам кода</span>
+                        </AppButton>
+                      </div>
+
+                      {loadingLive && liveParticipants.length === 0 ? (
+                        <div className="rounded-xl border border-slate-200 dark:border-white/[0.1] p-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                          Загружаем список участников по коду {selectedSessionCode}…
+                        </div>
+                      ) : liveParticipants.length === 0 ? (
+                        <EmptyState
+                          title={`По коду ${selectedSessionCode} сейчас никто не пишет`}
+                          description="Как только ученики введут этот код и нажмут «Начать», они появятся в таблице с текущим разделом и оставшимся временем."
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.12]">
+                          <table className="w-full border-collapse text-left text-sm">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 dark:border-white/[0.1] dark:bg-[#09090B] dark:text-zinc-200">
+                                <th className="px-3.5 py-2.5 font-semibold">Ученик / группа</th>
+                                <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Режим</th>
+                                <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                                  Текущий раздел
+                                </th>
+                                <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">
+                                  Осталось
+                                </th>
+                                <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                                  Активность
+                                </th>
+                                <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">
+                                  Статус связи
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                              {liveParticipants.map((p) => {
+                                const estimatedServerNow = nowTick + serverClockOffsetMs;
+                                const ageMs = Math.max(0, estimatedServerNow - p.updatedAt);
+                                const isCompleted = p.stage === 'completed';
+                                const isStale = !isCompleted && ageMs > STALE_CONNECTION_MS;
+                                const remainingMs =
+                                  !isCompleted && p.sectionEndsAt !== null
+                                    ? Math.max(0, p.sectionEndsAt - estimatedServerNow)
+                                    : null;
+                                const isLowTime = remainingMs !== null && remainingMs <= 5 * 60 * 1000;
+                                const isCriticalTime = remainingMs !== null && remainingMs <= 60 * 1000;
+
+                                return (
+                                  <tr
+                                    key={p.participantId}
+                                    className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] align-middle"
+                                  >
+                                    <td className="px-3.5 py-2.5">
+                                      <p className="font-semibold text-slate-950 dark:text-white">
+                                        {p.studentName}
+                                      </p>
+                                      {p.studentGroup && (
+                                        <p className="text-xs text-slate-600 dark:text-zinc-400">
+                                          {p.studentGroup}
+                                        </p>
+                                      )}
+                                    </td>
+
+                                    <td className="px-3.5 py-2.5 text-xs text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                                      {MODE_LABELS[p.mode]}
+                                    </td>
+
+                                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                      <div className="flex items-center gap-2">
+                                        {p.stage === 'listening' && (
+                                          <Headphones className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                                        )}
+                                        {p.stage === 'reading' && (
+                                          <BookOpen className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                                        )}
+                                        {p.stage === 'writing' && (
+                                          <PenTool className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
+                                        )}
+                                        {(p.stage === 'pause_reading' || p.stage === 'pause_writing') && (
+                                          <PauseCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                        )}
+                                        {p.stage === 'completed' && (
+                                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                        )}
+                                        <div className="min-w-0">
+                                          <p className="font-medium text-slate-950 dark:text-white">
+                                            {LIVE_STAGE_LABELS[p.stage]}
+                                          </p>
+                                          {p.detail && (
+                                            <p className="text-xs text-slate-500 dark:text-zinc-400">
+                                              {p.detail}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    <td className="px-3.5 py-2.5 text-right font-mono-tabular whitespace-nowrap">
+                                      {remainingMs !== null ? (
+                                        <span
+                                          className={`inline-flex items-center justify-end gap-1 font-semibold ${
+                                            isCriticalTime
+                                              ? 'text-red-600 dark:text-red-400'
+                                              : isLowTime
+                                                ? 'text-amber-700 dark:text-amber-300'
+                                                : 'text-slate-950 dark:text-white'
+                                          }`}
+                                        >
+                                          <Clock className="h-3.5 w-3.5 opacity-70" />
+                                          <span>{formatCountdownMs(remainingMs)}</span>
+                                        </span>
+                                      ) : (
+                                        <span className="text-xs text-slate-400 dark:text-zinc-500">—</span>
+                                      )}
+                                    </td>
+
+                                    <td className="px-3.5 py-2.5 text-xs font-mono-tabular whitespace-nowrap">
+                                      <span
+                                        className={
+                                          p.tabSwitches > 0 || p.pasteCount > 0
+                                            ? 'text-amber-700 dark:text-amber-300 font-semibold'
+                                            : 'text-slate-600 dark:text-zinc-400'
+                                        }
+                                      >
+                                        Вкладки: {p.tabSwitches} · Вставки: {p.pasteCount}
+                                      </span>
+                                    </td>
+
+                                    <td className="px-3.5 py-2.5 text-right text-xs whitespace-nowrap">
+                                      {isCompleted ? (
+                                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                          Сдал(а) · {formatRelativeAgo(ageMs)}
+                                        </span>
+                                      ) : isStale ? (
+                                        <span className="font-medium text-amber-700 dark:text-amber-300">
+                                          Нет связи · {formatRelativeAgo(ageMs)}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                                          <span
+                                            aria-hidden="true"
+                                            className="h-2 w-2 rounded-full bg-emerald-500"
+                                          />
+                                          <span>В сети · {formatRelativeAgo(ageMs)}</span>
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: SESSION HISTORY & STRICTLY-SCOPED RESULTS */}
               {activeTab === 'history' && (
                 <div className="space-y-5">
                   {/* Code Lookup + Session History Selector */}

@@ -40,8 +40,9 @@ import {
 import { MAX_ESSAY_WORDS, MIN_ESSAY_WORDS, evaluateEssayRequest } from '../lib/evaluateClient';
 import { formatBandValue, getPreviousBandForModule, recordAttempt } from '../lib/progress';
 import { examOverallBand, roundToHalfBand } from '../lib/scoring';
-import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../lib/schoolClient';
+import { submitSchoolResult, validateSessionCode, type LiveTestStage, type StorageStatus } from '../lib/schoolClient';
 import { useActivityTracker, useBeforeUnload } from '../lib/useExamProtection';
+import { useLiveProgressReporter } from '../lib/useLiveProgress';
 import { pickVariant } from '../lib/variantPicker';
 import type { EvaluationResult, TaskType } from '../types/ielts';
 
@@ -271,6 +272,44 @@ export function ExaminationScreen({
   useEffect(() => {
     saveExaminationState(state);
   }, [state]);
+
+  const liveStage: LiveTestStage =
+    state.stage === 'results'
+      ? 'completed'
+      : state.stage === 'setup'
+        ? 'listening'
+        : state.stage;
+
+  const liveDetail =
+    state.stage === 'listening'
+      ? 'Listening · Этап 1 из 3'
+      : state.stage === 'pause_reading'
+        ? 'Пауза перед Reading'
+        : state.stage === 'reading'
+          ? 'Reading · Этап 2 из 3'
+          : state.stage === 'pause_writing'
+            ? 'Пауза перед Writing'
+            : state.stage === 'writing'
+              ? 'Writing · Этап 3 из 3'
+              : 'Экзамен завершён';
+
+  useLiveProgressReporter({
+    enabled: state.stage !== 'setup' && Boolean(state.startedAt),
+    sessionCode: state.student.sessionCode,
+    attemptKey: `exam-${state.startedAt ?? 0}`,
+    studentName: state.student.fullName,
+    studentGroup: state.student.group,
+    mode: 'examination',
+    stage: liveStage,
+    detail: liveDetail,
+    sectionEndsAt:
+      state.stage === 'listening' || state.stage === 'reading' || state.stage === 'writing'
+        ? state.sectionEndsAt
+        : null,
+    startedAt: state.startedAt ?? Date.now(),
+    tabSwitches: state.integrity.tabSwitches,
+    pasteCount: state.integrity.pasteCount,
+  });
 
   const evaluateWritingTask = useCallback(async (task: TaskType) => {
     const current = stateRef.current;

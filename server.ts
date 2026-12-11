@@ -15,6 +15,7 @@ import {
   handleSessionsGet,
   handleSessionsPost,
 } from './server/schoolCore.js';
+import { handleProgressGet, handleProgressPost } from './server/liveProgressCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,6 +121,20 @@ async function createServer() {
     const authHeader =
       typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
     const { status, body } = await handleResultsDelete({ id, sessionCode }, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/progress', async (req: Request, res: Response) => {
+    const sessionCode =
+      typeof req.query.sessionCode === 'string' ? req.query.sessionCode : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleProgressGet({ sessionCode }, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/progress', async (req: Request, res: Response) => {
+    const { status, body } = await handleProgressPost(req.body);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
