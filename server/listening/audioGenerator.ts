@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { GoogleGenAI } from '@google/genai';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   LISTENING_AUDIO_BLUEPRINTS,
   LISTENING_VARIANT_IDS,
@@ -15,40 +15,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-let cachedTtsClient: GoogleGenAI | null = null;
-let cachedKey = '';
-
-function getTtsClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
-  if (!apiKey) {
-    throw new Error(
-      'GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in Settings > Secrets or .env before generating IELTS Listening audio.',
-    );
-  }
-  if (!cachedTtsClient || cachedKey !== apiKey) {
-    // speechMetadata and speechConfig require v1beta in @google/genai >= 3.0.0
-    cachedTtsClient = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-    cachedKey = apiKey;
-  }
-  return cachedTtsClient;
-}
-
 export interface AudioGenerationProgress {
   variantId: ListeningVariantId;
   completedSteps: number;
   totalSteps: number;
   currentLabel: string;
   phase: 'synthesizing' | 'assembling' | 'done';
-  batchIndex?: number;
-  batchTotal?: number;
 }
 
 export interface CueEntry {
@@ -69,6 +41,94 @@ export interface AudioGenerationResult {
   cues: CueEntry[];
 }
 
+interface EdgeVoiceAssignment {
+  voice: string;
+  rate: string;
+}
+
+function resolveEdgeVoice(
+  variantId: ListeningVariantId,
+  speaker: SpeakerVoiceSpec,
+  part?: string,
+): EdgeVoiceAssignment {
+  // Authoritative British RP female IELTS Academic Examiner
+  if (speaker.name === 'Examiner') {
+    return { voice: 'en-GB-SoniaNeural', rate: '-5%' };
+  }
+
+  // Academic Part 4 lecturers (measured scholarly cadence)
+  if (part === 'Part 4' || speaker.name === 'Lecturer') {
+    if (speaker.voice === 'Kore') {
+      return { voice: 'en-GB-SoniaNeural', rate: '-4%' };
+    }
+    return { voice: 'en-GB-ThomasNeural', rate: '-4%' };
+  }
+
+  // Part 2 guides / coordinators / museum curators
+  if (part === 'Part 2') {
+    if (speaker.voice === 'Kore') {
+      return { voice: 'en-GB-SoniaNeural', rate: '-3%' };
+    }
+    if (variantId === 'v2' || variantId === 'v5') {
+      return { voice: 'en-GB-ThomasNeural', rate: '-3%' };
+    }
+    return { voice: 'en-GB-RyanNeural', rate: '-3%' };
+  }
+
+  // Dialogues (Part 1 & Part 3) — ensure distinct gender + UK/Commonwealth voices
+  if (speaker.voice === 'Kore') {
+    return { voice: 'en-GB-SoniaNeural', rate: '-2%' };
+  }
+
+  if (speaker.voice === 'Zephyr') {
+    if (part === 'Part 3' && (variantId === 'v1' || variantId === 'v5')) {
+      return { voice: 'en-AU-NatashaNeural', rate: '-1%' };
+    }
+    if (part === 'Part 3' && variantId === 'v4') {
+      return { voice: 'en-NZ-MollyNeural', rate: '-1%' };
+    }
+    return { voice: 'en-GB-LibbyNeural', rate: '-1%' };
+  }
+
+  if (speaker.voice === 'Charon') {
+    return { voice: 'en-GB-ThomasNeural', rate: '-2%' };
+  }
+
+  if (speaker.voice === 'Puck') {
+    if (variantId === 'v2') {
+      return { voice: 'en-AU-WilliamMultilingualNeural', rate: '-1%' };
+    }
+    if (variantId === 'v5') {
+      return { voice: 'en-GB-ThomasNeural', rate: '-1%' };
+    }
+    return { voice: 'en-GB-RyanNeural', rate: '-1%' };
+  }
+
+  // Fenrir (Part 3 male students)
+  if (variantId === 'v2') {
+    return { voice: 'en-GB-ThomasNeural', rate: '-1%' };
+  }
+  return { voice: 'en-GB-RyanNeural', rate: '-1%' };
+}
+
+function prepareEdgeSpeechText(raw: string): string {
+  let s = raw
+    .replace(/&/g, ' and ')
+    .replace(/<breath>/gi, '... ')
+    .replace(/\|([^|]+)\|/g, '$1, ')
+    // Spell-out codes/names like W-H-I-T-A-K-E-R or O-X-2 or 0-7-7-0-0 as crisp spoken tokens
+    .replace(/\b(?:[A-Z0-9]-){2,}[A-Z0-9]\b/g, (match) => match.split('-').join(', '))
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Ensure clean terminal punctuation
+  if (s && !/[.!?]$/.test(s)) {
+    s += '.';
+  }
+  return s;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -84,63 +144,6 @@ async function fileExistsNonEmpty(filePath: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export interface ExistingAudioFileInfo {
-  exists: boolean;
-  sizeBytes: number;
-  durationSec: number | null;
-}
-
-export async function checkAudioTooling(): Promise<{
-  hasGeminiKey: boolean;
-  hasFfmpeg: boolean;
-  hasFfprobe: boolean;
-  existingFiles: Record<ListeningVariantId, ExistingAudioFileInfo>;
-}> {
-  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
-  let hasFfmpeg = false;
-  let hasFfprobe = false;
-  try {
-    await execFileAsync('ffmpeg', ['-version'], { timeout: 5000 });
-    hasFfmpeg = true;
-  } catch {
-    hasFfmpeg = false;
-  }
-  try {
-    await execFileAsync('ffprobe', ['-version'], { timeout: 5000 });
-    hasFfprobe = true;
-  } catch {
-    hasFfprobe = false;
-  }
-
-  const existingFiles = {} as Record<ListeningVariantId, ExistingAudioFileInfo>;
-  for (const id of LISTENING_VARIANT_IDS) {
-    existingFiles[id] = { exists: false, sizeBytes: 0, durationSec: null };
-  }
-
-  for (const variantId of LISTENING_VARIANT_IDS) {
-    const bp = LISTENING_AUDIO_BLUEPRINTS[variantId];
-    const targetPath = path.resolve(process.cwd(), 'public', 'mock', 'listening', bp.outputFileName);
-    try {
-      const stat = await fs.stat(targetPath);
-      if (stat.isFile() && stat.size > 0) {
-        let durationSec: number | null = null;
-        if (hasFfprobe) {
-          try {
-            durationSec = await probeDurationSec(targetPath);
-          } catch {
-            durationSec = null;
-          }
-        }
-        existingFiles[variantId] = { exists: true, sizeBytes: stat.size, durationSec };
-      }
-    } catch {
-      // missing file
-    }
-  }
-
-  return { hasGeminiKey, hasFfmpeg, hasFfprobe, existingFiles };
 }
 
 async function probeDurationSec(filePath: string): Promise<number> {
@@ -162,17 +165,10 @@ async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isAuthOrInvalid =
-        msg.includes('400') ||
-        msg.includes('401') ||
-        msg.includes('403') ||
-        msg.includes('API_KEY_INVALID') ||
-        msg.includes('PERMISSION_DENIED') ||
-        msg.includes('not configured');
-      if (isAuthOrInvalid || attempt === maxAttempts) {
+      if (attempt === maxAttempts) {
         throw new Error(`[${label}] ${msg}`);
       }
-      const baseDelay = Math.min(20000, 1800 * 2 ** (attempt - 1));
+      const baseDelay = Math.min(12000, 1000 * 2 ** (attempt - 1));
       const jitter = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
       await sleep(jitter);
     }
@@ -180,119 +176,37 @@ async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-function extractAudioBase64(response: {
-  candidates?: Array<{
-    finishReason?: unknown;
-    content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> };
-  }>;
-}): string {
-  const candidate = response.candidates?.[0];
-  const parts = candidate?.content?.parts ?? [];
-  const audioPart = parts.find(
-    (p) => p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/')),
-  );
-  const data = audioPart?.inlineData?.data;
-  if (!data) {
-    throw new Error(
-      `Gemini TTS returned an empty audio payload (finishReason=${String(candidate?.finishReason ?? 'unknown')}).`,
-    );
-  }
-  return data;
-}
-
-async function synthesizeSingleSpeakerWav(
-  speaker: SpeakerVoiceSpec,
-  text: string,
-  outRawWavPath: string,
+async function synthesizeEdgeMp3(
+  assignment: EdgeVoiceAssignment,
+  rawText: string,
+  outMp3Path: string,
 ): Promise<void> {
-  const ttsAi = getTtsClient();
-  const response = await ttsAi.models.generateContent({
-    model: 'gemini-3.8-flash-lite-tts',
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          {
-            text,
-            speechMetadata: {
-              style: speaker.style,
-            },
-          },
-        ],
-      },
-    ],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName: speaker.voice },
-        },
-      },
-    },
-  });
-
-  const base64Audio = extractAudioBase64(response);
-  await fs.writeFile(outRawWavPath, Buffer.from(base64Audio, 'base64'));
-}
-
-async function synthesizeMultiSpeakerWav(
-  speakers: [SpeakerVoiceSpec, SpeakerVoiceSpec],
-  turns: { speaker: string; text: string }[],
-  outRawWavPath: string,
-): Promise<void> {
-  const ttsAi = getTtsClient();
-  const speakerMap = new Map(speakers.map((s) => [s.name, s]));
-  const parts = turns.map((turn) => {
-    const spec = speakerMap.get(turn.speaker) ?? speakers[0];
-    return {
-      text: `${turn.speaker}: ${turn.text}`,
-      speechMetadata: {
-        speaker: spec.name,
-        style: spec.style,
-      },
-    };
-  });
-
-  const response = await ttsAi.models.generateContent({
-    model: 'gemini-3.8-flash-tts',
-    contents: [{ role: 'user', parts }],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        multiSpeakerVoiceConfig: {
-          speakerVoiceConfigs: [
-            {
-              speaker: speakers[0].name,
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: speakers[0].voice },
-              },
-            },
-            {
-              speaker: speakers[1].name,
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: speakers[1].voice },
-              },
-            },
-          ],
-        },
-      },
-    },
-  });
-
-  const base64Audio = extractAudioBase64(response);
-  if (!base64Audio) {
-    throw new Error('Gemini Multi-Speaker TTS returned an empty audio payload.');
+  const cleanText = prepareEdgeSpeechText(rawText);
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 15000, synthesisTimeoutMs: 90000 });
+  try {
+    await tts.setMetadata(assignment.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(cleanText, { rate: assignment.rate });
+    const chunks: Buffer[] = [];
+    for await (const chunk of audioStream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const audioBuf = Buffer.concat(chunks);
+    if (audioBuf.length < 128) {
+      throw new Error(`Empty audio buffer (${audioBuf.length} bytes) for voice ${assignment.voice}`);
+    }
+    await fs.writeFile(outMp3Path, audioBuf);
+  } finally {
+    tts.close();
   }
-  await fs.writeFile(outRawWavPath, Buffer.from(base64Audio, 'base64'));
 }
 
-async function normalizeSpeechWav(rawWavPath: string, normWavPath: string): Promise<void> {
+async function normalizeToWav(inputPath: string, normWavPath: string): Promise<void> {
   await execFileAsync(
     'ffmpeg',
     [
       '-y',
       '-i',
-      rawWavPath,
+      inputPath,
       '-af',
       'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=24000',
       '-ar',
@@ -308,7 +222,7 @@ async function normalizeSpeechWav(rawWavPath: string, normWavPath: string): Prom
 }
 
 async function generateSilenceWav(seconds: number, outWavPath: string): Promise<void> {
-  const safeSeconds = Math.max(0.2, Number(seconds.toFixed(2)));
+  const safeSeconds = Math.max(0.15, Number(seconds.toFixed(2)));
   await execFileAsync(
     'ffmpeg',
     [
@@ -341,7 +255,7 @@ async function generateChimeWav(durationMs: number, outWavPath: string): Promise
       '-f',
       'lavfi',
       '-i',
-      `sine=frequency=659.25:sample_rate=24000:duration=0.35`,
+      'sine=frequency=659.25:sample_rate=24000:duration=0.35',
       '-f',
       'lavfi',
       '-i',
@@ -364,15 +278,30 @@ async function generateChimeWav(durationMs: number, outWavPath: string): Promise
   );
 }
 
-function getSegmentCacheHash(blueprint: VariantAudioBlueprint, segment: TimelineSegment): string {
+async function concatWavListToWav(wavPaths: string[], outWavPath: string, workDir: string): Promise<void> {
+  const listPath = path.join(workDir, `${path.basename(outWavPath)}.list.txt`);
+  const lines = wavPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`);
+  await fs.writeFile(listPath, `${lines.join('\n')}\n`, 'utf8');
+  await execFileAsync(
+    'ffmpeg',
+    ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', outWavPath],
+    { timeout: 120000 },
+  );
+}
+
+function getSegmentCacheHash(
+  blueprint: VariantAudioBlueprint,
+  segment: TimelineSegment,
+): string {
   if (segment.kind === 'examiner') {
-    return sha1Short({ kind: 'examiner', voice: blueprint.examiner, text: segment.text });
+    return sha1Short({ kind: 'examiner-v2', voice: resolveEdgeVoice(blueprint.variantId, blueprint.examiner, segment.part), text: segment.text });
   }
   if (segment.kind === 'monologue') {
-    return sha1Short({ kind: 'monologue', speaker: segment.speaker, text: segment.text });
+    return sha1Short({ kind: 'monologue-v2', voice: resolveEdgeVoice(blueprint.variantId, segment.speaker, segment.part), text: segment.text });
   }
   if (segment.kind === 'dialogue') {
-    return sha1Short({ kind: 'dialogue', speakers: segment.speakers, turns: segment.turns });
+    const voices = segment.speakers.map((s) => resolveEdgeVoice(blueprint.variantId, s, segment.part));
+    return sha1Short({ kind: 'dialogue-v2', voices, turns: segment.turns });
   }
   if (segment.kind === 'silence') {
     return sha1Short({ kind: 'silence', seconds: segment.seconds });
@@ -392,25 +321,20 @@ export async function generateListeningAudioTrack(
     throw new Error(`Unknown listening variant: ${variantId}`);
   }
 
-  const tooling = await checkAudioTooling();
-  if (!tooling.hasFfmpeg || !tooling.hasFfprobe) {
-    throw new Error('FFmpeg / FFprobe binaries are required on PATH to assemble the MP3 track.');
-  }
-  if (!tooling.hasGeminiKey) {
-    throw new Error(
-      'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in Settings > Secrets or .env before generating audio.',
-    );
-  }
-
   const cacheDir = path.resolve(process.cwd(), '.cache', 'listening-tts', variantId);
   const outputDir = path.resolve(process.cwd(), 'public', 'mock', 'listening');
   await fs.mkdir(cacheDir, { recursive: true });
   await fs.mkdir(outputDir, { recursive: true });
 
+  const turnPauseShortWav = path.join(cacheDir, '_pause_260ms.wav');
+  if (!(await fileExistsNonEmpty(turnPauseShortWav))) {
+    await generateSilenceWav(0.26, turnPauseShortWav);
+  }
+
   const speechSegments = blueprint.segments.filter(
     (s) => s.kind === 'examiner' || s.kind === 'monologue' || s.kind === 'dialogue',
   );
-  const totalSteps = speechSegments.length + 2; // +silence/chime prep + final MP3 encode
+  const totalSteps = speechSegments.length + 2;
   let completedSteps = 0;
 
   const report = (currentLabel: string, phase: AudioGenerationProgress['phase']) => {
@@ -425,7 +349,7 @@ export async function generateListeningAudioTrack(
 
   const resolvedWavById = new Map<string, { path: string; durationSec: number; isSpeech: boolean }>();
 
-  // 1. Synthesize & normalize all speech segments (using content-hashed cache)
+  // Synthesize speech segments (examiner, monologues, multi-turn dialogues)
   for (const seg of blueprint.segments) {
     if (seg.kind !== 'examiner' && seg.kind !== 'monologue' && seg.kind !== 'dialogue') {
       continue;
@@ -433,22 +357,54 @@ export async function generateListeningAudioTrack(
 
     report(seg.label, 'synthesizing');
     const hash = getSegmentCacheHash(blueprint, seg);
-    const rawWav = path.join(cacheDir, `${seg.id}-${hash}.raw.wav`);
     const normWav = path.join(cacheDir, `${seg.id}-${hash}.norm.wav`);
 
     if (!(await fileExistsNonEmpty(normWav))) {
-      if (!(await fileExistsNonEmpty(rawWav))) {
-        await withRetry(async () => {
-          if (seg.kind === 'examiner') {
-            await synthesizeSingleSpeakerWav(blueprint.examiner, seg.text, rawWav);
-          } else if (seg.kind === 'monologue') {
-            await synthesizeSingleSpeakerWav(seg.speaker, seg.text, rawWav);
-          } else {
-            await synthesizeMultiSpeakerWav(seg.speakers, seg.turns, rawWav);
+      if (seg.kind === 'examiner' || seg.kind === 'monologue') {
+        const spec = seg.kind === 'examiner' ? blueprint.examiner : seg.speaker;
+        const assignment = resolveEdgeVoice(variantId, spec, seg.part);
+        const rawMp3 = path.join(cacheDir, `${seg.id}-${hash}.raw.mp3`);
+        if (!(await fileExistsNonEmpty(rawMp3))) {
+          await withRetry(() => synthesizeEdgeMp3(assignment, seg.text, rawMp3), seg.id);
+        }
+        await normalizeToWav(rawMp3, normWav);
+      } else {
+        // Multi-speaker dialogue: synthesize each turn with speaker's assigned British/Commonwealth voice
+        const speakerMap = new Map(seg.speakers.map((s) => [s.name, s]));
+        const turnWavPaths: string[] = [];
+
+        // Run up to 4 turns concurrently to keep generation fast
+        const turnResults = new Array<string>(seg.turns.length);
+        let nextIdx = 0;
+        const workers = Array.from({ length: Math.min(4, seg.turns.length) }, async () => {
+          while (nextIdx < seg.turns.length) {
+            const i = nextIdx++;
+            const turn = seg.turns[i];
+            const spec = speakerMap.get(turn.speaker) ?? seg.speakers[0];
+            const assignment = resolveEdgeVoice(variantId, spec, seg.part);
+            const tHash = sha1Short({ assignment, text: turn.text });
+            const rawTurnMp3 = path.join(cacheDir, `${seg.id}-t${i}-${tHash}.mp3`);
+            const normTurnWav = path.join(cacheDir, `${seg.id}-t${i}-${tHash}.wav`);
+            if (!(await fileExistsNonEmpty(normTurnWav))) {
+              if (!(await fileExistsNonEmpty(rawTurnMp3))) {
+                await withRetry(
+                  () => synthesizeEdgeMp3(assignment, turn.text, rawTurnMp3),
+                  `${seg.id}#${i}`,
+                );
+              }
+              await normalizeToWav(rawTurnMp3, normTurnWav);
+            }
+            turnResults[i] = normTurnWav;
           }
-        }, seg.id);
+        });
+        await Promise.all(workers);
+
+        for (let i = 0; i < turnResults.length; i++) {
+          if (i > 0) turnWavPaths.push(turnPauseShortWav);
+          turnWavPaths.push(turnResults[i]);
+        }
+        await concatWavListToWav(turnWavPaths, normWav, cacheDir);
       }
-      await normalizeSpeechWav(rawWav, normWav);
     }
 
     const durationSec = await probeDurationSec(normWav);
@@ -457,7 +413,7 @@ export async function generateListeningAudioTrack(
     report(seg.label, 'synthesizing');
   }
 
-  // 2. Calibrate reading/check silences gently if enabled so total runtime hits ~32:00 (30m + 2m transfer)
+  // Calibrate reading/checking silences gently to target ~32:00 (1920s)
   const silenceOverrides = new Map<string, number>();
   if (options?.calibrateToTargetDuration !== false) {
     let speechPlusFixedSec = 0;
@@ -474,8 +430,8 @@ export async function generateListeningAudioTrack(
           adjustableIds.push({
             id: seg.id,
             baseSec: seg.seconds,
-            minSec: seg.id.includes('p4-read') ? 30 : 18,
-            maxSec: seg.id.includes('p4-read') ? 55 : 42,
+            minSec: seg.id.includes('p4-read') ? 28 : 18,
+            maxSec: seg.id.includes('p4-read') ? 55 : 44,
           });
         } else {
           speechPlusFixedSec += seg.seconds;
@@ -499,7 +455,6 @@ export async function generateListeningAudioTrack(
     }
   }
 
-  // 3. Generate silence and chime WAVs
   report('Генерация экзаменационных пауз и сигналов', 'assembling');
   for (const seg of blueprint.segments) {
     if (seg.kind === 'silence') {
@@ -521,7 +476,7 @@ export async function generateListeningAudioTrack(
   }
   completedSteps += 1;
 
-  // 4. Concatenate into ONE single continuous 96kbps CBR mono MP3
+  // Concatenate into ONE seamless 48kbps CBR mono MP3 (~11.5 MB per 32-min track)
   report('Сборка единой 32-минутной MP3-дорожки', 'assembling');
   const concatListPath = path.join(cacheDir, 'concat.txt');
   const concatLines: string[] = [];
@@ -570,7 +525,7 @@ export async function generateListeningAudioTrack(
       '-codec:a',
       'libmp3lame',
       '-b:a',
-      '96k',
+      '48k',
       '-write_xing',
       '0',
       '-id3v2_version',
@@ -601,4 +556,8 @@ export async function generateListeningAudioTrack(
     fileSizeBytes: stat.size,
     cues,
   };
+}
+
+export function getAllListeningVariantIds(): ListeningVariantId[] {
+  return [...LISTENING_VARIANT_IDS];
 }

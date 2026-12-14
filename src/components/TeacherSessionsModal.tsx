@@ -32,23 +32,18 @@ import {
   deleteTeacherSessionResults,
   downloadResultsCsv,
   fetchTeacherAuthStatus,
-  fetchTeacherListeningAudioStatus,
   fetchTeacherLiveProgress,
   fetchTeacherResults,
   fetchTeacherSessions,
   loginTeacherAdmin,
-  startTeacherListeningAudioJob,
   toggleTeacherSession,
   type ArchivedSessionSummary,
-  type ListeningAudioJobStatusResponse,
-  type ListeningVariantId,
   type LiveStudentProgress,
   type LiveTestStage,
   type SchoolResultRecord,
   type SchoolSessionView,
   type StorageStatus,
 } from '../lib/schoolClient';
-import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
 import { formatBandValue } from '../lib/progress';
 import { AppButton, EmptyState } from './ui/DesignSystem';
 
@@ -155,7 +150,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history' | 'audio'>('sessions');
+  const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history'>('sessions');
   const [sessions, setSessions] = useState<SchoolSessionView[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSessionSummary[]>([]);
   const [results, setResults] = useState<SchoolResultRecord[]>([]);
@@ -167,9 +162,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const [loadingResults, setLoadingResults] = useState(false);
   const [loadingLive, setLoadingLive] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [audioStatus, setAudioStatus] = useState<ListeningAudioJobStatusResponse | null>(null);
-  const [loadingAudioStatus, setLoadingAudioStatus] = useState(false);
-  const [audioActionError, setAudioActionError] = useState<string | null>(null);
 
   // Create session form
   const [schoolName, setSchoolName] = useState('');
@@ -423,35 +415,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     return () => window.clearInterval(id);
   }, [isOpen, adminToken, activeTab, liveParticipants.length]);
 
-  const loadAudioStatus = useCallback(async (token: string, silent = false) => {
-    if (!silent) setLoadingAudioStatus(true);
-    try {
-      const data = await fetchTeacherListeningAudioStatus(token);
-      setAudioStatus(data);
-    } catch (err) {
-      if (!silent) {
-        setAudioActionError(
-          err instanceof Error ? err.message : 'Не удалось проверить статус аудио.',
-        );
-      }
-    } finally {
-      if (!silent) setLoadingAudioStatus(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isOpen || !adminToken || activeTab !== 'audio') return;
-    void loadAudioStatus(adminToken, false);
-  }, [isOpen, adminToken, activeTab, loadAudioStatus]);
-
-  useEffect(() => {
-    if (!isOpen || !adminToken || activeTab !== 'audio' || !audioStatus?.job.running) return;
-    const id = window.setInterval(() => {
-      void loadAudioStatus(adminToken, true);
-    }, 2500);
-    return () => window.clearInterval(id);
-  }, [isOpen, adminToken, activeTab, audioStatus?.job.running, loadAudioStatus]);
-
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -502,27 +465,12 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const handleRefreshAll = async () => {
     if (!adminToken) return;
     await loadSessionsList(adminToken);
-    if (activeTab === 'audio') {
-      await loadAudioStatus(adminToken, false);
-    } else if (selectedSessionCode) {
+    if (selectedSessionCode) {
       if (activeTab === 'live') {
         await loadLiveProgress(adminToken, selectedSessionCode, false);
       } else {
         await loadSessionResults(adminToken, selectedSessionCode);
       }
-    }
-  };
-
-  const handleStartAudioGeneration = async (variantId: ListeningVariantId | 'missing') => {
-    if (!adminToken) return;
-    setAudioActionError(null);
-    try {
-      await startTeacherListeningAudioJob(adminToken, variantId);
-      await loadAudioStatus(adminToken, false);
-    } catch (err) {
-      setAudioActionError(
-        err instanceof Error ? err.message : 'Не удалось запустить генерацию аудио.',
-      );
     }
   };
 
@@ -840,18 +788,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                   >
                     <History className="h-3.5 w-3.5" />
                     <span>История и результаты ({historyItems.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('audio')}
-                    className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      activeTab === 'audio'
-                        ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
-                        : 'text-slate-700 hover:text-slate-950 dark:text-zinc-300 dark:hover:text-white'
-                    }`}
-                  >
-                    <Headphones className="h-3.5 w-3.5" />
-                    <span>Аудио IELTS</span>
                   </button>
                 </div>
 
@@ -1738,224 +1674,6 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                       )}
                     </div>
                   )}
-                </div>
-              )}
-
-              {/* TAB 4: IELTS LISTENING AUDIO STUDIO (30 MIN + 2 MIN SINGLE TRACK) */}
-              {activeTab === 'audio' && (
-                <div className="space-y-5">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/[0.1] dark:bg-[#09090B] space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                        Генератор единой аудиодорожки IELTS Listening (30 мин + 2 мин перенос)
-                      </h3>
-                      {loadingAudioStatus && (
-                        <span className="text-xs text-slate-500 dark:text-zinc-400">
-                          Проверяем файлы…
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
-                      Собирает единый бесшовный MP3-трек (~32:00) с голосом экзаменатора,
-                      таймированными паузами чтения/проверки, окном переноса ответов (2 минуты) и
-                      живыми ловушками по всем 4 частям.
-                    </p>
-                  </div>
-
-                  {audioActionError && (
-                    <div
-                      role="alert"
-                      className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/35 dark:bg-red-500/10 dark:text-red-300"
-                    >
-                      {audioActionError}
-                    </div>
-                  )}
-
-                  {audioStatus?.job.error && (
-                    <div
-                      role="alert"
-                      className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/35 dark:bg-red-500/10 dark:text-red-300"
-                    >
-                      Ошибка сборки ({audioStatus.job.variantId}): {audioStatus.job.error}
-                    </div>
-                  )}
-
-                  {audioStatus?.job.running && audioStatus.job.progress && (
-                    <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-500/30 dark:bg-blue-500/10 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-sm font-medium text-blue-950 dark:text-blue-200">
-                        <span>
-                          {audioStatus.job.progress.batchTotal && audioStatus.job.progress.batchTotal > 1
-                            ? `Пакет (${audioStatus.job.progress.batchIndex}/${audioStatus.job.progress.batchTotal}) · `
-                            : ''}
-                          Синтез варианта {audioStatus.job.progress.variantId.toUpperCase()}:{' '}
-                          {audioStatus.job.progress.currentLabel}
-                        </span>
-                        <span className="font-mono-tabular text-xs">
-                          {audioStatus.job.progress.completedSteps}/
-                          {audioStatus.job.progress.totalSteps}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-blue-200 dark:bg-white/10">
-                        <div
-                          className="h-full rounded-full bg-blue-600 transition-all duration-300"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.round(
-                                (audioStatus.job.progress.completedSteps /
-                                  Math.max(1, audioStatus.job.progress.totalSteps)) *
-                                  100,
-                              ),
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {(() => {
-                    const variantIds: ListeningVariantId[] = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'];
-                    const readyCount = variantIds.filter(
-                      (id) => audioStatus?.tooling.existingFiles[id]?.exists,
-                    ).length;
-                    const missingCount = variantIds.length - readyCount;
-                    const canRunInServer = Boolean(
-                      audioStatus?.tooling.hasGeminiKey && audioStatus?.tooling.hasFfmpeg,
-                    );
-
-                    return (
-                      <>
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                          <div className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300">
-                            Готово вариантов:{' '}
-                            <span className="font-semibold font-mono-tabular text-slate-950 dark:text-white">
-                              {readyCount} / {variantIds.length}
-                            </span>
-                            {missingCount === 0 && audioStatus && (
-                              <span className="ml-2 text-emerald-700 dark:text-emerald-400">
-                                — все дорожки готовы к моку
-                              </span>
-                            )}
-                          </div>
-
-                          {missingCount > 0 && (
-                            <AppButton
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              disabled={Boolean(audioStatus?.job.running) || !canRunInServer}
-                              onClick={() => void handleStartAudioGeneration('missing')}
-                            >
-                              {audioStatus?.job.running && audioStatus.job.batchMode
-                                ? 'Собираем пакет…'
-                                : `Сгенерировать все недостающие (${missingCount})`}
-                            </AppButton>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {variantIds.map((vid) => {
-                            const meta = MOCK_LISTENING_VARIANTS_META.find((v) => v.id === vid);
-                            const fileInfo = audioStatus?.tooling.existingFiles[vid];
-                            const num = vid.replace('v', '');
-                            const fileName = `mock-test-${num}.mp3`;
-                            const publicUrl = `/mock/listening/${fileName}`;
-                            const durationLabel =
-                              fileInfo?.durationSec && fileInfo.durationSec > 0
-                                ? formatCountdownMs(fileInfo.durationSec * 1000)
-                                : '—';
-                            const sizeMb =
-                              fileInfo && fileInfo.sizeBytes > 0
-                                ? `${(fileInfo.sizeBytes / (1024 * 1024)).toFixed(1)} МБ`
-                                : 'нет файла';
-
-                            return (
-                              <div
-                                key={vid}
-                                className="rounded-xl border border-slate-200 bg-white p-4 dark:border-white/[0.1] dark:bg-[#111114] space-y-3"
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-sm font-semibold text-slate-950 dark:text-white">
-                                        {meta?.title ?? vid.toUpperCase()}
-                                      </span>
-                                      {fileInfo?.exists && (
-                                        <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                          Готов
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
-                                      {meta?.subtitle}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-zinc-300 font-mono-tabular border-t border-slate-100 dark:border-white/[0.06] pt-2.5">
-                                  <span>Файл: {fileName}</span>
-                                  <span>·</span>
-                                  <span>Статус: {fileInfo?.exists ? 'Готов' : 'Отсутствует'}</span>
-                                  <span>·</span>
-                                  <span>Длительность: {durationLabel}</span>
-                                  <span>·</span>
-                                  <span>{sizeMb}</span>
-                                </div>
-
-                                {fileInfo?.exists && (
-                                  <audio controls preload="none" src={publicUrl} className="w-full h-9" />
-                                )}
-
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
-                                  <AppButton
-                                    type="button"
-                                    variant={fileInfo?.exists ? 'secondary' : 'primary'}
-                                    size="sm"
-                                    disabled={Boolean(audioStatus?.job.running) || !canRunInServer}
-                                    onClick={() => void handleStartAudioGeneration(vid)}
-                                  >
-                                    {audioStatus?.job.running && audioStatus.job.variantId === vid
-                                      ? 'Генерируем…'
-                                      : fileInfo?.exists
-                                        ? 'Пересобрать (32 мин)'
-                                        : 'Сгенерировать (32 мин)'}
-                                  </AppButton>
-
-                                  {fileInfo?.exists && (
-                                    <a
-                                      href={publicUrl}
-                                      download={fileName}
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
-                                    >
-                                      <Download className="h-3.5 w-3.5" />
-                                      <span>Скачать MP3</span>
-                                    </a>
-                                  )}
-                                </div>
-                                {!canRunInServer && !loadingAudioStatus && (
-                                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                                    Прямая сборка на сервере недоступна в текущем окружении — используйте локальную сборку ниже.
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </>
-                    );
-                  })()}
-
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-zinc-400 space-y-1.5">
-                    <p className="font-semibold text-slate-800 dark:text-zinc-200">
-                      Сборка статического MP3 для раздачи 200+ участникам
-                    </p>
-                    <p>
-                      Выполните команду локально (требуется установленный <code className="font-mono">ffmpeg</code>) и сохраните готовые файлы в <code className="font-mono">public/mock/listening/</code>:
-                    </p>
-                    <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] text-slate-900 dark:border-white/[0.1] dark:bg-[#09090B] dark:text-zinc-200">
-                      npm run generate:listening -- --variant=all
-                    </pre>
-                  </div>
                 </div>
               )}
             </>

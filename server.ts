@@ -9,10 +9,6 @@ import { startReading, submitReading } from './server/reading/readingCore.js';
 import { startMockReading, submitMockReading } from './server/reading/mockReadingCore.js';
 import { startListening, submitListening } from './server/listening/listeningCore.js';
 import {
-  handleListeningAudioGet,
-  handleListeningAudioPost,
-} from './server/listening/audioJobCore.js';
-import {
   handleResultsDelete,
   handleResultsGet,
   handleResultsPost,
@@ -88,20 +84,6 @@ async function createServer() {
 
   app.post('/api/listening/submit', (req: Request, res: Response) => {
     const { status, body } = submitListening(req.body);
-    res.set('Cache-Control', 'no-store').status(status).json(body);
-  });
-
-  app.get('/api/listening/audio-job', async (req: Request, res: Response) => {
-    const authHeader =
-      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
-    const { status, body } = await handleListeningAudioGet(authHeader);
-    res.set('Cache-Control', 'no-store').status(status).json(body);
-  });
-
-  app.post('/api/listening/audio-job', async (req: Request, res: Response) => {
-    const authHeader =
-      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
-    const { status, body } = await handleListeningAudioPost(req.body, authHeader);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

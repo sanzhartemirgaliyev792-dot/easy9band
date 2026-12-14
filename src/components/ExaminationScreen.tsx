@@ -135,9 +135,17 @@ export function loadExaminationState(): ExaminationState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ExaminationState>;
     const base = createEmptyExamState();
+    const isSetup = !parsed.stage || parsed.stage === 'setup';
     return {
       ...base,
       ...parsed,
+      ...(isSetup
+        ? {
+            listeningVariantId: base.listeningVariantId,
+            readingVariantId: base.readingVariantId,
+            writingVariantId: base.writingVariantId,
+          }
+        : {}),
       student: { ...base.student, ...(parsed.student ?? {}) },
       integrity: { ...base.integrity, ...(parsed.integrity ?? {}) },
       writingEssays: { ...base.writingEssays, ...(parsed.writingEssays ?? {}) },

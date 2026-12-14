@@ -101,10 +101,14 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<MockListeningMeta>;
       const started = Boolean(parsed.started || hasExistingAnswers);
+      const submitted = Boolean(parsed.submitted);
       return {
         started,
-        submitted: Boolean(parsed.submitted),
-        variantId: isValidMockVariantId(parsed.variantId) ? parsed.variantId : defaultVariantId,
+        submitted,
+        variantId:
+          (started || submitted) && isValidMockVariantId(parsed.variantId)
+            ? parsed.variantId
+            : defaultVariantId,
         attemptId: typeof parsed.attemptId === 'string' && parsed.attemptId ? parsed.attemptId : String(Date.now()),
         studentName: typeof parsed.studentName === 'string' ? parsed.studentName : '',
         studentGroup: typeof parsed.studentGroup === 'string' ? parsed.studentGroup : '',
@@ -620,48 +624,10 @@ export function ListeningTest({
           </div>
 
           <ul className={`space-y-2.5 text-base ${subtleTextCls}`}>
-            <li>• 4 экзаменационные секции, 40 вопросов разных форматов</li>
-            <li>• Единая непрерывная аудиозапись без пауз при переключении частей</li>
+            <li>• Случайный экзаменационный вариант: 4 секции, 40 вопросов разных форматов</li>
+            <li>• Единая непрерывная аудиозапись (30 мин аудио + 2 мин на перенос) без пауз при переключении частей</li>
             <li>• Ответы сохраняются автоматически и проверяются на сервере после завершения</li>
           </ul>
-
-          <div className="space-y-2">
-            <span className={`block text-xs font-semibold uppercase tracking-[0.14em] ${subtleTextCls}`}>
-              Выбор варианта
-            </span>
-            <div
-              role="tablist"
-              aria-label="Вариант Mock Listening"
-              className={`grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-xl border p-1 ${tabBarCls}`}
-            >
-              {MOCK_LISTENING_VARIANTS_META.map((v) => {
-                const active = variantId === v.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setVariantId(v.id)}
-                    className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                      active
-                        ? isDark
-                          ? 'bg-white/[0.14] text-white shadow-xs'
-                          : 'bg-white text-slate-950 shadow-xs'
-                        : isDark
-                          ? 'text-zinc-300 hover:text-white'
-                          : 'text-slate-700 hover:text-slate-950'
-                    }`}
-                  >
-                    {v.title}
-                  </button>
-                );
-              })}
-            </div>
-            <p className={`text-xs ${subtleTextCls}`}>
-              {MOCK_LISTENING_VARIANTS_META.find((v) => v.id === variantId)?.subtitle}
-            </p>
-          </div>
 
           <SchoolPreStartFields
             value={participant}
