@@ -74,8 +74,11 @@ async function createServer() {
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
-  app.get('/api/listening/start', (_req: Request, res: Response) => {
-    const { status, body } = startListening();
+  app.get('/api/listening/start', (req: Request, res: Response) => {
+    const mode = typeof req.query.mode === 'string' ? req.query.mode : null;
+    const variantId = typeof req.query.variantId === 'string' ? req.query.variantId : null;
+    const excludeId = typeof req.query.excludeId === 'string' ? req.query.excludeId : null;
+    const { status, body } = startListening(mode, variantId, excludeId);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

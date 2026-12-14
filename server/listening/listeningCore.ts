@@ -1,4 +1,5 @@
 import { LISTENING_SECTIONS, LISTENING_VIDEO_ID } from '../../src/data/listening.js';
+import { MOCK_LISTENING_VARIANTS } from '../../src/data/mockListening.js';
 import type { ListeningSection, Question, QuestionGroup } from '../../src/data/testTypes.js';
 import { LISTENING_BANDS, bandFromRaw, isCorrect } from '../../src/lib/scoring.js';
 
@@ -39,6 +40,7 @@ export interface ListeningGradeItem {
 }
 
 export interface ListeningGradeResult {
+  variantId?: string;
   raw: number;
   total: number;
   band: number;
@@ -59,11 +61,33 @@ function correctAnswerLabel(group: QuestionGroup, question: Question): string {
   return ans;
 }
 
-export function startListening(): CoreResult<{
+function resolveMockVariant(variantId?: string | null, excludeId?: string | null) {
+  if (variantId) {
+    const exact = MOCK_LISTENING_VARIANTS.find((v) => v.id === variantId);
+    if (exact) return exact;
+  }
+  const pool = excludeId
+    ? MOCK_LISTENING_VARIANTS.filter((v) => v.id !== excludeId)
+    : MOCK_LISTENING_VARIANTS;
+  const candidates = pool.length > 0 ? pool : MOCK_LISTENING_VARIANTS;
+  return candidates[0];
+}
+
+export function startListening(
+  mode?: string | null,
+  variantId?: string | null,
+  excludeId?: string | null,
+): CoreResult<{
+  variantId?: string;
+  variantTitle?: string;
   videoId: string;
+  audioSrc?: string;
   sections: PublicListeningSection[];
 }> {
-  const sections: PublicListeningSection[] = LISTENING_SECTIONS.map((s) => ({
+  const isMock = mode === 'mock';
+  const mockVariant = isMock ? resolveMockVariant(variantId, excludeId) : null;
+  const sourceSections = mockVariant ? mockVariant.sections : LISTENING_SECTIONS;
+  const sections: PublicListeningSection[] = sourceSections.map((s) => ({
     id: s.id,
     title: s.title,
     context: s.context,
@@ -83,7 +107,9 @@ export function startListening(): CoreResult<{
   return {
     status: 200,
     body: {
-      videoId: LISTENING_VIDEO_ID,
+      ...(mockVariant ? { variantId: mockVariant.id, variantTitle: mockVariant.title } : {}),
+      videoId: isMock ? '' : LISTENING_VIDEO_ID,
+      ...(mockVariant ? { audioSrc: mockVariant.audioSrc } : {}),
       sections,
     },
   };
@@ -93,10 +119,20 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   if (typeof body !== 'object' || body === null) {
     return { status: 400, body: { error: 'Некорректный запрос.' } };
   }
-  const { answers } = body as { answers?: unknown };
+  const { answers, mode, variantId } = body as {
+    answers?: unknown;
+    mode?: unknown;
+    variantId?: unknown;
+  };
   if (typeof answers !== 'object' || answers === null || Array.isArray(answers)) {
     return { status: 400, body: { error: 'Некорректный формат ответов.' } };
   }
+
+  const isMock = mode === 'mock';
+  const mockVariant = isMock
+    ? resolveMockVariant(typeof variantId === 'string' ? variantId : null)
+    : null;
+  const sourceSections = mockVariant ? mockVariant.sections : LISTENING_SECTIONS;
 
   const cleanAnswers: Record<number, string> = {};
   for (const [k, v] of Object.entries(answers)) {
@@ -107,7 +143,7 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   }
 
   const perQuestion: ListeningGradeItem[] = [];
-  const perSection = LISTENING_SECTIONS.map((section, sectionIndex) => {
+  const perSection = sourceSections.map((section, sectionIndex) => {
     let raw = 0;
     let total = 0;
     for (const group of section.groups) {
@@ -141,6 +177,7 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   return {
     status: 200,
     body: {
+      ...(mockVariant ? { variantId: mockVariant.id } : {}),
       raw,
       total,
       band: bandFromRaw(raw, LISTENING_BANDS),

@@ -16,7 +16,8 @@ import { ThemeToggleButton } from './ThemeToggleButton';
 export type ContrastMode = 'black-on-white' | 'white-on-black';
 
 interface ListeningAudioBarProps {
-  videoId: string;
+  videoId?: string;
+  audioSrc?: string;
   sectionTitle: string;
   sectionContext: string;
   contrastMode: ContrastMode;
@@ -71,7 +72,8 @@ function mapYouTubeError(code: number): PlayerErrorState {
 }
 
 export function ListeningAudioBar({
-  videoId,
+  videoId = '',
+  audioSrc,
   sectionTitle,
   sectionContext,
   contrastMode,
@@ -79,8 +81,11 @@ export function ListeningAudioBar({
   resetSignal,
   disabled = false,
 }: ListeningAudioBarProps) {
+  const isNativeAudio = Boolean(audioSrc);
+
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -101,9 +106,30 @@ export function ListeningAudioBar({
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
 
-  // Initialize YouTube IFrame Player
+  // Native <audio> setup when audioSrc is provided
   useEffect(() => {
-    if (!videoId) return;
+    if (!isNativeAudio || !audioSrc) return;
+    setIsReady(false);
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setHasStarted(false);
+    setHasEnded(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setError(null);
+
+    const el = audioRef.current;
+    if (!el) return;
+    el.pause();
+    el.currentTime = 0;
+    el.volume = volumeRef.current / 100;
+    el.muted = isMutedRef.current;
+    el.load();
+  }, [isNativeAudio, audioSrc, reloadKey]);
+
+  // Initialize YouTube IFrame Player only when audioSrc is NOT used
+  useEffect(() => {
+    if (isNativeAudio || !videoId) return;
     let active = true;
     let readyReached = false;
     setIsReady(false);
@@ -129,7 +155,6 @@ export function ListeningAudioBar({
         const YT = await loadYouTubeIframeApi();
         if (!active || !hostRef.current) return;
 
-        // Clear any previous iframe node cleanly
         hostRef.current.innerHTML = '';
         const target = document.createElement('div');
         hostRef.current.appendChild(target);
@@ -223,11 +248,11 @@ export function ListeningAudioBar({
       }
       playerRef.current = null;
     };
-  }, [videoId, reloadKey]);
+  }, [isNativeAudio, videoId, reloadKey]);
 
-  // Poll current time & duration while playing (read-only progress indicator, no seeking)
+  // Poll YouTube current time & duration while playing
   useEffect(() => {
-    if (!isPlaying && !isBuffering) return;
+    if (isNativeAudio || (!isPlaying && !isBuffering)) return;
     const interval = window.setInterval(() => {
       const p = playerRef.current;
       if (!p) return;
@@ -241,36 +266,69 @@ export function ListeningAudioBar({
       }
     }, 250);
     return () => window.clearInterval(interval);
-  }, [isPlaying, isBuffering]);
+  }, [isNativeAudio, isPlaying, isBuffering]);
 
-  // Stop audio when test is reset or submitted
+  // Stop audio when test is reset
   useEffect(() => {
     if (resetSignal === 0) return;
-    try {
-      playerRef.current?.stopVideo();
-    } catch {
-      // ignore
+    if (isNativeAudio) {
+      const el = audioRef.current;
+      if (el) {
+        el.pause();
+        el.currentTime = 0;
+      }
+    } else {
+      try {
+        playerRef.current?.stopVideo();
+      } catch {
+        // ignore
+      }
     }
     setIsPlaying(false);
     setIsBuffering(false);
     setHasStarted(false);
     setHasEnded(false);
     setCurrentTime(0);
-  }, [resetSignal]);
+  }, [resetSignal, isNativeAudio]);
 
+  // Pause audio when disabled / submitted
   useEffect(() => {
     if (!disabled) return;
-    try {
-      playerRef.current?.pauseVideo();
-    } catch {
-      // ignore
+    if (isNativeAudio) {
+      audioRef.current?.pause();
+    } else {
+      try {
+        playerRef.current?.pauseVideo();
+      } catch {
+        // ignore
+      }
     }
     setIsPlaying(false);
-  }, [disabled]);
+  }, [disabled, isNativeAudio]);
 
-  const handlePlayPause = () => {
+  const handlePlayPause = async () => {
+    if (!isReady || error || disabled) return;
+    if (isNativeAudio) {
+      const el = audioRef.current;
+      if (!el) return;
+      try {
+        if (isPlaying) {
+          el.pause();
+        } else {
+          if (hasEnded) {
+            el.currentTime = 0;
+            setHasEnded(false);
+          }
+          await el.play();
+        }
+      } catch {
+        setError({ code: null, message: 'Не удалось запустить воспроизведение аудиозаписи.' });
+      }
+      return;
+    }
+
     const p = playerRef.current;
-    if (!p || !isReady || error || disabled) return;
+    if (!p) return;
     try {
       if (isPlaying) {
         p.pauseVideo();
@@ -285,6 +343,21 @@ export function ListeningAudioBar({
   const handleVolumeChange = (nextVolume: number) => {
     const clamped = Math.max(0, Math.min(100, nextVolume));
     setVolume(clamped);
+
+    if (isNativeAudio) {
+      const el = audioRef.current;
+      if (!el) return;
+      el.volume = clamped / 100;
+      if (clamped === 0) {
+        el.muted = true;
+        setIsMuted(true);
+      } else if (isMuted) {
+        el.muted = false;
+        setIsMuted(false);
+      }
+      return;
+    }
+
     const p = playerRef.current;
     if (!p) return;
     try {
@@ -302,9 +375,21 @@ export function ListeningAudioBar({
   };
 
   const handleToggleMute = () => {
-    const p = playerRef.current;
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
+
+    if (isNativeAudio) {
+      const el = audioRef.current;
+      if (!el) return;
+      el.muted = nextMuted;
+      if (!nextMuted && volume === 0) {
+        setVolume(50);
+        el.volume = 0.5;
+      }
+      return;
+    }
+
+    const p = playerRef.current;
     if (!p) return;
     try {
       if (nextMuted) {
@@ -352,12 +437,72 @@ export function ListeningAudioBar({
       aria-label="IELTS Audio Player"
       className={`rounded-2xl border p-4 sm:p-5 transition-colors ${containerClass}`}
     >
-      {/* Hidden YouTube IFrame container (non-zero size off-screen so browser permits audio playback) */}
-      <div
-        ref={hostRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed -left-[9999px] top-0 h-[180px] w-[320px] opacity-0 overflow-hidden"
-      />
+      {isNativeAudio && audioSrc ? (
+        <audio
+          ref={audioRef}
+          src={audioSrc}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+            setIsReady(true);
+            setIsBuffering(false);
+          }}
+          onCanPlay={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+            setIsReady(true);
+            setIsBuffering(false);
+          }}
+          onDurationChange={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
+          onTimeUpdate={(e) => {
+            setCurrentTime(e.currentTarget.currentTime);
+          }}
+          onPlay={() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+            setHasStarted(true);
+            setHasEnded(false);
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+          }}
+          onWaiting={() => {
+            setIsBuffering(true);
+          }}
+          onPlaying={() => {
+            setIsBuffering(false);
+          }}
+          onEnded={(e) => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+            setHasEnded(true);
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) {
+              setDuration(d);
+              setCurrentTime(d);
+            }
+          }}
+          onError={() => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+            setError({
+              code: null,
+              message: 'Не удалось загрузить аудиозапись секции. Нажмите «Повторить».',
+            });
+          }}
+        />
+      ) : (
+        <div
+          ref={hostRef}
+          aria-hidden="true"
+          className="pointer-events-none fixed -left-[9999px] top-0 h-[180px] w-[320px] opacity-0 overflow-hidden"
+        />
+      )}
 
       <div className="flex flex-col gap-4">
         {/* Top Row: Section heading + Contrast toggle */}
@@ -391,10 +536,9 @@ export function ListeningAudioBar({
             isDark ? 'border-white/10 bg-[#09090B]/70' : 'border-neutral-200 bg-neutral-50'
           }`}
         >
-          {/* Start / Play / Pause (no seek buttons) */}
           <button
             type="button"
-            onClick={handlePlayPause}
+            onClick={() => void handlePlayPause()}
             disabled={!isReady || Boolean(error) || disabled}
             className="inline-flex min-h-[40px] min-w-[126px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0"
           >
@@ -411,12 +555,11 @@ export function ListeningAudioBar({
             ) : (
               <>
                 <Play className="h-4 w-4" />
-                <span>{hasStarted ? 'Продолжить' : 'Начать аудио'}</span>
+                <span>{hasEnded ? 'Прослушать снова' : hasStarted ? 'Продолжить' : 'Начать аудио'}</span>
               </>
             )}
           </button>
 
-          {/* Non-interactive Progress Bar + Time Readout */}
           <div className="flex flex-1 items-center gap-3 min-w-0">
             <div
               role="progressbar"
@@ -437,7 +580,6 @@ export function ListeningAudioBar({
             </span>
           </div>
 
-          {/* Volume Control */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -459,7 +601,7 @@ export function ListeningAudioBar({
           </div>
         </div>
 
-        {/* YouTube Error Banner (101 / 150 / network) */}
+        {/* Error Banner */}
         {error && (
           <div
             role="alert"
@@ -488,15 +630,17 @@ export function ListeningAudioBar({
                 <RotateCw className="h-3.5 w-3.5" />
                 Повторить
               </button>
-              <a
-                href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-              >
-                <span>Открыть на YouTube</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+              {!isNativeAudio && videoId && (
+                <a
+                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                >
+                  <span>Открыть на YouTube</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
             </div>
           </div>
         )}

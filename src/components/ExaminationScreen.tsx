@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ListeningTest, type ListeningExamGrade } from './ListeningTest';
+import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
 import { MockReading } from '../mock/reading/MockReading';
 import {
   READING_VARIANT_IDS,
@@ -43,7 +44,7 @@ import { examOverallBand, roundToHalfBand } from '../lib/scoring';
 import { submitSchoolResult, validateSessionCode, type LiveTestStage, type StorageStatus } from '../lib/schoolClient';
 import { useActivityTracker, useBeforeUnload } from '../lib/useExamProtection';
 import { useLiveProgressReporter } from '../lib/useLiveProgress';
-import { pickVariant } from '../lib/variantPicker';
+import { markVariantSeen, pickVariant } from '../lib/variantPicker';
 import type { EvaluationResult, TaskType } from '../types/ielts';
 
 export const EXAM_STORAGE_KEY = 'easy9band_examination_v1';
@@ -79,6 +80,7 @@ interface ExaminationState {
   startedAt: number | null;
   completedAt: number | null;
   sectionEndsAt: number | null;
+  listeningVariantId: string;
   readingVariantId: string;
   writingVariantId: string;
   listeningAnswers: Record<number, string>;
@@ -108,6 +110,7 @@ function createEmptyExamState(): ExaminationState {
     startedAt: null,
     completedAt: null,
     sectionEndsAt: null,
+    listeningVariantId: pickVariant('mock-listening', MOCK_LISTENING_VARIANTS_META).id,
     readingVariantId: pickVariant(
       'mock-reading',
       READING_VARIANT_IDS.map((id) => ({ id })),
@@ -747,6 +750,7 @@ export function ExaminationScreen({
           theme={activeTheme}
           onToggleTheme={handleToggleTheme}
           examSession={{
+            variantId: state.listeningVariantId,
             endsAt,
             initialAnswers: state.listeningAnswers,
             initialFlagged: state.listeningFlagged,
@@ -758,6 +762,7 @@ export function ExaminationScreen({
               }));
             },
             onCompleteSection: (answers, grade) => {
+              markVariantSeen('mock-listening', state.listeningVariantId);
               setState((prev) => ({
                 ...prev,
                 listeningAnswers: answers,

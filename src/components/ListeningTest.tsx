@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { QuestionGroup, TaskSheetImage } from '../data/testTypes';
+import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
 import { recordAttempt } from '../lib/progress';
 import {
   useActivityTracker,
@@ -21,6 +22,7 @@ import {
 } from '../lib/useExamProtection';
 import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../lib/schoolClient';
 import { useLiveProgressReporter } from '../lib/useLiveProgress';
+import { markVariantSeen, pickVariant } from '../lib/variantPicker';
 import { FeedbackForm } from './FeedbackForm';
 import { ListeningAudioBar, type ContrastMode } from './ListeningAudioBar';
 import { QuestionGroupView } from './QuestionGroupView';
@@ -50,6 +52,7 @@ export interface ListeningExamGrade {
 }
 
 export interface ListeningExamSession {
+  variantId?: string;
   endsAt: number;
   initialAnswers: Record<number, string>;
   initialFlagged?: Record<number, boolean>;
@@ -81,17 +84,25 @@ const MOCK_META_STORAGE_KEY = 'easy9band_mock_listening_meta_v1';
 
 interface MockListeningMeta extends SchoolParticipantInput {
   started: boolean;
+  variantId: string;
   attemptId: string;
   tabSwitches: number;
 }
 
+function isValidMockVariantId(id: unknown): id is string {
+  return typeof id === 'string' && MOCK_LISTENING_VARIANTS_META.some((v) => v.id === id);
+}
+
 function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
+  const defaultVariantId = pickVariant('mock-listening', MOCK_LISTENING_VARIANTS_META).id;
   try {
     const raw = localStorage.getItem(MOCK_META_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<MockListeningMeta>;
+      const started = Boolean(parsed.started || hasExistingAnswers);
       return {
-        started: Boolean(parsed.started || hasExistingAnswers),
+        started,
+        variantId: isValidMockVariantId(parsed.variantId) ? parsed.variantId : defaultVariantId,
         attemptId: typeof parsed.attemptId === 'string' && parsed.attemptId ? parsed.attemptId : String(Date.now()),
         studentName: typeof parsed.studentName === 'string' ? parsed.studentName : '',
         studentGroup: typeof parsed.studentGroup === 'string' ? parsed.studentGroup : '',
@@ -104,6 +115,7 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
   }
   return {
     started: hasExistingAnswers,
+    variantId: defaultVariantId,
     attemptId: String(Date.now()),
     studentName: '',
     studentGroup: '',
@@ -128,6 +140,7 @@ export function ListeningTest({
 
   const [sections, setSections] = useState<PublicListeningSection[]>([]);
   const [videoId, setVideoId] = useState<string>('');
+  const [audioSrc, setAudioSrc] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -157,6 +170,10 @@ export function ListeningTest({
     return isMock && !isExam ? readMockMeta(hasExisting) : readMockMeta(true);
   });
   const [mockStarted, setMockStarted] = useState<boolean>(() => !isMock || isExam || initialMockMeta.started);
+  const [variantId, setVariantId] = useState<string>(() =>
+    examSession?.variantId ?? (isMock ? initialMockMeta.variantId : ''),
+  );
+  const [variantTitle, setVariantTitle] = useState<string>('');
   const [attemptId, setAttemptId] = useState<string>(initialMockMeta.attemptId);
   const [participant, setParticipant] = useState<SchoolParticipantInput>({
     studentName: initialMockMeta.studentName,
@@ -194,18 +211,42 @@ export function ListeningTest({
   const fetchSections = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    const modeParam = isMock ? 'mock' : 'training';
+    const variantQuery = isMock && variantId ? `&variantId=${encodeURIComponent(variantId)}` : '';
     const loadOnce = async () => {
-      const res = await fetch('/api/listening/start', { cache: 'no-store' });
+      const res = await fetch(`/api/listening/start?mode=${modeParam}${variantQuery}`, {
+        cache: 'no-store',
+      });
       const data = (await res.json().catch(() => null)) as
-        | { videoId?: string; sections?: PublicListeningSection[]; error?: string }
+        | {
+            variantId?: string;
+            variantTitle?: string;
+            videoId?: string;
+            audioSrc?: string;
+            sections?: PublicListeningSection[];
+            error?: string;
+          }
         | null;
-      if (!res.ok || !data?.sections || data.sections.length === 0 || !data.videoId) {
+      const hasAudioSource = Boolean(data?.videoId) || Boolean(data?.audioSrc);
+      if (!res.ok || !data?.sections || data.sections.length === 0 || !hasAudioSource) {
         throw new Error(data?.error || 'Не удалось загрузить Listening тест.');
       }
-      return { sections: data.sections, videoId: data.videoId };
+      return {
+        variantId: data.variantId ?? variantId,
+        variantTitle: data.variantTitle ?? '',
+        sections: data.sections,
+        videoId: data.videoId ?? '',
+        audioSrc: data.audioSrc ?? '',
+      };
     };
     try {
-      let data: { sections: PublicListeningSection[]; videoId: string };
+      let data: {
+        variantId: string;
+        variantTitle: string;
+        sections: PublicListeningSection[];
+        videoId: string;
+        audioSrc: string;
+      };
       try {
         data = await loadOnce();
       } catch {
@@ -214,12 +255,14 @@ export function ListeningTest({
       }
       setSections(data.sections);
       setVideoId(data.videoId);
+      setAudioSrc(data.audioSrc);
+      if (data.variantTitle) setVariantTitle(data.variantTitle);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Ошибка загрузки.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isMock, variantId]);
 
   useEffect(() => {
     void fetchSections();
@@ -284,6 +327,7 @@ export function ListeningTest({
     try {
       const meta: MockListeningMeta = {
         started: mockStarted,
+        variantId,
         attemptId,
         studentName: participant.studentName,
         studentGroup: participant.studentGroup,
@@ -294,7 +338,7 @@ export function ListeningTest({
     } catch {
       // ignore
     }
-  }, [isMock, isExam, mockStarted, attemptId, participant, activityMetrics.tabSwitches]);
+  }, [isMock, isExam, mockStarted, variantId, attemptId, participant, activityMetrics.tabSwitches]);
 
   useLiveProgressReporter({
     enabled: isMock && !isExam && mockStarted,
@@ -385,7 +429,11 @@ export function ListeningTest({
       const res = await fetch('/api/listening/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answers: answersRef.current }),
+        body: JSON.stringify({
+          mode: isMock ? 'mock' : 'training',
+          ...(isMock && variantId ? { variantId } : {}),
+          answers: answersRef.current,
+        }),
       });
       const payload = (await res.json().catch(() => null)) as
         | (ListeningExamGrade & { error?: string })
@@ -400,6 +448,10 @@ export function ListeningTest({
         return;
       }
 
+      if (isMock && variantId) {
+        markVariantSeen('mock-listening', variantId);
+      }
+
       setGradeResult(payload);
       setSubmitted(true);
       recordAttempt({
@@ -408,7 +460,9 @@ export function ListeningTest({
         band: payload.band,
         raw: payload.raw,
         total: payload.total,
-        label: isMock ? 'Mock Listening (40 вопросов)' : 'Listening Тренировка (40 вопросов)',
+        label: isMock
+          ? `Mock Listening · ${variantTitle || variantId || 'Вариант'} (40 вопросов)`
+          : 'Listening Тренировка (40 вопросов)',
       });
       if (isMock) {
         void saveStandaloneMockResult(payload);
@@ -420,7 +474,7 @@ export function ListeningTest({
     } finally {
       setSubmitting(false);
     }
-  }, [isMock, submitting, saveStandaloneMockResult]);
+  }, [isMock, variantId, variantTitle, submitting, saveStandaloneMockResult]);
 
   // Auto-submit when exam Listening timer reaches 0
   const examSecondsLeft = examSession
@@ -509,6 +563,8 @@ export function ListeningTest({
     setResetSignal((n) => n + 1);
     resetActivityMetrics();
     if (isMock) {
+      const nextVariant = pickVariant('mock-listening', MOCK_LISTENING_VARIANTS_META, variantId);
+      setVariantId(nextVariant.id);
       setAttemptId(String(Date.now()));
       setMockStarted(false);
     }
@@ -561,9 +617,47 @@ export function ListeningTest({
 
           <ul className={`space-y-2.5 text-base ${subtleTextCls}`}>
             <li>• 4 экзаменационные секции, 40 вопросов разных форматов</li>
-            <li>• Воспроизведение аудио в экзаменационном режиме без выхода до сдачи</li>
+            <li>• Единая непрерывная аудиозапись без пауз при переключении частей</li>
             <li>• Ответы сохраняются автоматически и проверяются на сервере после завершения</li>
           </ul>
+
+          <div className="space-y-2">
+            <span className={`block text-xs font-semibold uppercase tracking-[0.14em] ${subtleTextCls}`}>
+              Выбор варианта
+            </span>
+            <div
+              role="tablist"
+              aria-label="Вариант Mock Listening"
+              className={`grid grid-cols-2 gap-1 rounded-xl border p-1 ${tabBarCls}`}
+            >
+              {MOCK_LISTENING_VARIANTS_META.map((v) => {
+                const active = variantId === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setVariantId(v.id)}
+                    className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
+                      active
+                        ? isDark
+                          ? 'bg-white/[0.14] text-white shadow-xs'
+                          : 'bg-white text-slate-950 shadow-xs'
+                        : isDark
+                          ? 'text-zinc-300 hover:text-white'
+                          : 'text-slate-700 hover:text-slate-950'
+                    }`}
+                  >
+                    {v.title}
+                  </button>
+                );
+              })}
+            </div>
+            <p className={`text-xs ${subtleTextCls}`}>
+              {MOCK_LISTENING_VARIANTS_META.find((v) => v.id === variantId)?.subtitle}
+            </p>
+          </div>
 
           <SchoolPreStartFields
             value={participant}
@@ -678,6 +772,11 @@ export function ListeningTest({
                 );
               })}
             </div>
+            {isMock && variantTitle && (
+              <span className={`text-sm font-medium ${subtleTextCls}`}>
+                {variantTitle}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -775,9 +874,10 @@ export function ListeningTest({
           </div>
         )}
 
-        {/* Custom IELTS Exam YouTube Audio Bar */}
+        {/* IELTS Audio Bar */}
         <ListeningAudioBar
           videoId={videoId}
+          audioSrc={audioSrc}
           sectionTitle={section.title}
           sectionContext={section.context}
           contrastMode={contrastMode}

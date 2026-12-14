@@ -43,6 +43,7 @@ export interface ListeningSection {
   id: string;
   title: string;
   context: string;
+  audioSrc?: string;
   speakers: Record<string, 'female' | 'male'>;
   images?: TaskSheetImage[];
   script: ScriptLine[];
