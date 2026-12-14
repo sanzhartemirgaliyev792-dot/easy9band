@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { LISTENING_SECTIONS, LISTENING_VIDEO_ID } from '../../src/data/listening.js';
 import { MOCK_LISTENING_VARIANTS } from '../../src/data/mockListening.js';
 import type { ListeningSection, Question, QuestionGroup } from '../../src/data/testTypes.js';
@@ -61,6 +63,18 @@ function correctAnswerLabel(group: QuestionGroup, question: Question): string {
   return ans;
 }
 
+function hasStaticAudioFile(audioSrc: string): boolean {
+  const cleanRel = audioSrc.replace(/^\/+/, '');
+  if (!cleanRel) return false;
+  const fullPath = path.resolve(process.cwd(), 'public', cleanRel);
+  try {
+    const stat = fs.statSync(fullPath);
+    return stat.isFile() && stat.size > 1024;
+  } catch {
+    return false;
+  }
+}
+
 function resolveMockVariant(variantId?: string | null, excludeId?: string | null) {
   if (variantId) {
     const exact = MOCK_LISTENING_VARIANTS.find((v) => v.id === variantId);
@@ -70,7 +84,10 @@ function resolveMockVariant(variantId?: string | null, excludeId?: string | null
     ? MOCK_LISTENING_VARIANTS.filter((v) => v.id !== excludeId)
     : MOCK_LISTENING_VARIANTS;
   const candidates = pool.length > 0 ? pool : MOCK_LISTENING_VARIANTS;
-  return candidates[0];
+  const readyCandidates = candidates.filter((v) => hasStaticAudioFile(v.audioSrc));
+  const pickFrom = readyCandidates.length > 0 ? readyCandidates : candidates;
+  const idx = Math.floor(Math.random() * pickFrom.length);
+  return pickFrom[idx];
 }
 
 export function startListening(

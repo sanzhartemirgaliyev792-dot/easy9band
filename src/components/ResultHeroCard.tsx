@@ -120,14 +120,8 @@ export function ResultHeroCard({
   return (
     <section
       aria-live="polite"
-      className={`relative overflow-hidden rounded-3xl border p-6 sm:p-10 shadow-sm transition-colors ${cardCls}`}
+      className={`relative overflow-hidden rounded-2xl border p-6 sm:p-10 transition-colors ${cardCls}`}
     >
-      {/* Subtle celebratory aura behind the Band figure */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-[480px] rounded-full bg-blue-500/15 blur-[90px] dark:bg-blue-500/20"
-      />
-
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
         <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-blue-600 dark:text-blue-400">
           <Award className="h-4 w-4" />

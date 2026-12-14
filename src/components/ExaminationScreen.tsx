@@ -235,6 +235,7 @@ export function ExaminationScreen({
   stateRef.current = state;
   const evalTriggeredRef = useRef<Record<TaskType, boolean>>({ task1: false, task2: false });
   const schoolResultSentRef = useRef<string | null>(null);
+  const preliminarySentRef = useRef<string | null>(null);
 
   const isInActiveSection =
     state.stage === 'listening' || state.stage === 'reading' || state.stage === 'writing';
@@ -373,7 +374,7 @@ export function ExaminationScreen({
     }
   }, []);
 
-  // Последовательная автоматическая проверка Task 1 и Task 2 на экране результатов
+  // Последовательная автоматическая проверка Task 1 и Task 2 на экране результатов с джиттером 0–3.5с
   useEffect(() => {
     if (state.stage !== 'results') return;
     const pending = (['task1', 'task2'] as const).filter(
@@ -390,12 +391,79 @@ export function ExaminationScreen({
       return next;
     });
 
+    const jitterMs = Math.floor(Math.random() * 3500);
     void (async () => {
+      if (jitterMs > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, jitterMs));
+      }
       for (const task of pending) {
         await evaluateWritingTask(task);
       }
     })();
   }, [state.stage, state.writingResults, evaluateWritingTask]);
+
+  // Предварительное сохранение Listening + Reading сразу при завершении Writing (обновится после проверки эссе)
+  useEffect(() => {
+    if (state.stage !== 'results' || !state.startedAt || !state.listeningGrade || !state.readingGrade) {
+      return;
+    }
+    const cleanCode = state.student.sessionCode.trim().toUpperCase();
+    if (!cleanCode) return;
+    const prelimKey = `exam-prelim:${state.startedAt}`;
+    if (preliminarySentRef.current === prelimKey) return;
+    if (state.writingResults.task1 && state.writingResults.task2) return;
+
+    preliminarySentRef.current = prelimKey;
+    const lg = state.listeningGrade;
+    const rg = state.readingGrade;
+    const wrongCount = Math.max(0, lg.total - lg.raw) + Math.max(0, rg.total - rg.score);
+    const w1 = countWords(state.writingEssays.task1 ?? '');
+    const w2 = countWords(state.writingEssays.task2 ?? '');
+    const prelimOverall = roundToHalfBand((lg.band + rg.band) / 2);
+
+    void submitSchoolResult({
+      dedupeKey: `exam:${state.startedAt}`,
+      studentName: state.student.fullName.trim() || 'Ученик (без имени)',
+      studentGroup: state.student.group.trim(),
+      sessionCode: cleanCode,
+      mode: 'examination',
+      completedAt: new Date(state.completedAt ?? Date.now()).toISOString(),
+      bands: {
+        listening: lg.band,
+        reading: rg.band,
+        overall: prelimOverall,
+      },
+      summary: {
+        listeningRaw: `${lg.raw}/${lg.total}`,
+        readingRaw: `${rg.score}/${rg.total}`,
+        wrongCount,
+        totalQuestions: lg.total + rg.total,
+        wordCounts: { task1: w1, task2: w2 },
+        summaryText: `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · Writing проверяется (${w1}/${w2} слов)`,
+      },
+      integrity: {
+        tabSwitches: state.integrity.tabSwitches,
+        pasteCount: state.integrity.pasteCount,
+        pastedChars: state.integrity.pastedChars,
+      },
+    });
+  }, [
+    state.stage,
+    state.startedAt,
+    state.completedAt,
+    state.listeningGrade,
+    state.readingGrade,
+    state.student.fullName,
+    state.student.group,
+    state.student.sessionCode,
+    state.writingEssays.task1,
+    state.writingEssays.task2,
+    state.writingResults.task1,
+    state.writingResults.task2,
+    state.integrity.tabSwitches,
+    state.integrity.pasteCount,
+    state.integrity.pastedChars,
+  ]);
 
   const writingBand =
     state.writingResults.task1 && state.writingResults.task2
@@ -543,6 +611,7 @@ export function ExaminationScreen({
     const now = Date.now();
     evalTriggeredRef.current = { task1: false, task2: false };
     schoolResultSentRef.current = null;
+    preliminarySentRef.current = null;
     setSaveStatus('idle');
     setSaveError(null);
     resetActivityMetrics();
@@ -563,6 +632,7 @@ export function ExaminationScreen({
     }
     evalTriggeredRef.current = { task1: false, task2: false };
     schoolResultSentRef.current = null;
+    preliminarySentRef.current = null;
     setSaveStatus('idle');
     setSaveError(null);
     resetActivityMetrics();
@@ -592,10 +662,10 @@ export function ExaminationScreen({
           <div className="space-y-2">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400">
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
                   easy9band · Полный экзамен IELTS
                 </p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-slate-950 dark:text-white">
+                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-slate-950 dark:text-white">
                   Режим Examination
                 </h1>
               </div>

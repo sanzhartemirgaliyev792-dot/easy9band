@@ -21,7 +21,6 @@ export interface UseLiveProgressInput {
   pasteCount: number;
 }
 
-const HEARTBEAT_INTERVAL_MS = 60_000;
 const VISIBILITY_MIN_GAP_MS = 15_000;
 
 /**
@@ -92,15 +91,21 @@ export function useLiveProgressReporter(input: UseLiveProgressInput): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, cleanCode, input.attemptKey, input.stage, input.detail, input.sectionEndsAt]);
 
-  // Low-frequency keepalive every 60s while actively taking the test (stops once completed)
+  // Low-frequency jittered keepalive (55-75s) so 200+ simultaneous students don't stampede /api/progress
   useEffect(() => {
     if (!isActive || input.stage === 'completed') return;
 
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') {
-        sendNow(false);
-      }
-    }, HEARTBEAT_INTERVAL_MS);
+    let timerId: number | null = null;
+    const scheduleNext = () => {
+      const jitterMs = 55_000 + Math.floor(Math.random() * 20_000);
+      timerId = window.setTimeout(() => {
+        if (document.visibilityState !== 'hidden') {
+          sendNow(false);
+        }
+        scheduleNext();
+      }, jitterMs);
+    };
+    scheduleNext();
 
     const onVisible = () => {
       if (
@@ -113,7 +118,7 @@ export function useLiveProgressReporter(input: UseLiveProgressInput): void {
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
-      window.clearInterval(intervalId);
+      if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

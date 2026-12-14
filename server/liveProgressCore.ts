@@ -37,7 +37,7 @@ const LIVE_KEY_PREFIX = 'easy9band:live:v1:';
 const LIVE_KEY_TTL_SEC = 2 * 60 * 60; // 2 hours auto-expiry in Redis
 const ACTIVE_STALE_WINDOW_MS = 20 * 60 * 1000; // keep visible for 20 min after last ping
 const COMPLETED_WINDOW_MS = 15 * 60 * 1000; // show "Завершил(а)" for 15 min
-const MAX_PARTICIPANTS_PER_SESSION = 200;
+const MAX_PARTICIPANTS_PER_SESSION = 1000;
 
 const VALID_MODES = new Set<SchoolResultMode>([
   'examination',

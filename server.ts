@@ -9,6 +9,10 @@ import { startReading, submitReading } from './server/reading/readingCore.js';
 import { startMockReading, submitMockReading } from './server/reading/mockReadingCore.js';
 import { startListening, submitListening } from './server/listening/listeningCore.js';
 import {
+  handleListeningAudioGet,
+  handleListeningAudioPost,
+} from './server/listening/audioJobCore.js';
+import {
   handleResultsDelete,
   handleResultsGet,
   handleResultsPost,
@@ -87,6 +91,20 @@ async function createServer() {
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
+  app.get('/api/listening/audio-job', async (req: Request, res: Response) => {
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleListeningAudioGet(authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.post('/api/listening/audio-job', async (req: Request, res: Response) => {
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleListeningAudioPost(req.body, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
   app.get('/api/sessions', async (req: Request, res: Response) => {
     const action = typeof req.query.action === 'string' ? req.query.action : null;
     const code = typeof req.query.code === 'string' ? req.query.code : null;
@@ -150,6 +168,7 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    app.use('/mock', express.static(path.resolve(__dirname, 'public', 'mock')));
     app.use(express.static(distPath));
     app.get('/{*splat}', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));

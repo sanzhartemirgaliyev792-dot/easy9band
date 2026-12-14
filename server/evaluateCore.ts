@@ -1,7 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { verifySessionForEvaluate } from './schoolCore.js';
 
-const MODEL_CANDIDATES = ['gemini-3.1-flash-lite'] as const;
+const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
 
 /* ------------------------------------------------------------------ *
  *  ЭТАЛОННЫЕ ПРИМЕРЫ ДЛЯ КАЛИБРОВКИ
@@ -201,13 +201,13 @@ const MIN_ESSAY_WORDS = 10;
 const MAX_PROMPT_CHARS = 6_000;
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 час
-const MAX_REQUESTS_PER_CLIENT_HOUR = 6;
-const MAX_REQUESTS_PER_RAW_IP_HOUR = 6;
-const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 220; // Запас на класс до ~35 учеников за одним школьным Wi-Fi
+const MAX_REQUESTS_PER_CLIENT_HOUR = 10;
+const MAX_REQUESTS_PER_RAW_IP_HOUR = 10;
+const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 1200; // Запас на 500+ учеников × 2 эссе за одним школьным Wi-Fi
 
-const RETRY_DELAYS_MS = [1000, 1500, 2500, 3500, 4500] as const;
+const RETRY_DELAYS_MS = [900, 1600, 2600, 3800, 4800] as const;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 24_000;
-const TOTAL_EVAL_BUDGET_MS = 52_000;
+const TOTAL_EVAL_BUDGET_MS = 54_000;
 
 export const SERVER_BUSY_MESSAGE =
   'Сервер занят, ваш текст сохранён, нажмите «Повторить проверку»';
@@ -388,6 +388,8 @@ async function generateWithTimeout(
     }, timeoutMs);
   });
 
+  const isGemini4 = modelName.startsWith('gemini-4-');
+
   try {
     return await Promise.race([
       ai.models.generateContent({
@@ -395,9 +397,11 @@ async function generateWithTimeout(
         contents: userPrompt,
         config: {
           systemInstruction,
-          temperature: 0.1,
+          ...(isGemini4 ? {} : { temperature: 0.1 }),
           maxOutputTokens: 6144,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          thinkingConfig: {
+            thinkingLevel: isGemini4 ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+          },
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
           abortSignal: controller.signal,
@@ -473,7 +477,7 @@ export async function evaluateEssay(
         status: 429,
         body: {
           error:
-            'Превышен лимит проверок: не более 6 проверок эссе в час. Пожалуйста, подождите перед следующей отправкой (ваш текст сохранён).',
+            'Превышен лимит проверок: не более 10 проверок эссе в час с одного устройства. Подождите немного перед следующей отправкой (ваш текст сохранён).',
           rateLimited: true,
         },
       };
@@ -521,7 +525,7 @@ export async function evaluateEssay(
     const baseInstruction = taskType === 'task1' ? TASK1_INSTRUCTION : TASK2_INSTRUCTION;
     const systemInstruction = baseInstruction + buildExamplesBlock(taskType);
 
-    const modelName = MODEL_CANDIDATES[0];
+    let modelIdx = 0;
     const maxAttempts = 1 + RETRY_DELAYS_MS.length;
     const startedAt = Date.now();
     let lastError: unknown;
@@ -530,6 +534,7 @@ export async function evaluateEssay(
       const remainingBudget = TOTAL_EVAL_BUDGET_MS - (Date.now() - startedAt);
       if (remainingBudget < 5_000) break;
       const attemptTimeout = Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remainingBudget);
+      const modelName = MODEL_CANDIDATES[Math.min(modelIdx, MODEL_CANDIDATES.length - 1)];
 
       try {
         const response = await generateWithTimeout(
@@ -566,13 +571,19 @@ export async function evaluateEssay(
           };
         }
 
-        const isModelOrRequestError =
+        const isModelNotFound = errStatus === 404 || msg.includes('NOT_FOUND');
+        if (isModelNotFound && modelIdx + 1 < MODEL_CANDIDATES.length) {
+          modelIdx += 1;
+          console.warn(`Model ${modelName} unavailable (404), switching to ${MODEL_CANDIDATES[modelIdx]}`);
+          continue;
+        }
+
+        const isRequestError =
           errStatus === 400 ||
-          errStatus === 404 ||
-          msg.includes('NOT_FOUND') ||
+          isModelNotFound ||
           msg.includes('INVALID_ARGUMENT');
 
-        if (isModelOrRequestError) {
+        if (isRequestError) {
           releaseQuota(reserved.reservedKeys, reserved.stamp);
           console.error(`Gemini non-retryable error (${errStatus || 'unknown'}):`, msg);
           return {
@@ -589,11 +600,17 @@ export async function evaluateEssay(
           msg,
         );
 
+        // Rotate to fallback model after 2 failed attempts on primary (e.g. burst 429/503)
+        if (attempt >= 1 && modelIdx + 1 < MODEL_CANDIDATES.length) {
+          modelIdx += 1;
+        }
+
         const hasNextAttempt = attempt < RETRY_DELAYS_MS.length;
-        const nextDelay = RETRY_DELAYS_MS[attempt] ?? 1000;
+        const baseDelay = RETRY_DELAYS_MS[attempt] ?? 1000;
+        const jitteredDelay = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
         const elapsed = Date.now() - startedAt;
-        if (hasNextAttempt && elapsed + nextDelay + 8_000 < TOTAL_EVAL_BUDGET_MS) {
-          await sleep(nextDelay);
+        if (hasNextAttempt && elapsed + jitteredDelay + 8_000 < TOTAL_EVAL_BUDGET_MS) {
+          await sleep(jitteredDelay);
           continue;
         }
         break;

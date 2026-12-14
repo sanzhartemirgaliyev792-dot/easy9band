@@ -1,4 +1,14 @@
 import type { ListeningSection } from './testTypes.js';
+import {
+  MOCK_LISTENING_V3_AUDIO_SRC,
+  MOCK_LISTENING_V3_SECTIONS,
+  MOCK_LISTENING_V4_AUDIO_SRC,
+  MOCK_LISTENING_V4_SECTIONS,
+  MOCK_LISTENING_V5_AUDIO_SRC,
+  MOCK_LISTENING_V5_SECTIONS,
+  MOCK_LISTENING_V6_AUDIO_SRC,
+  MOCK_LISTENING_V6_SECTIONS,
+} from './mockListeningVariantsExtra.js';
 
 export const MOCK_LISTENING_AUDIO_SRC = '/mock/listening/mock-test-1.mp3';
 
@@ -37,7 +47,7 @@ export const MOCK_LISTENING_SECTIONS: ListeningSection[] = [
             n: 5,
             text: 'Deposit for starter kit: £ _____',
             answer: '18',
-            accept: ['18.00', '£18'],
+            accept: ['18.00', '£18', 'eighteen'],
           },
         ],
       },
@@ -54,7 +64,7 @@ export const MOCK_LISTENING_SECTIONS: ListeningSection[] = [
             n: 7,
             text: 'Health note: mild allergy to _____',
             answer: 'bee stings',
-            accept: ['bees'],
+            accept: ['bees', 'bee sting'],
           },
           {
             n: 8,
@@ -72,7 +82,7 @@ export const MOCK_LISTENING_SECTIONS: ListeningSection[] = [
             n: 10,
             text: 'Heard about project via: _____',
             answer: 'library noticeboard',
-            accept: ['noticeboard', 'library'],
+            accept: ['noticeboard', 'library notice board', 'library'],
           },
         ],
       },
@@ -350,7 +360,7 @@ export const MOCK_LISTENING_V2_SECTIONS: ListeningSection[] = [
             n: 5,
             text: 'Annual locker rental fee: £ _____',
             answer: '45',
-            accept: ['45.00', '£45'],
+            accept: ['45.00', '£45', 'forty-five', 'forty five'],
           },
         ],
       },
@@ -362,11 +372,13 @@ export const MOCK_LISTENING_V2_SECTIONS: ListeningSection[] = [
             n: 6,
             text: 'Required safety item to bring: _____',
             answer: 'water shoes',
+            accept: ['water-shoes'],
           },
           {
             n: 7,
             text: 'Nearest public transport stop: _____',
             answer: 'ferry terminal',
+            accept: ['the ferry terminal'],
           },
           {
             n: 8,
@@ -377,13 +389,13 @@ export const MOCK_LISTENING_V2_SECTIONS: ListeningSection[] = [
             n: 9,
             text: 'Minimum swimming ability: _____',
             answer: '50 metres',
-            accept: ['50 meters', '50m'],
+            accept: ['50 meters', '50m', 'fifty metres', 'fifty meters'],
           },
           {
             n: 10,
             text: 'Preferred club updates format: _____',
             answer: 'text message',
-            accept: ['text messages', 'SMS'],
+            accept: ['text messages', 'SMS', 'text'],
           },
         ],
       },
@@ -646,6 +658,30 @@ export const MOCK_LISTENING_VARIANTS: MockListeningVariant[] = [
     title: 'Вариант 2',
     audioSrc: MOCK_LISTENING_V2_AUDIO_SRC,
     sections: MOCK_LISTENING_V2_SECTIONS,
+  },
+  {
+    id: 'v3',
+    title: 'Вариант 3',
+    audioSrc: MOCK_LISTENING_V3_AUDIO_SRC,
+    sections: MOCK_LISTENING_V3_SECTIONS,
+  },
+  {
+    id: 'v4',
+    title: 'Вариант 4',
+    audioSrc: MOCK_LISTENING_V4_AUDIO_SRC,
+    sections: MOCK_LISTENING_V4_SECTIONS,
+  },
+  {
+    id: 'v5',
+    title: 'Вариант 5',
+    audioSrc: MOCK_LISTENING_V5_AUDIO_SRC,
+    sections: MOCK_LISTENING_V5_SECTIONS,
+  },
+  {
+    id: 'v6',
+    title: 'Вариант 6',
+    audioSrc: MOCK_LISTENING_V6_AUDIO_SRC,
+    sections: MOCK_LISTENING_V6_SECTIONS,
   },
 ];
 

@@ -181,26 +181,19 @@ export function getActiveAttempt(): ActiveAttemptSummary | null {
       }
     }
 
-    const draft2 = localStorage.getItem('ielts_essay_draft_task2') ?? '';
-    const draft1 = localStorage.getItem('ielts_essay_draft_task1') ?? '';
-    if (draft2.trim().length > 20 || draft1.trim().length > 20) {
-      const words = (draft2.trim().length > 20 ? draft2 : draft1).trim().split(/\s+/).length;
-      return {
-        module: 'writing',
-        mode: 'training',
-        label: `Черновик Writing (${words} слов)`,
-      };
-    }
-
-    const rawListening = localStorage.getItem('easy9band_listening_answers_v2');
-    if (rawListening) {
-      const parsed = JSON.parse(rawListening) as Record<string, string>;
-      const count = Object.values(parsed).filter((v) => v?.trim()).length;
-      if (count > 0) {
+    const rawListeningMeta = localStorage.getItem('easy9band_mock_listening_meta_v1');
+    const rawListeningAns = localStorage.getItem('easy9band_mock_listening_answers_v1');
+    if (rawListeningMeta) {
+      const meta = JSON.parse(rawListeningMeta) as { started?: boolean; submitted?: boolean };
+      if (meta.started && !meta.submitted) {
+        const parsedAns = rawListeningAns
+          ? (JSON.parse(rawListeningAns) as Record<string, string>)
+          : {};
+        const count = Object.values(parsedAns).filter((v) => v?.trim()).length;
         return {
           module: 'listening',
-          mode: 'training',
-          label: `Listening в процессе (${count}/40 ответов)`,
+          mode: 'mock',
+          label: `Mock Listening в процессе (${count}/40 ответов)`,
         };
       }
     }

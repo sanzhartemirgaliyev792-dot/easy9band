@@ -408,6 +408,10 @@ function MockWritingRun({
       for (const t of tasks) next[t] = true;
       return next;
     });
+    if (tasks.length > 1) {
+      const jitterMs = Math.floor(Math.random() * 3000);
+      await new Promise((resolve) => window.setTimeout(resolve, jitterMs));
+    }
     for (const t of tasks) {
       await evaluate(t);
     }

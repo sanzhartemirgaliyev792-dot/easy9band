@@ -265,8 +265,13 @@ export async function fetchTeacherResults(
 export async function deleteTeacherResult(
   token: string,
   resultId: string,
+  sessionCode?: string,
 ): Promise<{ ok: boolean; deletedCount: number; storageStatus: StorageStatus }> {
-  const res = await fetch(`/api/results?id=${encodeURIComponent(resultId)}`, {
+  const params = new URLSearchParams({ id: resultId });
+  if (sessionCode?.trim()) {
+    params.set('sessionCode', sessionCode.trim().toUpperCase());
+  }
+  const res = await fetch(`/api/results?${params.toString()}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
@@ -332,30 +337,44 @@ export async function submitSchoolResult(payload: SchoolResultPayload): Promise<
   storageStatus?: StorageStatus;
   error?: string;
 }> {
-  try {
-    const res = await fetch('/api/results', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      storageStatus?: StorageStatus;
-      error?: string;
-    } | null;
-    if (!res.ok || !data?.ok) {
-      return {
-        ok: false,
-        error: data?.error || `Не удалось сохранить результат (${res.status})`,
-      };
+  const retryDelays = [800, 2000];
+  let lastError = 'Сервер недоступен при сохранении результата.';
+
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    try {
+      const res = await fetch('/api/results', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        storageStatus?: StorageStatus;
+        error?: string;
+      } | null;
+
+      if (res.ok && data?.ok) {
+        return { ok: true, storageStatus: data.storageStatus };
+      }
+
+      lastError = data?.error || `Не удалось сохранить результат (${res.status})`;
+      const retryable = res.status >= 500 || res.status === 429;
+      if (!retryable || attempt === retryDelays.length) {
+        return { ok: false, error: lastError };
+      }
+    } catch {
+      lastError = 'Сервер недоступен при сохранении результата.';
+      if (attempt === retryDelays.length) {
+        return { ok: false, error: lastError };
+      }
     }
-    return { ok: true, storageStatus: data.storageStatus };
-  } catch {
-    return {
-      ok: false,
-      error: 'Сервер недоступен при сохранении результата.',
-    };
+
+    const baseDelay = retryDelays[attempt] ?? 1500;
+    const jittered = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
+    await new Promise((resolve) => window.setTimeout(resolve, jittered));
   }
+
+  return { ok: false, error: lastError };
 }
 
 function escapeCsvCell(value: unknown): string {
@@ -430,3 +449,71 @@ export function downloadResultsCsv(
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+export type ListeningVariantId = 'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6';
+
+export interface ListeningAudioFileMeta {
+  exists: boolean;
+  sizeBytes: number;
+  durationSec: number | null;
+}
+
+export interface ListeningAudioJobStatusResponse {
+  tooling: {
+    hasGeminiKey: boolean;
+    hasFfmpeg: boolean;
+    hasFfprobe: boolean;
+    existingFiles: Record<ListeningVariantId, ListeningAudioFileMeta>;
+  };
+  job: {
+    running: boolean;
+    variantId: ListeningVariantId | null;
+    batchMode?: boolean;
+    progress: {
+      variantId: ListeningVariantId;
+      completedSteps: number;
+      totalSteps: number;
+      currentLabel: string;
+      phase: 'synthesizing' | 'assembling' | 'done';
+      batchIndex?: number;
+      batchTotal?: number;
+    } | null;
+    lastResult: {
+      variantId: ListeningVariantId;
+      publicUrl: string;
+      totalDurationSec: number;
+      speechDurationSec: number;
+      silenceDurationSec: number;
+      fileSizeBytes: number;
+    } | null;
+    error: string | null;
+    startedAt: string | null;
+    finishedAt: string | null;
+  };
+}
+
+export async function fetchTeacherListeningAudioStatus(
+  token: string,
+): Promise<ListeningAudioJobStatusResponse> {
+  const res = await fetch('/api/listening/audio-job', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function startTeacherListeningAudioJob(
+  token: string,
+  variantId: ListeningVariantId | 'missing',
+): Promise<{ started: boolean; job: ListeningAudioJobStatusResponse['job'] }> {
+  const res = await fetch('/api/listening/audio-job', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ variantId }),
+  });
+  return parseJson(res);
+}
+

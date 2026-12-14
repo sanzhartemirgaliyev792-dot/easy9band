@@ -73,12 +73,27 @@ interface SchoolStoreData {
   settings: SchoolSettings;
 }
 
-const STORE_KEY = 'easy9band:school_store:v1';
-const MAX_RESULTS = 2000;
+// Legacy v1 single-blob key (read-only migration source)
+const LEGACY_STORE_KEY = 'easy9band:school_store:v1';
+
+// Atomic v2 Redis keys (safe for 200+ concurrent serverless writes)
+const SESSIONS_HASH_KEY = 'easy9band:sessions:v2';
+const EVAL_COUNTS_HASH_KEY = 'easy9band:eval_counts:v2';
+const SETTINGS_KEY = 'easy9band:settings:v2';
+const RESULT_SESSIONS_SET_KEY = 'easy9band:result_sessions:v2';
+const RESULTS_HASH_PREFIX = 'easy9band:results:v2:';
+const MIGRATED_FLAG_KEY = 'easy9band:migrated_v2:flag';
+
+const MAX_LOCAL_RESULTS = 10_000;
 const DEV_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 let memoryStore: SchoolStoreData | null = null;
 let writeQueue: Promise<unknown> = Promise.resolve();
+let v2MigrationChecked = false;
+
+function resultsHashKey(sessionCode: string): string {
+  return `${RESULTS_HASH_PREFIX}${sessionCode}`;
+}
 
 function createDefaultStore(): SchoolStoreData {
   return {
@@ -103,6 +118,128 @@ export function getKvConfig(): { url: string; token: string } | null {
   return null;
 }
 
+async function kvCommand<T = unknown>(
+  kv: { url: string; token: string },
+  command: (string | number)[],
+): Promise<T | null> {
+  const res = await fetch(kv.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(command),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`KV command ${command[0]} failed with HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as { result?: T; error?: string };
+  if (json.error) {
+    throw new Error(`KV command ${command[0]} error: ${json.error}`);
+  }
+  return json.result ?? null;
+}
+
+async function kvPipeline(
+  kv: { url: string; token: string },
+  commands: (string | number)[][],
+): Promise<unknown[]> {
+  if (commands.length === 0) return [];
+  const res = await fetch(`${kv.url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(commands),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`KV pipeline failed with HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as { result?: unknown; error?: string }[];
+  if (!Array.isArray(json)) return [];
+  return json.map((item) => item?.result ?? null);
+}
+
+function parseHashResult(raw: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  if (Array.isArray(raw)) {
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const k = raw[i];
+      const v = raw[i + 1];
+      if (typeof k === 'string' && typeof v === 'string') {
+        map.set(k, v);
+      }
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === 'string') map.set(k, v);
+    }
+  }
+  return map;
+}
+
+function parseJsonSafe<T>(raw: string | null | undefined): T | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  try {
+    let parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
+    }
+    return parsed as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One-time transparent migration from legacy single-blob v1 key to atomic v2 Redis Hashes.
+ */
+async function ensureKvMigrated(kv: { url: string; token: string }): Promise<void> {
+  if (v2MigrationChecked) return;
+  try {
+    const flag = await kvCommand<string | null>(kv, ['GET', MIGRATED_FLAG_KEY]);
+    if (flag === '1') {
+      v2MigrationChecked = true;
+      return;
+    }
+
+    const legacyRaw = await kvCommand<string | null>(kv, ['GET', LEGACY_STORE_KEY]);
+    const legacy = sanitizeLoadedStore(parseJsonSafe<unknown>(legacyRaw));
+    const commands: (string | number)[][] = [];
+
+    for (const s of legacy.sessions) {
+      const code = normalizeSessionCode(s.code);
+      if (!code) continue;
+      commands.push(['HSETNX', SESSIONS_HASH_KEY, code, JSON.stringify({ ...s, code })]);
+      if (typeof s.evaluationsUsed === 'number' && s.evaluationsUsed > 0) {
+        commands.push(['HSETNX', EVAL_COUNTS_HASH_KEY, code, Math.round(s.evaluationsUsed)]);
+      }
+    }
+
+    for (const r of legacy.results) {
+      const code = normalizeSessionCode(r.sessionCode);
+      if (!code) continue;
+      const field = r.dedupeKey || r.id;
+      commands.push(['HSETNX', resultsHashKey(code), field, JSON.stringify({ ...r, sessionCode: code })]);
+      commands.push(['SADD', RESULT_SESSIONS_SET_KEY, code]);
+    }
+
+    commands.push(['SETNX', SETTINGS_KEY, JSON.stringify(legacy.settings)]);
+    commands.push(['SET', MIGRATED_FLAG_KEY, '1']);
+
+    // Send in batches of 200 commands to respect Upstash payload sizes
+    for (let i = 0; i < commands.length; i += 200) {
+      await kvPipeline(kv, commands.slice(i, i + 200));
+    }
+    v2MigrationChecked = true;
+  } catch (err) {
+    console.warn('KV v2 migration check skipped due to transient error:', err);
+  }
+}
+
 let sessionCodeCache: { codes: Set<string>; fetchedAt: number } | null = null;
 const SESSION_CODE_CACHE_TTL_MS = 30_000;
 
@@ -117,7 +254,27 @@ export async function isKnownSessionCode(rawCode: unknown): Promise<boolean> {
   if (sessionCodeCache && now - sessionCodeCache.fetchedAt < SESSION_CODE_CACHE_TTL_MS) {
     if (sessionCodeCache.codes.has(code)) return true;
   }
-  const store = await readStore();
+
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await ensureKvMigrated(kv);
+      const exists = await kvCommand<number>(kv, ['HEXISTS', SESSIONS_HASH_KEY, code]);
+      if (exists === 1) {
+        if (!sessionCodeCache || now - sessionCodeCache.fetchedAt >= SESSION_CODE_CACHE_TTL_MS) {
+          sessionCodeCache = { codes: new Set([code]), fetchedAt: now };
+        } else {
+          sessionCodeCache.codes.add(code);
+        }
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.warn('KV HEXISTS check failed, falling back to local store:', err);
+    }
+  }
+
+  const store = await readLocalStore();
   const codes = new Set(store.sessions.map((s) => normalizeSessionCode(s.code)).filter(Boolean));
   sessionCodeCache = { codes, fetchedAt: now };
   return codes.has(code);
@@ -170,34 +327,7 @@ function sanitizeLoadedStore(raw: unknown): SchoolStoreData {
   };
 }
 
-async function readStore(): Promise<SchoolStoreData> {
-  const kv = getKvConfig();
-  if (kv) {
-    try {
-      const res = await fetch(`${kv.url}/get/${encodeURIComponent(STORE_KEY)}`, {
-        headers: { Authorization: `Bearer ${kv.token}` },
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { result?: string | null };
-        if (typeof json.result === 'string' && json.result.length > 0) {
-          let rawValue: unknown = JSON.parse(json.result);
-          if (typeof rawValue === 'string') {
-            rawValue = JSON.parse(rawValue);
-          }
-          const parsed = sanitizeLoadedStore(rawValue);
-          memoryStore = parsed;
-          return parsed;
-        }
-        const empty = createDefaultStore();
-        memoryStore = empty;
-        return empty;
-      }
-    } catch (err) {
-      console.warn('External KV read failed, falling back to file/memory:', err);
-    }
-  }
-
+async function readLocalStore(): Promise<SchoolStoreData> {
   const filePath = getFallbackFilePath();
   try {
     const content = await fs.readFile(filePath, 'utf8');
@@ -210,28 +340,9 @@ async function readStore(): Promise<SchoolStoreData> {
   }
 }
 
-async function writeStore(data: SchoolStoreData): Promise<void> {
+async function writeLocalStore(data: SchoolStoreData): Promise<void> {
   memoryStore = data;
   const serialized = JSON.stringify(data);
-
-  const kv = getKvConfig();
-  if (kv) {
-    try {
-      const res = await fetch(kv.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['SET', STORE_KEY, serialized]),
-      });
-      if (res.ok) return;
-      console.warn('External KV write returned non-OK status:', res.status);
-    } catch (err) {
-      console.warn('External KV write failed, falling back to file:', err);
-    }
-  }
-
   const filePath = getFallbackFilePath();
   try {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -241,19 +352,79 @@ async function writeStore(data: SchoolStoreData): Promise<void> {
   }
 }
 
-function withStoreLock<T>(task: (store: SchoolStoreData) => Promise<{ nextStore?: SchoolStoreData; result: T }>): Promise<T> {
+function withLocalStoreLock<T>(
+  task: (store: SchoolStoreData) => Promise<{ nextStore?: SchoolStoreData; result: T }>,
+): Promise<T> {
   const run = writeQueue.then(async () => {
-    const current = await readStore();
+    const current = await readLocalStore();
     const cloned: SchoolStoreData = JSON.parse(JSON.stringify(current)) as SchoolStoreData;
     const { nextStore, result } = await task(cloned);
     if (nextStore) {
-      await writeStore(nextStore);
+      await writeLocalStore(nextStore);
       invalidateSessionCodeCache();
     }
     return result;
   });
   writeQueue = run.catch(() => undefined);
   return run;
+}
+
+async function readKvSessionsWithCounts(kv: { url: string; token: string }): Promise<{
+  sessions: SchoolSession[];
+  settings: SchoolSettings;
+}> {
+  await ensureKvMigrated(kv);
+  const [rawSessions, rawCounts, rawSettings] = await kvPipeline(kv, [
+    ['HGETALL', SESSIONS_HASH_KEY],
+    ['HGETALL', EVAL_COUNTS_HASH_KEY],
+    ['GET', SETTINGS_KEY],
+  ]);
+
+  const countsMap = parseHashResult(rawCounts);
+  const sessionsMap = parseHashResult(rawSessions);
+  const sessions: SchoolSession[] = [];
+
+  for (const [, rawVal] of sessionsMap.entries()) {
+    const parsed = parseJsonSafe<SchoolSession>(rawVal);
+    if (!parsed || typeof parsed.code !== 'string') continue;
+    const atomicCountRaw = countsMap.get(parsed.code);
+    const atomicCount = atomicCountRaw !== undefined ? Number.parseInt(atomicCountRaw, 10) : NaN;
+    sessions.push({
+      ...parsed,
+      evaluationsUsed: Number.isFinite(atomicCount)
+        ? Math.max(parsed.evaluationsUsed ?? 0, atomicCount)
+        : parsed.evaluationsUsed ?? 0,
+    });
+  }
+
+  sessions.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  const parsedSettings = parseJsonSafe<Partial<SchoolSettings>>(
+    typeof rawSettings === 'string' ? rawSettings : null,
+  );
+  const settings: SchoolSettings = {
+    requireSessionCodeForEvaluate: Boolean(parsedSettings?.requireSessionCodeForEvaluate),
+  };
+
+  return { sessions, settings };
+}
+
+async function readKvResultsForSession(
+  kv: { url: string; token: string },
+  sessionCode: string,
+): Promise<SchoolResultRecord[]> {
+  await ensureKvMigrated(kv);
+  const raw = await kvCommand(kv, ['HGETALL', resultsHashKey(sessionCode)]);
+  const map = parseHashResult(raw);
+  const records: SchoolResultRecord[] = [];
+  for (const rawVal of map.values()) {
+    const parsed = parseJsonSafe<SchoolResultRecord>(rawVal);
+    if (parsed && typeof parsed.id === 'string') {
+      records.push(parsed);
+    }
+  }
+  records.sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+  return records;
 }
 
 export function normalizeSessionCode(raw: unknown): string {
@@ -351,8 +522,23 @@ export async function handleSessionsGet(
 
   if (query.code !== undefined && query.code !== null && query.code.trim() !== '') {
     const code = normalizeSessionCode(query.code);
-    const store = await readStore();
-    const found = store.sessions.find((s) => s.code === code);
+    let found: SchoolSession | undefined;
+
+    const kv = getKvConfig();
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        const raw = await kvCommand<string | null>(kv, ['HGET', SESSIONS_HASH_KEY, code]);
+        found = parseJsonSafe<SchoolSession>(raw) ?? undefined;
+      } catch (err) {
+        console.warn('KV session lookup failed, falling back to local:', err);
+      }
+    }
+    if (!found && !kv) {
+      const store = await readLocalStore();
+      found = store.sessions.find((s) => s.code === code);
+    }
+
     if (!found) {
       return {
         status: 404,
@@ -389,7 +575,83 @@ export async function handleSessionsGet(
     return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
   }
 
-  const store = await readStore();
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const { sessions, settings } = await readKvSessionsWithCounts(kv);
+      const resultSessionCodesRaw = await kvCommand<string[] | null>(kv, [
+        'SMEMBERS',
+        RESULT_SESSIONS_SET_KEY,
+      ]);
+      const allCodes = new Set<string>(sessions.map((s) => s.code));
+      if (Array.isArray(resultSessionCodesRaw)) {
+        for (const c of resultSessionCodesRaw) {
+          const norm = normalizeSessionCode(c);
+          if (norm) allCodes.add(norm);
+        }
+      }
+
+      const codeList = Array.from(allCodes);
+      const counts = new Map<string, number>();
+      const lastResultMap = new Map<string, string>();
+
+      if (codeList.length > 0) {
+        const pipeResults = await kvPipeline(
+          kv,
+          codeList.map((c) => ['HVALS', resultsHashKey(c)]),
+        );
+        for (let i = 0; i < codeList.length; i++) {
+          const code = codeList[i];
+          const rawVals = pipeResults[i];
+          if (!Array.isArray(rawVals) || rawVals.length === 0) continue;
+          counts.set(code, rawVals.length);
+          let latestIso = '';
+          let latestTs = 0;
+          for (const rv of rawVals) {
+            const rec = parseJsonSafe<{ completedAt?: string }>(typeof rv === 'string' ? rv : null);
+            if (!rec?.completedAt) continue;
+            const ts = Date.parse(rec.completedAt);
+            if (!Number.isNaN(ts) && ts > latestTs) {
+              latestTs = ts;
+              latestIso = rec.completedAt;
+            }
+          }
+          if (latestIso) lastResultMap.set(code, latestIso);
+        }
+      }
+
+      const sessionCodeSet = new Set(sessions.map((s) => s.code));
+      const archivedSessions: ArchivedSessionSummary[] = [];
+      for (const [code, resultsCount] of counts.entries()) {
+        if (!sessionCodeSet.has(code)) {
+          archivedSessions.push({
+            code,
+            resultsCount,
+            lastResultAt: lastResultMap.get(code) ?? new Date().toISOString(),
+          });
+        }
+      }
+      archivedSessions.sort((a, b) => Date.parse(b.lastResultAt) - Date.parse(a.lastResultAt));
+
+      return {
+        status: 200,
+        body: {
+          sessions: sessions.map((s) => ({
+            ...s,
+            resultsCount: counts.get(s.code) ?? 0,
+            lastResultAt: lastResultMap.get(s.code),
+          })),
+          archivedSessions,
+          settings,
+          storageStatus,
+        },
+      };
+    } catch (err) {
+      console.warn('KV sessions list failed, falling back to local store:', err);
+    }
+  }
+
+  const store = await readLocalStore();
   const counts = new Map<string, number>();
   const lastResultMap = new Map<string, string>();
   for (const r of store.results) {
@@ -483,6 +745,8 @@ export async function handleSessionsPost(
     return { status: 401, body: { error: 'Сессия организатора истекла или не подтверждена.' } };
   }
 
+  const kv = getKvConfig();
+
   if (action === 'create') {
     const schoolName =
       typeof body.schoolName === 'string' ? body.schoolName.trim().slice(0, 120) : '';
@@ -500,7 +764,54 @@ export async function handleSessionsPost(
         ? body.maxEvaluations
         : null;
 
-    return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        const existingKeysRaw = await kvCommand<string[] | null>(kv, ['HKEYS', SESSIONS_HASH_KEY]);
+        const existing = new Set(Array.isArray(existingKeysRaw) ? existingKeysRaw : []);
+        const code = customCode || generateSessionCode(existing);
+        if (code.length < 4) {
+          return {
+            status: 400,
+            body: { error: 'Код сессии должен содержать минимум 4 символа.' },
+          };
+        }
+        if (existing.has(code)) {
+          return {
+            status: 409,
+            body: { error: `Код сессии «${code}» уже существует.` },
+          };
+        }
+
+        const session: SchoolSession = {
+          code,
+          schoolName,
+          active: true,
+          restrictEvaluate,
+          maxEvaluations,
+          evaluationsUsed: 0,
+          createdAt: new Date().toISOString(),
+        };
+        const created = await kvCommand<number>(kv, [
+          'HSETNX',
+          SESSIONS_HASH_KEY,
+          code,
+          JSON.stringify(session),
+        ]);
+        if (created === 0) {
+          return { status: 409, body: { error: `Код сессии «${code}» уже существует.` } };
+        }
+        invalidateSessionCodeCache();
+        return {
+          status: 201,
+          body: { session: { ...session, resultsCount: 0 }, storageStatus: getStorageStatus() },
+        };
+      } catch (err) {
+        console.warn('KV create session failed, falling back to local:', err);
+      }
+    }
+
+    return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
       const existing = new Set(store.sessions.map((s) => s.code));
       const code = customCode || generateSessionCode(existing);
       if (code.length < 4) {
@@ -540,7 +851,34 @@ export async function handleSessionsPost(
       return { status: 400, body: { error: 'Укажите код сессии.' } };
     }
 
-    return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        const raw = await kvCommand<string | null>(kv, ['HGET', SESSIONS_HASH_KEY, code]);
+        const target = parseJsonSafe<SchoolSession>(raw);
+        if (!target) {
+          return { status: 404, body: { error: 'Сессия не найдена.' } };
+        }
+        if (typeof body.active === 'boolean') {
+          target.active = body.active;
+          if (!body.active) {
+            target.closedAt = new Date().toISOString();
+          } else {
+            delete target.closedAt;
+          }
+        }
+        if (typeof body.restrictEvaluate === 'boolean') {
+          target.restrictEvaluate = body.restrictEvaluate;
+        }
+        await kvCommand(kv, ['HSET', SESSIONS_HASH_KEY, code, JSON.stringify(target)]);
+        invalidateSessionCodeCache();
+        return { status: 200, body: { session: target, storageStatus: getStorageStatus() } };
+      } catch (err) {
+        console.warn('KV toggle session failed, falling back to local:', err);
+      }
+    }
+
+    return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
       const target = store.sessions.find((s) => s.code === code);
       if (!target) {
         return { result: { status: 404, body: { error: 'Сессия не найдена.' } } };
@@ -568,7 +906,33 @@ export async function handleSessionsPost(
     }
     const deleteResults = body.deleteResults === true;
 
-    return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        const removed = await kvCommand<number>(kv, ['HDEL', SESSIONS_HASH_KEY, code]);
+        if (!removed) {
+          return { status: 404, body: { error: 'Сессия не найдена.' } };
+        }
+        let deletedResultsCount = 0;
+        const cmds: (string | number)[][] = [['HDEL', EVAL_COUNTS_HASH_KEY, code]];
+        if (deleteResults) {
+          const prevCount = await kvCommand<number>(kv, ['HLEN', resultsHashKey(code)]);
+          deletedResultsCount = typeof prevCount === 'number' ? prevCount : 0;
+          cmds.push(['DEL', resultsHashKey(code)]);
+          cmds.push(['SREM', RESULT_SESSIONS_SET_KEY, code]);
+        }
+        await kvPipeline(kv, cmds);
+        invalidateSessionCodeCache();
+        return {
+          status: 200,
+          body: { ok: true, deletedResultsCount, storageStatus: getStorageStatus() },
+        };
+      } catch (err) {
+        console.warn('KV delete session failed, falling back to local:', err);
+      }
+    }
+
+    return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
       const prevLen = store.sessions.length;
       store.sessions = store.sessions.filter((s) => s.code !== code);
       if (store.sessions.length === prevLen) {
@@ -592,7 +956,22 @@ export async function handleSessionsPost(
 
   if (action === 'settings') {
     const requireCode = Boolean(body.requireSessionCodeForEvaluate);
-    return withStoreLock(async (store) => {
+    const nextSettings: SchoolSettings = { requireSessionCodeForEvaluate: requireCode };
+
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        await kvCommand(kv, ['SET', SETTINGS_KEY, JSON.stringify(nextSettings)]);
+        return {
+          status: 200,
+          body: { settings: nextSettings, storageStatus: getStorageStatus() },
+        };
+      } catch (err) {
+        console.warn('KV settings write failed, falling back to local:', err);
+      }
+    }
+
+    return withLocalStoreLock(async (store) => {
       store.settings.requireSessionCodeForEvaluate = requireCode;
       return {
         nextStore: store,
@@ -611,10 +990,37 @@ export async function verifySessionForEvaluate(sessionCodeRaw?: unknown): Promis
 }> {
   const code = normalizeSessionCode(sessionCodeRaw);
   const envStrict = process.env.REQUIRE_SESSION_CODE_FOR_EVALUATE === 'true';
+  const kv = getKvConfig();
 
   if (!code) {
-    const store = await readStore();
-    if (envStrict || store.settings.requireSessionCodeForEvaluate) {
+    if (envStrict) {
+      return {
+        allowed: false,
+        status: 403,
+        error:
+          'Проверка эссе доступна только участникам школьных сессий. Введите действующий код сессии перед началом теста.',
+      };
+    }
+    if (kv) {
+      try {
+        await ensureKvMigrated(kv);
+        const rawSettings = await kvCommand<string | null>(kv, ['GET', SETTINGS_KEY]);
+        const settings = parseJsonSafe<Partial<SchoolSettings>>(rawSettings);
+        if (settings?.requireSessionCodeForEvaluate) {
+          return {
+            allowed: false,
+            status: 403,
+            error:
+              'Проверка эссе доступна только участникам школьных сессий. Введите действующий код сессии перед началом теста.',
+          };
+        }
+        return { allowed: true };
+      } catch {
+        return { allowed: true };
+      }
+    }
+    const store = await readLocalStore();
+    if (store.settings.requireSessionCodeForEvaluate) {
       return {
         allowed: false,
         status: 403,
@@ -625,7 +1031,47 @@ export async function verifySessionForEvaluate(sessionCodeRaw?: unknown): Promis
     return { allowed: true };
   }
 
-  return withStoreLock<{ allowed: boolean; status?: number; error?: string }>(async (store) => {
+  if (kv) {
+    try {
+      await ensureKvMigrated(kv);
+      const rawSession = await kvCommand<string | null>(kv, ['HGET', SESSIONS_HASH_KEY, code]);
+      const session = parseJsonSafe<SchoolSession>(rawSession);
+      if (!session) {
+        return {
+          allowed: false,
+          status: 403,
+          error: `Код сессии «${code}» не найден. Уточните код у преподавателя.`,
+        };
+      }
+      if (!session.active) {
+        return {
+          allowed: false,
+          status: 403,
+          error: `Сессия «${code}» уже закрыта организатором.`,
+        };
+      }
+
+      // Atomic counter increment via HINCRBY — zero contention across 400 concurrent essay evaluations
+      const newCount = await kvCommand<number>(kv, ['HINCRBY', EVAL_COUNTS_HASH_KEY, code, 1]);
+      if (
+        session.maxEvaluations !== null &&
+        typeof newCount === 'number' &&
+        newCount > session.maxEvaluations
+      ) {
+        await kvCommand(kv, ['HINCRBY', EVAL_COUNTS_HASH_KEY, code, -1]).catch(() => undefined);
+        return {
+          allowed: false,
+          status: 429,
+          error: `Лимит AI-проверок для сессии «${code}» исчерпан.`,
+        };
+      }
+      return { allowed: true };
+    } catch (err) {
+      console.warn('KV verifySessionForEvaluate failed, falling back to local:', err);
+    }
+  }
+
+  return withLocalStoreLock<{ allowed: boolean; status?: number; error?: string }>(async (store) => {
     const session = store.sessions.find((s) => s.code === code);
     if (!session) {
       return {
@@ -683,6 +1129,37 @@ const VALID_MODES = new Set<SchoolResultMode>([
   'mock-writing',
 ]);
 
+function mergeUpsertRecord(
+  existing: SchoolResultRecord,
+  incoming: SchoolResultRecord,
+): SchoolResultRecord {
+  // Keep richer bands & summary when preliminary L+R save is upgraded with Writing scores
+  return {
+    ...existing,
+    ...incoming,
+    id: existing.id,
+    bands: {
+      ...existing.bands,
+      ...incoming.bands,
+      overall: incoming.bands.overall,
+    },
+    summary: {
+      ...existing.summary,
+      ...incoming.summary,
+      wordCounts: {
+        ...(existing.summary.wordCounts ?? {}),
+        ...(incoming.summary.wordCounts ?? {}),
+      },
+      summaryText: incoming.summary.summaryText || existing.summary.summaryText,
+    },
+    integrity: {
+      tabSwitches: Math.max(existing.integrity.tabSwitches, incoming.integrity.tabSwitches),
+      pasteCount: Math.max(existing.integrity.pasteCount, incoming.integrity.pasteCount),
+      pastedChars: Math.max(existing.integrity.pastedChars, incoming.integrity.pastedChars),
+    },
+  };
+}
+
 export async function handleResultsPost(rawBody: unknown): Promise<{
   status: number;
   body: unknown;
@@ -692,9 +1169,10 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
   }
 
   const body = rawBody as Record<string, unknown>;
-  const mode = typeof body.mode === 'string' && VALID_MODES.has(body.mode as SchoolResultMode)
-    ? (body.mode as SchoolResultMode)
-    : null;
+  const mode =
+    typeof body.mode === 'string' && VALID_MODES.has(body.mode as SchoolResultMode)
+      ? (body.mode as SchoolResultMode)
+      : null;
   if (!mode) {
     return { status: 400, body: { error: 'Некорректный тип теста.' } };
   }
@@ -802,22 +1280,67 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
     },
   };
 
-  return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await ensureKvMigrated(kv);
+      const hashKey = resultsHashKey(sessionCode);
+      const fieldKey = record.dedupeKey || record.id;
+
+      let finalRecord = record;
+      let updated = false;
+      if (record.dedupeKey) {
+        const prevRaw = await kvCommand<string | null>(kv, ['HGET', hashKey, fieldKey]);
+        const prev = parseJsonSafe<SchoolResultRecord>(prevRaw);
+        if (prev) {
+          finalRecord = mergeUpsertRecord(prev, record);
+          updated = true;
+        }
+      }
+
+      // Atomic per-record write inside session hash — zero overwrite risk for 200+ concurrent submissions
+      await kvPipeline(kv, [
+        ['HSET', hashKey, fieldKey, JSON.stringify(finalRecord)],
+        ['SADD', RESULT_SESSIONS_SET_KEY, sessionCode],
+      ]);
+
+      return {
+        status: updated ? 200 : 201,
+        body: {
+          ok: true,
+          record: finalRecord,
+          updated,
+          storageStatus: getStorageStatus(),
+        },
+      };
+    } catch (err) {
+      console.warn('KV results write failed, falling back to local store:', err);
+    }
+  }
+
+  return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
     if (record.dedupeKey) {
-      const existing = store.results.find((r) => r.dedupeKey === record.dedupeKey);
-      if (existing) {
+      const existingIdx = store.results.findIndex(
+        (r) =>
+          r.dedupeKey === record.dedupeKey &&
+          normalizeSessionCode(r.sessionCode) === sessionCode,
+      );
+      if (existingIdx >= 0) {
+        const merged = mergeUpsertRecord(store.results[existingIdx], record);
+        store.results[existingIdx] = merged;
         return {
+          nextStore: store,
           result: {
             status: 200,
-            body: { ok: true, record: existing, deduplicated: true, storageStatus: getStorageStatus() },
+            body: { ok: true, record: merged, updated: true, storageStatus: getStorageStatus() },
           },
         };
       }
     }
 
     store.results.unshift(record);
-    if (store.results.length > MAX_RESULTS) {
-      store.results = store.results.slice(0, MAX_RESULTS);
+    if (store.results.length > MAX_LOCAL_RESULTS) {
+      store.results = store.results.slice(0, MAX_LOCAL_RESULTS);
     }
 
     return {
@@ -849,7 +1372,23 @@ export async function handleResultsGet(
     };
   }
 
-  const store = await readStore();
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const records = await readKvResultsForSession(kv, filterCode);
+      return {
+        status: 200,
+        body: {
+          results: records,
+          storageStatus: getStorageStatus(),
+        },
+      };
+    } catch (err) {
+      console.warn('KV results read failed, falling back to local store:', err);
+    }
+  }
+
+  const store = await readLocalStore();
   const filtered = store.results.filter(
     (r) => normalizeSessionCode(r.sessionCode) === filterCode,
   );
@@ -881,7 +1420,67 @@ export async function handleResultsDelete(
     };
   }
 
-  return withStoreLock<{ status: number; body: unknown }>(async (store) => {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await ensureKvMigrated(kv);
+      if (resultId) {
+        const codesToSearch: string[] = [];
+        if (sessionCode) {
+          codesToSearch.push(sessionCode);
+        } else {
+          const members = await kvCommand<string[] | null>(kv, [
+            'SMEMBERS',
+            RESULT_SESSIONS_SET_KEY,
+          ]);
+          if (Array.isArray(members)) {
+            for (const m of members) {
+              const norm = normalizeSessionCode(m);
+              if (norm) codesToSearch.push(norm);
+            }
+          }
+        }
+
+        for (const code of codesToSearch) {
+          const hashKey = resultsHashKey(code);
+          const raw = await kvCommand(kv, ['HGETALL', hashKey]);
+          const map = parseHashResult(raw);
+          for (const [field, val] of map.entries()) {
+            const rec = parseJsonSafe<SchoolResultRecord>(val);
+            if (rec?.id === resultId) {
+              await kvCommand(kv, ['HDEL', hashKey, field]);
+              return {
+                status: 200,
+                body: { ok: true, deletedCount: 1, storageStatus: getStorageStatus() },
+              };
+            }
+          }
+        }
+
+        return { status: 404, body: { error: 'Результаты для удаления не найдены.' } };
+      }
+
+      if (sessionCode) {
+        const hashKey = resultsHashKey(sessionCode);
+        const count = await kvCommand<number>(kv, ['HLEN', hashKey]);
+        if (!count) {
+          return { status: 404, body: { error: 'Результаты для удаления не найдены.' } };
+        }
+        await kvPipeline(kv, [
+          ['DEL', hashKey],
+          ['SREM', RESULT_SESSIONS_SET_KEY, sessionCode],
+        ]);
+        return {
+          status: 200,
+          body: { ok: true, deletedCount: count, storageStatus: getStorageStatus() },
+        };
+      }
+    } catch (err) {
+      console.warn('KV results delete failed, falling back to local store:', err);
+    }
+  }
+
+  return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
     const prevLen = store.results.length;
     if (resultId) {
       store.results = store.results.filter((r) => r.id !== resultId);

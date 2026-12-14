@@ -1,4 +1,4 @@
-import { Contrast } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 
 interface ThemeToggleButtonProps {
   theme: 'light' | 'dark';
@@ -12,21 +12,21 @@ export function ThemeToggleButton({
   className = '',
 }: ThemeToggleButtonProps) {
   const isDark = theme === 'dark';
+  const label = isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
 
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label={isDark ? 'Переключить тему: Чёрным по белому' : 'Переключить тему: Белым по чёрному'}
-      title={isDark ? 'Переключить тему: Чёрным по белому' : 'Переключить тему: Белым по чёрному'}
-      className={`no-print inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+      aria-label={label}
+      title={label}
+      className={`no-print inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0 cursor-pointer ${
         isDark
-          ? 'border-white/20 bg-[#111114] text-white hover:bg-white/[0.1]'
-          : 'border-neutral-300 bg-white text-neutral-950 hover:bg-neutral-100'
+          ? 'border-white/[0.12] bg-[#16181E] text-zinc-200 hover:bg-white/[0.08] hover:text-white'
+          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-950'
       } ${className}`}
     >
-      <Contrast className="h-3.5 w-3.5 shrink-0" />
-      <span>{isDark ? 'Чёрным по белому' : 'Белым по чёрному'}</span>
+      {isDark ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
     </button>
   );
 }

@@ -84,6 +84,7 @@ const MOCK_META_STORAGE_KEY = 'easy9band_mock_listening_meta_v1';
 
 interface MockListeningMeta extends SchoolParticipantInput {
   started: boolean;
+  submitted?: boolean;
   variantId: string;
   attemptId: string;
   tabSwitches: number;
@@ -102,6 +103,7 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
       const started = Boolean(parsed.started || hasExistingAnswers);
       return {
         started,
+        submitted: Boolean(parsed.submitted),
         variantId: isValidMockVariantId(parsed.variantId) ? parsed.variantId : defaultVariantId,
         attemptId: typeof parsed.attemptId === 'string' && parsed.attemptId ? parsed.attemptId : String(Date.now()),
         studentName: typeof parsed.studentName === 'string' ? parsed.studentName : '',
@@ -115,6 +117,7 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
   }
   return {
     started: hasExistingAnswers,
+    submitted: false,
     variantId: defaultVariantId,
     attemptId: String(Date.now()),
     studentName: '',
@@ -327,6 +330,7 @@ export function ListeningTest({
     try {
       const meta: MockListeningMeta = {
         started: mockStarted,
+        submitted,
         variantId,
         attemptId,
         studentName: participant.studentName,
@@ -338,7 +342,7 @@ export function ListeningTest({
     } catch {
       // ignore
     }
-  }, [isMock, isExam, mockStarted, variantId, attemptId, participant, activityMetrics.tabSwitches]);
+  }, [isMock, isExam, mockStarted, submitted, variantId, attemptId, participant, activityMetrics.tabSwitches]);
 
   useLiveProgressReporter({
     enabled: isMock && !isExam && mockStarted,
@@ -628,7 +632,7 @@ export function ListeningTest({
             <div
               role="tablist"
               aria-label="Вариант Mock Listening"
-              className={`grid grid-cols-2 gap-1 rounded-xl border p-1 ${tabBarCls}`}
+              className={`grid grid-cols-2 sm:grid-cols-3 gap-1 rounded-xl border p-1 ${tabBarCls}`}
             >
               {MOCK_LISTENING_VARIANTS_META.map((v) => {
                 const active = variantId === v.id;
