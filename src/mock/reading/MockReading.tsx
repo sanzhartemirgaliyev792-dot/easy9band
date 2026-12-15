@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Clock,
   Eraser,
+  Eye,
+  EyeOff,
   Flag,
   Highlighter,
   Loader2,
@@ -119,16 +121,25 @@ function renderHighlightedText(
   });
 }
 
+interface DevReadingAnswerHint {
+  answer: string;
+  allAnswers: string[];
+  evidenceParagraph?: string;
+  evidenceSnippet?: string;
+}
+
 export function MockReading({
   onExit,
   examSession,
   theme,
   onToggleTheme,
+  developerToken = null,
 }: {
   onExit: () => void;
   examSession?: ReadingExamSession;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  developerToken?: string | null;
 }) {
   const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
   const activeTheme = theme ?? localTheme;
@@ -136,6 +147,7 @@ export function MockReading({
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
 
   const [variant, setVariant] = useState<PublicMockReadingVariant | null>(null);
+  const [devAnswers, setDevAnswers] = useState<Record<number, DevReadingAnswerHint> | null>(null);
   const [initialSaved, setInitialSaved] = useState<Saved | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -172,17 +184,25 @@ export function MockReading({
           }
         }
 
+        const headers: Record<string, string> | undefined = developerToken
+          ? { Authorization: `Bearer ${developerToken}` }
+          : undefined;
         const res = await fetch(
           `/api/mock-reading/start?variantId=${encodeURIComponent(targetId)}`,
-          { cache: 'no-store' },
+          { cache: 'no-store', headers },
         );
         const data = (await res.json().catch(() => null)) as
-          | { variant?: PublicMockReadingVariant; error?: string }
+          | {
+              variant?: PublicMockReadingVariant;
+              devAnswers?: Record<number, DevReadingAnswerHint>;
+              error?: string;
+            }
           | null;
         if (!res.ok || !data?.variant) {
           throw new Error(data?.error || 'Не удалось загрузить вариант Mock Reading.');
         }
         setVariant(data.variant);
+        setDevAnswers(data.devAnswers ?? null);
         setInitialSaved(!examVariantId && saved && saved.variantId === data.variant.id ? saved : null);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Ошибка загрузки теста.');
@@ -190,7 +210,7 @@ export function MockReading({
         setLoading(false);
       }
     },
-    [examVariantId],
+    [examVariantId, developerToken],
   );
 
   useEffect(() => {
@@ -237,6 +257,7 @@ export function MockReading({
       theme={activeTheme}
       onToggleTheme={handleToggleTheme}
       onExit={onExit}
+      devAnswers={developerToken ? devAnswers : null}
       onRestart={() => {
         const currentId = variant.id;
         setRun((r) => r + 1);
@@ -254,6 +275,7 @@ function MockReadingRun({
   onToggleTheme,
   onExit,
   onRestart,
+  devAnswers,
 }: {
   variant: PublicMockReadingVariant;
   initialSaved: Saved | null;
@@ -262,6 +284,7 @@ function MockReadingRun({
   onToggleTheme: () => void;
   onExit: () => void;
   onRestart: () => void;
+  devAnswers: Record<number, DevReadingAnswerHint> | null;
 }) {
   const isExam = Boolean(examSession);
   const DURATION_SEC = variant.durationMinutes * 60;
@@ -294,6 +317,7 @@ function MockReadingRun({
   const [mobilePane, setMobilePane] = useState<'passage' | 'questions'>('passage');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong'>('all');
+  const [showDevAnswers, setShowDevAnswers] = useState(false);
   const [selectionHint, setSelectionHint] = useState<{
     key: string;
     text: string;
@@ -945,6 +969,25 @@ function MockReadingRun({
               ))}
             </div>
           )}
+
+          {showDevAnswers && devAnswers?.[q.n] && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50/90 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/12 dark:text-amber-200 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                <span>Ответ (Dev):</span>
+                <span className="font-mono-tabular font-semibold">
+                  {devAnswers[q.n].allAnswers.join(' / ')}
+                </span>
+                {devAnswers[q.n].evidenceParagraph && (
+                  <span className="rounded bg-amber-200/70 px-1.5 py-0.5 text-[11px] dark:bg-amber-500/25">
+                    {devAnswers[q.n].evidenceParagraph}
+                  </span>
+                )}
+              </div>
+              {devAnswers[q.n].evidenceSnippet && (
+                <p className="italic opacity-90">«{devAnswers[q.n].evidenceSnippet}»</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -988,6 +1031,20 @@ function MockReadingRun({
         </div>
 
         <div className="flex items-center gap-2">
+          {devAnswers && (
+            <button
+              type="button"
+              onClick={() => setShowDevAnswers((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                showDevAnswers
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
+              }`}
+            >
+              {showDevAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Ответы (Dev)</span>
+            </button>
+          )}
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <button
             type="button"

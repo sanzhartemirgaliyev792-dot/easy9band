@@ -7,6 +7,14 @@ import type {
   Question,
   ReadingVariant,
 } from '../../src/mock/reading/types.js';
+import { verifyDeveloperAuth } from '../schoolCore.js';
+
+export interface DevReadingAnswerHint {
+  answer: string;
+  allAnswers: string[];
+  evidenceParagraph?: string;
+  evidenceSnippet?: string;
+}
 
 type CoreResult<T> = { status: number; body: T | { error: string } };
 
@@ -126,7 +134,7 @@ function extractTokens(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9-]{3,}/g) ?? []).filter((w) => !STOP_WORDS.has(w));
 }
 
-function findEvidenceForQuestion(
+export function findEvidenceForQuestion(
   part: Part,
   q: Question,
 ): { evidenceParagraph?: string; evidenceSnippet?: string } {
@@ -205,19 +213,48 @@ function findEvidenceForQuestion(
   };
 }
 
+function buildDevAnswers(variant: ReadingVariant): Record<number, DevReadingAnswerHint> {
+  const map: Record<number, DevReadingAnswerHint> = {};
+  for (const part of variant.parts) {
+    for (const group of part.groups) {
+      for (const q of group.questions) {
+        const evidence = findEvidenceForQuestion(part, q);
+        map[q.n] = {
+          answer: q.answer[0] ?? '',
+          allAnswers: [...q.answer],
+          ...evidence,
+        };
+      }
+    }
+  }
+  return map;
+}
+
 export function startMockReading(
   excludeId?: string | null,
   variantId?: string | null,
   seenIds?: string[],
-): CoreResult<{ variant: PublicMockReadingVariant }> {
+  authHeader?: string | null,
+): CoreResult<{
+  variant: PublicMockReadingVariant;
+  devAnswers?: Record<number, DevReadingAnswerHint>;
+}> {
   if (READING_VARIANTS.length === 0) {
     return { status: 500, body: { error: 'Варианты Mock Reading не найдены.' } };
   }
 
+  const isDeveloper = verifyDeveloperAuth(authHeader);
+
   if (variantId) {
     const requested = READING_VARIANTS.find((v) => v.id === variantId);
     if (requested) {
-      return { status: 200, body: { variant: toPublicVariant(requested) } };
+      return {
+        status: 200,
+        body: {
+          variant: toPublicVariant(requested),
+          ...(isDeveloper ? { devAnswers: buildDevAnswers(requested) } : {}),
+        },
+      };
     }
   }
 
@@ -227,7 +264,13 @@ export function startMockReading(
   const pool = unseen.length > 0 ? unseen : nonExcluded.length > 0 ? nonExcluded : READING_VARIANTS;
 
   const picked = pool[Math.floor(Math.random() * pool.length)];
-  return { status: 200, body: { variant: toPublicVariant(picked) } };
+  return {
+    status: 200,
+    body: {
+      variant: toPublicVariant(picked),
+      ...(isDeveloper ? { devAnswers: buildDevAnswers(picked) } : {}),
+    },
+  };
 }
 
 export function submitMockReading(body: unknown): CoreResult<MockReadingGradeResult> {

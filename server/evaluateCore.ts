@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { verifySessionForEvaluate } from './schoolCore.js';
+import { recordSiteActivity } from './activityLog.js';
+import { normalizeSessionCode, verifySessionForEvaluate } from './schoolCore.js';
 
 const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
 
@@ -549,7 +550,17 @@ export async function evaluateEssay(
           throw new Error('Empty Gemini response');
         }
         const parsed = parseModelJson(rawText);
-        return { status: 200, body: normalizeScores(parsed) };
+        const normalized = normalizeScores(parsed) as { overallBand?: number };
+        const cleanSession = normalizeSessionCode(body.sessionCode);
+        await recordSiteActivity({
+          category: 'writing_evaluated',
+          action: `Проверено эссе AI (${taskType === 'task1' ? 'Task 1' : 'Task 2'})`,
+          actor: cleanSession ? `Сессия ${cleanSession}` : 'Самостоятельно',
+          sessionCode: cleanSession || 'БЕЗ КОДА',
+          mode: taskType,
+          detail: `${serverWordCount} слов · Band ${typeof normalized?.overallBand === 'number' ? normalized.overallBand.toFixed(1) : '—'}`,
+        });
+        return { status: 200, body: normalized };
       } catch (attemptErr: unknown) {
         lastError = attemptErr;
         const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);

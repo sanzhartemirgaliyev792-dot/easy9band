@@ -201,10 +201,12 @@ export function ExaminationScreen({
   onExit,
   theme,
   onToggleTheme,
+  developerToken = null,
 }: {
   onExit: () => void;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  developerToken?: string | null;
 }) {
   const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
   const activeTheme = theme ?? localTheme;
@@ -827,6 +829,7 @@ export function ExaminationScreen({
           isMock
           theme={activeTheme}
           onToggleTheme={handleToggleTheme}
+          developerToken={developerToken}
           examSession={{
             variantId: state.listeningVariantId,
             endsAt,
@@ -907,6 +910,7 @@ export function ExaminationScreen({
         theme={activeTheme}
         onToggleTheme={handleToggleTheme}
         onExit={onExit}
+        developerToken={developerToken}
         examSession={{
           variantId: state.readingVariantId,
           endsAt,

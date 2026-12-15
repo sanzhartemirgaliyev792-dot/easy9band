@@ -24,6 +24,7 @@ interface ListeningAudioBarProps {
   onToggleContrast: () => void;
   resetSignal: number;
   disabled?: boolean;
+  allowSeek?: boolean;
 }
 
 interface PlayerErrorState {
@@ -80,6 +81,7 @@ export function ListeningAudioBar({
   onToggleContrast,
   resetSignal,
   disabled = false,
+  allowSeek = false,
 }: ListeningAudioBarProps) {
   const isNativeAudio = Boolean(audioSrc);
 
@@ -406,6 +408,39 @@ export function ListeningAudioBar({
     }
   };
 
+  const handleSeekTo = (nextTimeSeconds: number) => {
+    if (!allowSeek || !isReady || error || disabled) return;
+    const maxDuration = duration > 0 ? duration : Math.max(nextTimeSeconds, currentTime);
+    const clamped = Math.max(0, Math.min(maxDuration, nextTimeSeconds));
+    setCurrentTime(clamped);
+    if (hasEnded && duration > 0 && clamped < duration - 0.5) {
+      setHasEnded(false);
+    }
+
+    if (isNativeAudio) {
+      const el = audioRef.current;
+      if (!el) return;
+      try {
+        el.currentTime = clamped;
+      } catch {
+        // ignore seek errors
+      }
+      return;
+    }
+
+    const p = playerRef.current;
+    if (!p) return;
+    try {
+      p.seekTo(clamped, true);
+    } catch {
+      // ignore seek errors
+    }
+  };
+
+  const handleSeekBy = (deltaSeconds: number) => {
+    handleSeekTo(currentTime + deltaSeconds);
+  };
+
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   const statusText = error
@@ -562,19 +597,33 @@ export function ListeningAudioBar({
           </button>
 
           <div className="flex flex-1 items-center gap-3 min-w-0">
-            <div
-              role="progressbar"
-              aria-label="Прогресс воспроизведения аудио"
-              aria-valuemin={0}
-              aria-valuemax={Math.round(duration)}
-              aria-valuenow={Math.round(currentTime)}
-              className={`relative h-2 flex-1 overflow-hidden rounded-full select-none pointer-events-none ${trackBgClass}`}
-            >
-              <div
-                className="h-full rounded-full bg-blue-600 transition-[width] duration-200"
-                style={{ width: `${progressPercent}%` }}
+            {allowSeek ? (
+              <input
+                type="range"
+                min={0}
+                max={Math.max(1, Math.floor(duration || 0))}
+                step={1}
+                disabled={!isReady || Boolean(error) || disabled || duration <= 0}
+                value={Math.min(Math.floor(currentTime), Math.max(1, Math.floor(duration || 0)))}
+                onChange={(e) => handleSeekTo(Number(e.target.value))}
+                aria-label="Перемотка аудио (режим разработчика)"
+                className="h-2 flex-1 accent-amber-500 cursor-pointer disabled:opacity-50"
               />
-            </div>
+            ) : (
+              <div
+                role="progressbar"
+                aria-label="Прогресс воспроизведения аудио"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(duration)}
+                aria-valuenow={Math.round(currentTime)}
+                className={`relative h-2 flex-1 overflow-hidden rounded-full select-none pointer-events-none ${trackBgClass}`}
+              >
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-[width] duration-200"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            )}
 
             <span className={`font-mono-tabular text-xs shrink-0 ${subtleTextClass}`}>
               {formatDuration(currentTime)} / {formatDuration(duration)}
@@ -601,6 +650,42 @@ export function ListeningAudioBar({
             />
           </div>
         </div>
+
+        {allowSeek && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
+              isDark
+                ? 'border-amber-500/30 bg-amber-500/[0.07] text-amber-200'
+                : 'border-amber-300 bg-amber-50/80 text-amber-950'
+            }`}
+          >
+            <span className="font-semibold">Перемотка разработчика</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: '−2м', delta: -120 },
+                { label: '−30с', delta: -30 },
+                { label: '−10с', delta: -10 },
+                { label: '+10с', delta: 10 },
+                { label: '+30с', delta: 30 },
+                { label: '+2м', delta: 120 },
+              ].map((step) => (
+                <button
+                  key={step.label}
+                  type="button"
+                  disabled={!isReady || Boolean(error) || disabled}
+                  onClick={() => handleSeekBy(step.delta)}
+                  className={`rounded-md border px-2 py-1 font-mono-tabular font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? 'border-amber-400/30 bg-black/30 text-amber-200 hover:bg-amber-500/20'
+                      : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100'
+                  }`}
+                >
+                  {step.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Error Banner */}
         {error && (

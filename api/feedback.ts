@@ -14,6 +14,6 @@ export async function POST(request: Request): Promise<Response> {
     'unknown';
   const clientId = request.headers.get('x-client-id') ?? undefined;
 
-  const { status, body: payload } = submitFeedback(body, { clientIp, clientId });
+  const { status, body: payload } = await submitFeedback(body, { clientIp, clientId });
   return Response.json(payload, { status, headers: { 'Cache-Control': 'no-store' } });
 }

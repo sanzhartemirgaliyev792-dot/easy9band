@@ -1,3 +1,5 @@
+import { recordStudentFeedback } from './activityLog.js';
+
 interface FeedbackBody {
   rating?: unknown;
   comment?: unknown;
@@ -18,10 +20,10 @@ function sanitizeText(raw: unknown, maxLen: number): string {
   return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, maxLen);
 }
 
-export function submitFeedback(
+export async function submitFeedback(
   rawBody: unknown,
   meta?: { clientIp?: string; clientId?: string },
-): FeedbackResult {
+): Promise<FeedbackResult> {
   if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
     return { status: 400, body: { error: 'Некорректный формат отзыва.' } };
   }
@@ -60,6 +62,7 @@ export function submitFeedback(
   };
 
   console.info('[STUDENT_FEEDBACK]', JSON.stringify(entry));
+  await recordStudentFeedback({ rating, context, comment });
 
   return { status: 200, body: { ok: true } };
 }

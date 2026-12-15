@@ -13,6 +13,8 @@ interface QuestionGroupViewProps {
   flagged?: Record<number, boolean>;
   onToggleFlag?: (n: number) => void;
   reviewByNumber?: Record<number, { correct: boolean; correctLabel: string }>;
+  devAnswers?: Record<number, { answer: string; label: string }>;
+  showDevAnswers?: boolean;
 }
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -103,6 +105,8 @@ export function QuestionGroupView({
   flagged,
   onToggleFlag,
   reviewByNumber,
+  devAnswers,
+  showDevAnswers = false,
 }: QuestionGroupViewProps) {
   const first = group.questions[0].n;
   const last = group.questions[group.questions.length - 1].n;
@@ -298,6 +302,23 @@ export function QuestionGroupView({
                   {submitted && !ok && (
                     <p className={isLight ? 'text-xs font-medium text-emerald-700' : 'text-xs text-emerald-700 dark:text-emerald-400'}>
                       Правильный ответ: {serverReview ? serverReview.correctLabel : correctAnswerLabel(group, question)}
+                    </p>
+                  )}
+
+                  {showDevAnswers && devAnswers?.[question.n] && (
+                    <p
+                      className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${
+                        isLight
+                          ? 'border-amber-300 bg-amber-50 text-amber-900'
+                          : isDark
+                            ? 'border-amber-500/35 bg-amber-500/12 text-amber-200'
+                            : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/12 dark:text-amber-200'
+                      }`}
+                    >
+                      <span>Ответ (Dev):</span>
+                      <span className="font-mono-tabular font-semibold">
+                        {devAnswers[question.n].label || devAnswers[question.n].answer}
+                      </span>
                     </p>
                   )}
                 </div>

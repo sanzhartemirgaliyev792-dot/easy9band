@@ -20,6 +20,7 @@ import {
   setTargetBand,
   type ProgressModule,
 } from '../lib/progress';
+import type { AuthRole } from '../lib/schoolClient';
 import { TeacherSessionsModal } from './TeacherSessionsModal';
 import { AppButton, AppHeader, PageTransition } from './ui/DesignSystem';
 
@@ -31,6 +32,9 @@ interface HomeScreenProps {
   onStartModule: (module: ModuleTarget) => void;
   onStartSpeaking: () => void;
   onStartExamination: () => void;
+  adminToken: string | null;
+  adminRole: AuthRole | null;
+  onAuthChange: (token: string | null, role: AuthRole | null) => void;
 }
 
 const PROGRESS_MODULES: {
@@ -84,6 +88,9 @@ export function HomeScreen({
   onStartModule,
   onStartSpeaking,
   onStartExamination,
+  adminToken,
+  adminRole,
+  onAuthChange,
 }: HomeScreenProps) {
   const [targetBand, setTargetBandState] = useState<number>(() => getTargetBand());
   const [history, setHistory] = useState(() => getHistory());
@@ -156,7 +163,9 @@ export function HomeScreen({
             onClick={() => setTeacherModalOpen(true)}
           >
             <Users className="h-4 w-4 text-slate-500 dark:text-zinc-400" />
-            <span className="hidden sm:inline">Для учителя</span>
+            <span className="hidden sm:inline">
+              {adminRole === 'developer' ? 'Портал разработчика' : 'Для учителя'}
+            </span>
           </AppButton>
         }
       />
@@ -506,6 +515,15 @@ export function HomeScreen({
       <TeacherSessionsModal
         isOpen={teacherModalOpen}
         onClose={() => setTeacherModalOpen(false)}
+        adminToken={adminToken}
+        adminRole={adminRole}
+        onAuthChange={onAuthChange}
+        onLaunchSection={(target) => {
+          setTeacherModalOpen(false);
+          if (target === 'examination') onStartExamination();
+          else if (target === 'speaking') onStartSpeaking();
+          else onStartModule(target);
+        }}
       />
     </div>
   );

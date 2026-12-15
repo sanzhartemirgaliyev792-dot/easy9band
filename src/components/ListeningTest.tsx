@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
+  EyeOff,
   Flag,
   Loader2,
   Maximize2,
@@ -68,12 +70,18 @@ interface PublicListeningSection {
   groups: QuestionGroup[];
 }
 
+interface DevListeningAnswerHint {
+  answer: string;
+  label: string;
+}
+
 interface ListeningTestProps {
   isMock?: boolean;
   onExit?: () => void;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
   examSession?: ListeningExamSession;
+  developerToken?: string | null;
 }
 
 const TRAINING_STORAGE_KEY = 'easy9band_listening_answers_v2';
@@ -140,6 +148,7 @@ export function ListeningTest({
   theme,
   onToggleTheme,
   examSession,
+  developerToken = null,
 }: ListeningTestProps) {
   const isExam = Boolean(examSession);
   const answerStorageKey = isMock ? MOCK_STORAGE_KEY : TRAINING_STORAGE_KEY;
@@ -148,6 +157,8 @@ export function ListeningTest({
   const [sections, setSections] = useState<PublicListeningSection[]>([]);
   const [videoId, setVideoId] = useState<string>('');
   const [audioSrc, setAudioSrc] = useState<string>('');
+  const [devAnswers, setDevAnswers] = useState<Record<number, DevListeningAnswerHint> | null>(null);
+  const [showDevAnswers, setShowDevAnswers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -220,9 +231,13 @@ export function ListeningTest({
     setLoadError(null);
     const modeParam = isMock ? 'mock' : 'training';
     const variantQuery = isMock && variantId ? `&variantId=${encodeURIComponent(variantId)}` : '';
+    const headers: Record<string, string> | undefined = developerToken
+      ? { Authorization: `Bearer ${developerToken}` }
+      : undefined;
     const loadOnce = async () => {
       const res = await fetch(`/api/listening/start?mode=${modeParam}${variantQuery}`, {
         cache: 'no-store',
+        headers,
       });
       const data = (await res.json().catch(() => null)) as
         | {
@@ -231,6 +246,7 @@ export function ListeningTest({
             videoId?: string;
             audioSrc?: string;
             sections?: PublicListeningSection[];
+            devAnswers?: Record<number, DevListeningAnswerHint>;
             error?: string;
           }
         | null;
@@ -244,6 +260,7 @@ export function ListeningTest({
         sections: data.sections,
         videoId: data.videoId ?? '',
         audioSrc: data.audioSrc ?? '',
+        devAnswers: data.devAnswers ?? null,
       };
     };
     try {
@@ -253,6 +270,7 @@ export function ListeningTest({
         sections: PublicListeningSection[];
         videoId: string;
         audioSrc: string;
+        devAnswers: Record<number, DevListeningAnswerHint> | null;
       };
       try {
         data = await loadOnce();
@@ -263,13 +281,15 @@ export function ListeningTest({
       setSections(data.sections);
       setVideoId(data.videoId);
       setAudioSrc(data.audioSrc);
+      setDevAnswers(data.devAnswers);
+      if (!data.devAnswers) setShowDevAnswers(false);
       if (data.variantTitle) setVariantTitle(data.variantTitle);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Ошибка загрузки.');
     } finally {
       setLoading(false);
     }
-  }, [isMock, variantId]);
+  }, [isMock, variantId, developerToken]);
 
   useEffect(() => {
     void fetchSections();
@@ -784,6 +804,21 @@ export function ListeningTest({
               </div>
             )}
 
+            {developerToken && devAnswers && (
+              <button
+                type="button"
+                onClick={() => setShowDevAnswers((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  showDevAnswers
+                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                    : secondaryBtnCls
+                }`}
+              >
+                {showDevAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                <span>Ответы (Dev)</span>
+              </button>
+            )}
+
             {!isExam && (!isMock || submitted) && (
               <AppButton variant="secondary" size="sm" onClick={handleReset}>
                 <RotateCcw className="h-4 w-4" />
@@ -854,6 +889,7 @@ export function ListeningTest({
           onToggleContrast={toggleContrast}
           resetSignal={resetSignal}
           disabled={submitted}
+          allowSeek={Boolean(developerToken)}
         />
 
         {/* Workspace */}
@@ -915,6 +951,8 @@ export function ListeningTest({
                   flagged={flagged}
                   onToggleFlag={toggleFlag}
                   reviewByNumber={reviewByNumber}
+                  devAnswers={developerToken ? (devAnswers ?? undefined) : undefined}
+                  showDevAnswers={Boolean(developerToken && showDevAnswers)}
                 />
               ))}
             </div>

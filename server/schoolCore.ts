@@ -2,6 +2,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  getKvConfig,
+  getStorageStatus,
+  kvCommand,
+  kvPipeline,
+  recordSiteActivity,
+  type StorageStatus,
+} from './activityLog.js';
+
+export { getKvConfig, getStorageStatus, kvCommand, kvPipeline, type StorageStatus };
 
 export interface SchoolSession {
   code: string;
@@ -61,16 +71,15 @@ export interface SchoolResultRecord {
   };
 }
 
-export interface StorageStatus {
-  mode: 'external-kv' | 'local-file' | 'tmp-fallback';
-  persistent: boolean;
-  warning: string | null;
-}
+export type AuthRole = 'teacher' | 'developer';
+
+export const PUBLIC_SESSION_BUCKET = '__PUBLIC__';
 
 interface SchoolStoreData {
   sessions: SchoolSession[];
   results: SchoolResultRecord[];
   settings: SchoolSettings;
+  developerKeyHash?: string;
 }
 
 // Legacy v1 single-blob key (read-only migration source)
@@ -82,6 +91,8 @@ const EVAL_COUNTS_HASH_KEY = 'easy9band:eval_counts:v2';
 const SETTINGS_KEY = 'easy9band:settings:v2';
 const RESULT_SESSIONS_SET_KEY = 'easy9band:result_sessions:v2';
 const RESULTS_HASH_PREFIX = 'easy9band:results:v2:';
+const PUBLIC_RESULTS_KV_KEY = 'easy9band:public_results:v2';
+const DEV_KEY_HASH_KV_KEY = 'easy9band:dev_key_hash:v1';
 const MIGRATED_FLAG_KEY = 'easy9band:migrated_v2:flag';
 
 const MAX_LOCAL_RESULTS = 10_000;
@@ -92,6 +103,7 @@ let writeQueue: Promise<unknown> = Promise.resolve();
 let v2MigrationChecked = false;
 
 function resultsHashKey(sessionCode: string): string {
+  if (sessionCode === PUBLIC_SESSION_BUCKET) return PUBLIC_RESULTS_KV_KEY;
   return `${RESULTS_HASH_PREFIX}${sessionCode}`;
 }
 
@@ -105,63 +117,7 @@ function createDefaultStore(): SchoolStoreData {
   };
 }
 
-export function getKvConfig(): { url: string; token: string } | null {
-  const url =
-    process.env.KV_REST_API_URL?.trim() ||
-    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
-    '';
-  const token =
-    process.env.KV_REST_API_TOKEN?.trim() ||
-    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
-    '';
-  if (url && token) return { url: url.replace(/\/+$/, ''), token };
-  return null;
-}
 
-async function kvCommand<T = unknown>(
-  kv: { url: string; token: string },
-  command: (string | number)[],
-): Promise<T | null> {
-  const res = await fetch(kv.url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${kv.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(command),
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`KV command ${command[0]} failed with HTTP ${res.status}`);
-  }
-  const json = (await res.json()) as { result?: T; error?: string };
-  if (json.error) {
-    throw new Error(`KV command ${command[0]} error: ${json.error}`);
-  }
-  return json.result ?? null;
-}
-
-async function kvPipeline(
-  kv: { url: string; token: string },
-  commands: (string | number)[][],
-): Promise<unknown[]> {
-  if (commands.length === 0) return [];
-  const res = await fetch(`${kv.url}/pipeline`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${kv.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(commands),
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`KV pipeline failed with HTTP ${res.status}`);
-  }
-  const json = (await res.json()) as { result?: unknown; error?: string }[];
-  if (!Array.isArray(json)) return [];
-  return json.map((item) => item?.result ?? null);
-}
 
 function parseHashResult(raw: unknown): Map<string, string> {
   const map = new Map<string, string>();
@@ -284,35 +240,11 @@ function isVercelRuntime(): boolean {
   return Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME);
 }
 
-function getFallbackFilePath(): string {
+export function getFallbackFilePath(): string {
   if (isVercelRuntime()) {
     return path.join(os.tmpdir(), 'easy9band-school-store.json');
   }
   return path.join(process.cwd(), '.easy9band-data', 'school-store.json');
-}
-
-export function getStorageStatus(): StorageStatus {
-  if (getKvConfig()) {
-    return {
-      mode: 'external-kv',
-      persistent: true,
-      warning: null,
-    };
-  }
-  if (isVercelRuntime()) {
-    return {
-      mode: 'tmp-fallback',
-      persistent: false,
-      warning:
-        'Внешняя база данных не подключена: используется временное локальное хранилище serverless-инстанса (/tmp). Данные могут сбрасываться при холодном старте — для постоянной работы на Vercel подключите Upstash Redis / Vercel KV.',
-    };
-  }
-  return {
-    mode: 'local-file',
-    persistent: false,
-    warning:
-      'Внешняя база данных не подключена: используется локальный JSON-файл на сервере. Для облачного деплоя на Vercel подключите Upstash Redis / Vercel KV (KV_REST_API_URL и KV_REST_API_TOKEN).',
-  };
 }
 
 function sanitizeLoadedStore(raw: unknown): SchoolStoreData {
@@ -324,6 +256,9 @@ function sanitizeLoadedStore(raw: unknown): SchoolStoreData {
     settings: {
       requireSessionCodeForEvaluate: Boolean(obj.settings?.requireSessionCodeForEvaluate),
     },
+    ...(typeof obj.developerKeyHash === 'string' && obj.developerKeyHash.length > 0
+      ? { developerKeyHash: obj.developerKeyHash }
+      : {}),
   };
 }
 
@@ -449,12 +384,23 @@ function isPinConfigured(): boolean {
   return Boolean(process.env.SESSION_ADMIN_PIN?.trim());
 }
 
+function isEnvDeveloperKeyConfigured(): boolean {
+  return Boolean(process.env.DEVELOPER_SECRET_KEY?.trim());
+}
+
 function isDevModeAllowed(): boolean {
   return !isPinConfigured() && process.env.NODE_ENV !== 'production';
 }
 
 function getSigningSecret(): string {
-  return process.env.SESSION_ADMIN_PIN?.trim() || DEV_EPHEMERAL_SECRET;
+  const explicit =
+    process.env.DEVELOPER_SECRET_KEY?.trim() || process.env.SESSION_ADMIN_PIN?.trim();
+  if (explicit) return explicit;
+  const kvToken = getKvConfig()?.token;
+  if (kvToken) {
+    return crypto.createHmac('sha256', kvToken).update('easy9band:signing:v1').digest('hex');
+  }
+  return DEV_EPHEMERAL_SECRET;
 }
 
 function timingSafeEqualString(a: string, b: string): boolean {
@@ -463,10 +409,75 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-function issueAdminToken(): string {
+function hashDeveloperSecret(secret: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyDeveloperSecretHash(secret: string, encodedHash: string): boolean {
+  const parts = encodedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, storedHex] = parts;
+  if (!salt || !storedHex) return false;
+  try {
+    const derived = crypto.scryptSync(secret, salt, 64);
+    const stored = Buffer.from(storedHex, 'hex');
+    if (derived.length !== stored.length) return false;
+    return crypto.timingSafeEqual(derived, stored);
+  } catch {
+    return false;
+  }
+}
+
+async function readClaimedDeveloperKeyHash(): Promise<string | null> {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const val = await kvCommand<string | null>(kv, ['GET', DEV_KEY_HASH_KV_KEY]);
+      if (typeof val === 'string' && val.startsWith('scrypt:')) return val;
+      return null;
+    } catch (err) {
+      console.warn('KV dev key hash lookup failed, falling back to local:', err);
+    }
+  }
+  const store = await readLocalStore();
+  return typeof store.developerKeyHash === 'string' && store.developerKeyHash.startsWith('scrypt:')
+    ? store.developerKeyHash
+    : null;
+}
+
+async function isDeveloperKeyConfiguredAsync(): Promise<{
+  configured: boolean;
+  claimAvailable: boolean;
+  claimedHash: string | null;
+}> {
+  if (isEnvDeveloperKeyConfigured()) {
+    return { configured: true, claimAvailable: false, claimedHash: null };
+  }
+  const claimedHash = await readClaimedDeveloperKeyHash();
+  return {
+    configured: Boolean(claimedHash),
+    claimAvailable: !claimedHash,
+    claimedHash,
+  };
+}
+
+async function verifyDeveloperSecretAsync(candidate: string): Promise<boolean> {
+  if (!candidate) return false;
+  const envKey = process.env.DEVELOPER_SECRET_KEY?.trim();
+  if (envKey) {
+    return timingSafeEqualString(candidate, envKey);
+  }
+  const claimedHash = await readClaimedDeveloperKeyHash();
+  if (!claimedHash) return false;
+  return verifyDeveloperSecretHash(candidate, claimedHash);
+}
+
+function issueAuthToken(role: AuthRole): string {
   const payload = Buffer.from(
     JSON.stringify({
-      role: 'teacher',
+      role,
       exp: Date.now() + 12 * 60 * 60 * 1000,
     }),
   ).toString('base64url');
@@ -477,30 +488,42 @@ function issueAdminToken(): string {
   return `${payload}.${sig}`;
 }
 
-export function verifyAdminAuth(authHeader?: string | null): boolean {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
-  if (!isPinConfigured() && !isDevModeAllowed()) return false;
+export function verifyAuthRole(authHeader?: string | null): AuthRole | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   const parts = token.split('.');
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
   const [payloadB64, sigB64] = parts;
-  if (!payloadB64 || !sigB64) return false;
+  if (!payloadB64 || !sigB64) return null;
 
   const expectedSig = crypto
     .createHmac('sha256', getSigningSecret())
     .update(payloadB64)
     .digest('base64url');
-  if (!timingSafeEqualString(sigB64, expectedSig)) return false;
+  if (!timingSafeEqualString(sigB64, expectedSig)) return null;
 
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
       role?: string;
       exp?: number;
     };
-    return parsed.role === 'teacher' && typeof parsed.exp === 'number' && parsed.exp > Date.now();
+    if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
+    if (parsed.role === 'developer') return 'developer';
+    if (parsed.role === 'teacher' && (isPinConfigured() || isDevModeAllowed())) {
+      return 'teacher';
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function verifyAdminAuth(authHeader?: string | null): boolean {
+  return verifyAuthRole(authHeader) !== null;
+}
+
+export function verifyDeveloperAuth(authHeader?: string | null): boolean {
+  return verifyAuthRole(authHeader) === 'developer';
 }
 
 export async function handleSessionsGet(
@@ -510,11 +533,14 @@ export async function handleSessionsGet(
   const storageStatus = getStorageStatus();
 
   if (query.action === 'auth-status') {
+    const devStatus = await isDeveloperKeyConfiguredAsync();
     return {
       status: 200,
       body: {
         pinConfigured: isPinConfigured(),
         devMode: isDevModeAllowed(),
+        developerKeyConfigured: devStatus.configured,
+        developerClaimAvailable: devStatus.claimAvailable,
         storageStatus,
       },
     };
@@ -703,18 +729,107 @@ export async function handleSessionsPost(
   const body = rawBody as Record<string, unknown>;
   const action = typeof body.action === 'string' ? body.action : '';
 
+  if (action === 'claim-developer-key') {
+    const storageStatus = getStorageStatus();
+    if (isEnvDeveloperKeyConfigured()) {
+      return {
+        status: 409,
+        body: { error: 'Секретный ключ разработчика уже задан в переменных окружения сервера.' },
+      };
+    }
+
+    const secret = typeof body.secret === 'string' ? body.secret.trim() : '';
+    if (secret.length < 8 || secret.length > 128) {
+      return {
+        status: 400,
+        body: { error: 'Секретный ключ разработчика должен содержать от 8 до 128 символов.' },
+      };
+    }
+
+    const pinEnv = process.env.SESSION_ADMIN_PIN?.trim() ?? '';
+    if (pinEnv && timingSafeEqualString(secret, pinEnv)) {
+      return {
+        status: 400,
+        body: { error: 'Ключ разработчика не должен совпадать с PIN-кодом организатора.' },
+      };
+    }
+
+    const hashed = hashDeveloperSecret(secret);
+    const kv = getKvConfig();
+    if (kv) {
+      try {
+        const created = await kvCommand<number>(kv, ['SETNX', DEV_KEY_HASH_KV_KEY, hashed]);
+        if (created === 0) {
+          return {
+            status: 409,
+            body: { error: 'Ключ разработчика уже был задан ранее. Введите его для входа.' },
+          };
+        }
+        return {
+          status: 201,
+          body: {
+            token: issueAuthToken('developer'),
+            role: 'developer' as AuthRole,
+            devMode: false,
+            storageStatus,
+          },
+        };
+      } catch (err) {
+        console.warn('KV claim developer key failed, falling back to local store:', err);
+      }
+    }
+
+    return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
+      if (store.developerKeyHash) {
+        return {
+          result: {
+            status: 409,
+            body: { error: 'Ключ разработчика уже был задан ранее. Введите его для входа.' },
+          },
+        };
+      }
+      store.developerKeyHash = hashed;
+      return {
+        nextStore: store,
+        result: {
+          status: 201,
+          body: {
+            token: issueAuthToken('developer'),
+            role: 'developer' as AuthRole,
+            devMode: false,
+            storageStatus,
+          },
+        },
+      };
+    });
+  }
+
   if (action === 'login') {
     const storageStatus = getStorageStatus();
+    const givenPin = typeof body.pin === 'string' ? body.pin.trim() : '';
+
+    if (givenPin && (await verifyDeveloperSecretAsync(givenPin))) {
+      return {
+        status: 200,
+        body: {
+          token: issueAuthToken('developer'),
+          role: 'developer' as AuthRole,
+          devMode: false,
+          storageStatus,
+        },
+      };
+    }
+
     if (isPinConfigured()) {
       const expectedPin = process.env.SESSION_ADMIN_PIN?.trim() ?? '';
-      const givenPin = typeof body.pin === 'string' ? body.pin.trim() : '';
       if (!givenPin || !timingSafeEqualString(givenPin, expectedPin)) {
-        return { status: 401, body: { error: 'Неверный PIN-код организатора.' } };
+        return { status: 401, body: { error: 'Неверный PIN-код или ключ разработчика.' } };
       }
       return {
         status: 200,
         body: {
-          token: issueAdminToken(),
+          token: issueAuthToken('teacher'),
+          role: 'teacher' as AuthRole,
           devMode: false,
           storageStatus,
         },
@@ -722,10 +837,14 @@ export async function handleSessionsPost(
     }
 
     if (isDevModeAllowed()) {
+      if (givenPin) {
+        return { status: 401, body: { error: 'Неверный ключ разработчика.' } };
+      }
       return {
         status: 200,
         body: {
-          token: issueAdminToken(),
+          token: issueAuthToken('teacher'),
+          role: 'teacher' as AuthRole,
           devMode: true,
           storageStatus,
         },
@@ -741,7 +860,8 @@ export async function handleSessionsPost(
     };
   }
 
-  if (!verifyAdminAuth(authHeader)) {
+  const actorRole = verifyAuthRole(authHeader);
+  if (!actorRole) {
     return { status: 401, body: { error: 'Сессия организатора истекла или не подтверждена.' } };
   }
 
@@ -802,6 +922,13 @@ export async function handleSessionsPost(
           return { status: 409, body: { error: `Код сессии «${code}» уже существует.` } };
         }
         invalidateSessionCodeCache();
+        void recordSiteActivity({
+          category: 'session_action',
+          action: 'Создана сессия',
+          actor: actorRole === 'developer' ? 'Разработчик' : 'Преподаватель',
+          sessionCode: code,
+          detail: `${schoolName}${maxEvaluations ? ` (лимит эссе: ${maxEvaluations})` : ''}`,
+        });
         return {
           status: 201,
           body: { session: { ...session, resultsCount: 0 }, storageStatus: getStorageStatus() },
@@ -835,6 +962,13 @@ export async function handleSessionsPost(
         createdAt: new Date().toISOString(),
       };
       store.sessions.unshift(session);
+      void recordSiteActivity({
+        category: 'session_action',
+        action: 'Создана сессия',
+        actor: actorRole === 'developer' ? 'Разработчик' : 'Преподаватель',
+        sessionCode: code,
+        detail: `${schoolName}${maxEvaluations ? ` (лимит эссе: ${maxEvaluations})` : ''}`,
+      });
       return {
         nextStore: store,
         result: {
@@ -923,6 +1057,13 @@ export async function handleSessionsPost(
         }
         await kvPipeline(kv, cmds);
         invalidateSessionCodeCache();
+        void recordSiteActivity({
+          category: 'session_action',
+          action: 'Удалена сессия',
+          actor: actorRole === 'developer' ? 'Разработчик' : 'Преподаватель',
+          sessionCode: code,
+          detail: deleteResults ? `Удалено результатов: ${deletedResultsCount}` : 'Результаты оставлены в архиве',
+        });
         return {
           status: 200,
           body: { ok: true, deletedResultsCount, storageStatus: getStorageStatus() },
@@ -1182,13 +1323,9 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
   const studentGroup =
     typeof body.studentGroup === 'string' ? body.studentGroup.trim().slice(0, 80) : '';
   const sessionCode = normalizeSessionCode(body.sessionCode);
-  if (!sessionCode) {
-    // Самостоятельные прохождения без кода сессии не записываются в школьный журнал преподавателя
-    return {
-      status: 200,
-      body: { ok: true, skipped: true, storageStatus: getStorageStatus() },
-    };
-  }
+  const isPublicSubmission = !sessionCode;
+  const bucketKey = isPublicSubmission ? PUBLIC_SESSION_BUCKET : sessionCode;
+  const storedSessionCode = isPublicSubmission ? 'БЕЗ КОДА' : sessionCode;
   const dedupeKey =
     typeof body.dedupeKey === 'string' ? body.dedupeKey.trim().slice(0, 120) : '';
 
@@ -1219,7 +1356,7 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
     dedupeKey,
     studentName,
     studentGroup,
-    sessionCode,
+    sessionCode: storedSessionCode,
     mode,
     completedAt:
       typeof body.completedAt === 'string' && !Number.isNaN(Date.parse(body.completedAt))
@@ -1284,7 +1421,7 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
   if (kv) {
     try {
       await ensureKvMigrated(kv);
-      const hashKey = resultsHashKey(sessionCode);
+      const hashKey = resultsHashKey(bucketKey);
       const fieldKey = record.dedupeKey || record.id;
 
       let finalRecord = record;
@@ -1298,11 +1435,21 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
         }
       }
 
-      // Atomic per-record write inside session hash — zero overwrite risk for 200+ concurrent submissions
-      await kvPipeline(kv, [
-        ['HSET', hashKey, fieldKey, JSON.stringify(finalRecord)],
-        ['SADD', RESULT_SESSIONS_SET_KEY, sessionCode],
-      ]);
+      // Atomic per-record write inside session hash (never add __PUBLIC__ to teacher RESULT_SESSIONS_SET_KEY)
+      const cmds: (string | number)[][] = [['HSET', hashKey, fieldKey, JSON.stringify(finalRecord)]];
+      if (!isPublicSubmission) {
+        cmds.push(['SADD', RESULT_SESSIONS_SET_KEY, sessionCode]);
+      }
+      await kvPipeline(kv, cmds);
+
+      void recordSiteActivity({
+        category: 'result_submitted',
+        action: updated ? `Обновлён результат (${mode})` : `Сдан тест (${mode})`,
+        actor: studentName,
+        sessionCode: storedSessionCode,
+        mode,
+        detail: `Band ${finalRecord.bands.overall.toFixed(1)} · ${finalRecord.summary.summaryText || mode}`,
+      });
 
       return {
         status: updated ? 200 : 201,
@@ -1319,15 +1466,26 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
   }
 
   return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
+    const matchBucket = (r: SchoolResultRecord) =>
+      isPublicSubmission
+        ? !normalizeSessionCode(r.sessionCode)
+        : normalizeSessionCode(r.sessionCode) === sessionCode;
+
     if (record.dedupeKey) {
       const existingIdx = store.results.findIndex(
-        (r) =>
-          r.dedupeKey === record.dedupeKey &&
-          normalizeSessionCode(r.sessionCode) === sessionCode,
+        (r) => r.dedupeKey === record.dedupeKey && matchBucket(r),
       );
       if (existingIdx >= 0) {
         const merged = mergeUpsertRecord(store.results[existingIdx], record);
         store.results[existingIdx] = merged;
+        void recordSiteActivity({
+          category: 'result_submitted',
+          action: `Обновлён результат (${mode})`,
+          actor: studentName,
+          sessionCode: storedSessionCode,
+          mode,
+          detail: `Band ${merged.bands.overall.toFixed(1)} · ${merged.summary.summaryText || mode}`,
+        });
         return {
           nextStore: store,
           result: {
@@ -1342,6 +1500,15 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
     if (store.results.length > MAX_LOCAL_RESULTS) {
       store.results = store.results.slice(0, MAX_LOCAL_RESULTS);
     }
+
+    void recordSiteActivity({
+      category: 'result_submitted',
+      action: `Сдан тест (${mode})`,
+      actor: studentName,
+      sessionCode: storedSessionCode,
+      mode,
+      detail: `Band ${record.bands.overall.toFixed(1)} · ${record.summary.summaryText || mode}`,
+    });
 
     return {
       nextStore: store,
@@ -1406,12 +1573,20 @@ export async function handleResultsDelete(
   query: { id?: string | null; sessionCode?: string | null },
   authHeader?: string | null,
 ): Promise<{ status: number; body: unknown }> {
-  if (!verifyAdminAuth(authHeader)) {
+  const actorRole = verifyAuthRole(authHeader);
+  if (!actorRole) {
     return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
   }
 
   const resultId = typeof query.id === 'string' ? query.id.trim().slice(0, 100) : '';
-  const sessionCode = normalizeSessionCode(query.sessionCode);
+  const rawSessionParam = typeof query.sessionCode === 'string' ? query.sessionCode.trim() : '';
+  const targetsPublicBucket =
+    rawSessionParam === PUBLIC_SESSION_BUCKET || rawSessionParam.toUpperCase() === 'БЕЗ КОДА';
+  const sessionCode = targetsPublicBucket ? PUBLIC_SESSION_BUCKET : normalizeSessionCode(rawSessionParam);
+
+  if (targetsPublicBucket && actorRole !== 'developer') {
+    return { status: 403, body: { error: 'Доступно только в режиме разработчика.' } };
+  }
 
   if (!resultId && !sessionCode) {
     return {
@@ -1438,6 +1613,9 @@ export async function handleResultsDelete(
               const norm = normalizeSessionCode(m);
               if (norm) codesToSearch.push(norm);
             }
+          }
+          if (actorRole === 'developer') {
+            codesToSearch.push(PUBLIC_SESSION_BUCKET);
           }
         }
 
@@ -1466,10 +1644,11 @@ export async function handleResultsDelete(
         if (!count) {
           return { status: 404, body: { error: 'Результаты для удаления не найдены.' } };
         }
-        await kvPipeline(kv, [
-          ['DEL', hashKey],
-          ['SREM', RESULT_SESSIONS_SET_KEY, sessionCode],
-        ]);
+        const cmds: (string | number)[][] = [['DEL', hashKey]];
+        if (sessionCode !== PUBLIC_SESSION_BUCKET) {
+          cmds.push(['SREM', RESULT_SESSIONS_SET_KEY, sessionCode]);
+        }
+        await kvPipeline(kv, cmds);
         return {
           status: 200,
           body: { ok: true, deletedCount: count, storageStatus: getStorageStatus() },
@@ -1484,6 +1663,8 @@ export async function handleResultsDelete(
     const prevLen = store.results.length;
     if (resultId) {
       store.results = store.results.filter((r) => r.id !== resultId);
+    } else if (sessionCode === PUBLIC_SESSION_BUCKET) {
+      store.results = store.results.filter((r) => Boolean(normalizeSessionCode(r.sessionCode)));
     } else if (sessionCode) {
       store.results = store.results.filter(
         (r) => normalizeSessionCode(r.sessionCode) !== sessionCode,
@@ -1505,4 +1686,147 @@ export async function handleResultsDelete(
       },
     };
   });
+}
+
+export async function readAllDeveloperSessionsAndResults(): Promise<{
+  sessions: (SchoolSession & { resultsCount: number; lastResultAt?: string })[];
+  archivedSessions: ArchivedSessionSummary[];
+  allResults: SchoolResultRecord[];
+  storageStatus: StorageStatus;
+}> {
+  const storageStatus = getStorageStatus();
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const { sessions } = await readKvSessionsWithCounts(kv);
+      const resultSessionCodesRaw = await kvCommand<string[] | null>(kv, [
+        'SMEMBERS',
+        RESULT_SESSIONS_SET_KEY,
+      ]);
+      const allCodes = new Set<string>(sessions.map((s) => s.code));
+      if (Array.isArray(resultSessionCodesRaw)) {
+        for (const c of resultSessionCodesRaw) {
+          const norm = normalizeSessionCode(c);
+          if (norm) allCodes.add(norm);
+        }
+      }
+
+      const codeList = Array.from(allCodes);
+      const hashKeysToFetch = [
+        ...codeList.map((c) => resultsHashKey(c)),
+        PUBLIC_RESULTS_KV_KEY,
+      ];
+      const pipeResults = await kvPipeline(
+        kv,
+        hashKeysToFetch.map((k) => ['HVALS', k]),
+      );
+
+      const allResults: SchoolResultRecord[] = [];
+      const counts = new Map<string, number>();
+      const lastResultMap = new Map<string, string>();
+
+      for (let i = 0; i < codeList.length; i++) {
+        const code = codeList[i];
+        const rawVals = pipeResults[i];
+        if (!Array.isArray(rawVals) || rawVals.length === 0) continue;
+        let count = 0;
+        let latestIso = '';
+        let latestTs = 0;
+        for (const rv of rawVals) {
+          const rec = parseJsonSafe<SchoolResultRecord>(typeof rv === 'string' ? rv : null);
+          if (!rec || typeof rec.id !== 'string') continue;
+          allResults.push(rec);
+          count += 1;
+          const ts = Date.parse(rec.completedAt);
+          if (!Number.isNaN(ts) && ts > latestTs) {
+            latestTs = ts;
+            latestIso = rec.completedAt;
+          }
+        }
+        if (count > 0) {
+          counts.set(code, count);
+          if (latestIso) lastResultMap.set(code, latestIso);
+        }
+      }
+
+      const publicVals = pipeResults[codeList.length];
+      if (Array.isArray(publicVals)) {
+        for (const rv of publicVals) {
+          const rec = parseJsonSafe<SchoolResultRecord>(typeof rv === 'string' ? rv : null);
+          if (rec && typeof rec.id === 'string') {
+            allResults.push({ ...rec, sessionCode: rec.sessionCode || 'БЕЗ КОДА' });
+          }
+        }
+      }
+
+      allResults.sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+
+      const sessionCodeSet = new Set(sessions.map((s) => s.code));
+      const archivedSessions: ArchivedSessionSummary[] = [];
+      for (const [code, resultsCount] of counts.entries()) {
+        if (!sessionCodeSet.has(code)) {
+          archivedSessions.push({
+            code,
+            resultsCount,
+            lastResultAt: lastResultMap.get(code) ?? new Date().toISOString(),
+          });
+        }
+      }
+      archivedSessions.sort((a, b) => Date.parse(b.lastResultAt) - Date.parse(a.lastResultAt));
+
+      return {
+        sessions: sessions.map((s) => ({
+          ...s,
+          resultsCount: counts.get(s.code) ?? 0,
+          lastResultAt: lastResultMap.get(s.code),
+        })),
+        archivedSessions,
+        allResults,
+        storageStatus,
+      };
+    } catch (err) {
+      console.warn('KV readAllDeveloperSessionsAndResults failed, falling back to local:', err);
+    }
+  }
+
+  const store = await readLocalStore();
+  const counts = new Map<string, number>();
+  const lastResultMap = new Map<string, string>();
+  const allResults = store.results
+    .map((r) => ({ ...r, sessionCode: r.sessionCode || 'БЕЗ КОДА' }))
+    .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
+
+  for (const r of allResults) {
+    const code = normalizeSessionCode(r.sessionCode);
+    if (!code) continue;
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+    const prevLast = lastResultMap.get(code);
+    if (!prevLast || Date.parse(r.completedAt) > Date.parse(prevLast)) {
+      lastResultMap.set(code, r.completedAt);
+    }
+  }
+
+  const sessionCodeSet = new Set(store.sessions.map((s) => s.code));
+  const archivedSessions: ArchivedSessionSummary[] = [];
+  for (const [code, resultsCount] of counts.entries()) {
+    if (!sessionCodeSet.has(code)) {
+      archivedSessions.push({
+        code,
+        resultsCount,
+        lastResultAt: lastResultMap.get(code) ?? new Date().toISOString(),
+      });
+    }
+  }
+  archivedSessions.sort((a, b) => Date.parse(b.lastResultAt) - Date.parse(a.lastResultAt));
+
+  return {
+    sessions: store.sessions.map((s) => ({
+      ...s,
+      resultsCount: counts.get(s.code) ?? 0,
+      lastResultAt: lastResultMap.get(s.code),
+    })),
+    archivedSessions,
+    allResults,
+    storageStatus,
+  };
 }

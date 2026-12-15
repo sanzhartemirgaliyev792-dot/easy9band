@@ -12,6 +12,7 @@ export async function GET(request: Request): Promise<Response> {
         .filter(Boolean)
     : [];
 
-  const { status, body } = startMockReading(excludeId, variantId, seenIds);
+  const authHeader = request.headers.get('authorization');
+  const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader);
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }

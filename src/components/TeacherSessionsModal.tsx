@@ -9,28 +9,37 @@ import {
   Clock,
   Copy,
   Download,
+  Eye,
   Headphones,
   History,
   KeyRound,
   Lock,
   LockOpen,
   LogOut,
+  MessageSquare,
+  Mic,
   PauseCircle,
   PenTool,
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
+  Star,
   Table2,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import {
+  claimDeveloperKey,
+  clearDeveloperEvents,
   createTeacherSession,
   deleteTeacherResult,
   deleteTeacherSession,
   deleteTeacherSessionResults,
   downloadResultsCsv,
+  fetchDeveloperAnswers,
+  fetchDeveloperOverview,
   fetchTeacherAuthStatus,
   fetchTeacherLiveProgress,
   fetchTeacherResults,
@@ -38,18 +47,34 @@ import {
   loginTeacherAdmin,
   toggleTeacherSession,
   type ArchivedSessionSummary,
+  type AuthRole,
+  type DeveloperAnswersResponse,
+  type FeedbackRecord,
   type LiveStudentProgress,
   type LiveTestStage,
   type SchoolResultRecord,
   type SchoolSessionView,
+  type SiteActivityCategory,
+  type SiteActivityEvent,
   type StorageStatus,
 } from '../lib/schoolClient';
 import { formatBandValue } from '../lib/progress';
 import { AppButton, EmptyState } from './ui/DesignSystem';
 
+export type LaunchSectionTarget =
+  | 'examination'
+  | 'listening'
+  | 'reading'
+  | 'writing'
+  | 'speaking';
+
 interface TeacherSessionsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  adminToken: string | null;
+  adminRole: AuthRole | null;
+  onAuthChange: (token: string | null, role: AuthRole | null) => void;
+  onLaunchSection?: (target: LaunchSectionTarget) => void;
 }
 
 interface HistorySessionItem {
@@ -135,26 +160,69 @@ function formatRelativeAgo(ageMs: number): string {
   return `${min} мин назад`;
 }
 
+const ACTIVITY_CATEGORY_LABELS: Record<SiteActivityCategory, string> = {
+  test_start: 'Старт / этап',
+  result_submitted: 'Результат',
+  writing_evaluated: 'Оценка эссе',
+  feedback_submitted: 'Отзыв',
+  session_action: 'Сессия',
+};
+
+const ACTIVITY_CATEGORY_BADGES: Record<SiteActivityCategory, string> = {
+  test_start: 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-200',
+  result_submitted: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200',
+  writing_evaluated: 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200',
+  feedback_submitted: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200',
+  session_action: 'border-slate-300 bg-slate-100 text-slate-800 dark:border-white/[0.14] dark:bg-white/[0.06] dark:text-zinc-200',
+};
+
 const LIVE_POLL_INTERVAL_MS = 15_000;
 const STALE_CONNECTION_MS = 2.5 * 60 * 1000;
 
-export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalProps) {
-  // Keep admin token strictly in React memory (never persisted in localStorage)
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+export function TeacherSessionsModal({
+  isOpen,
+  onClose,
+  adminToken,
+  adminRole,
+  onAuthChange,
+  onLaunchSection,
+}: TeacherSessionsModalProps) {
+  const isDeveloper = adminRole === 'developer';
+
   const [authStatus, setAuthStatus] = useState<{
     pinConfigured: boolean;
     devMode: boolean;
+    developerKeyConfigured: boolean;
+    developerClaimAvailable: boolean;
     storageStatus: StorageStatus;
   } | null>(null);
   const [pinInput, setPinInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showClaimForm, setShowClaimForm] = useState(false);
+  const [claimSecretInput, setClaimSecretInput] = useState('');
+  const [claimLoading, setClaimLoading] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history'>('sessions');
+  const [devTab, setDevTab] = useState<
+    'events' | 'live' | 'results' | 'sessions' | 'feedbacks' | 'answers'
+  >('events');
   const [sessions, setSessions] = useState<SchoolSessionView[]>([]);
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSessionSummary[]>([]);
   const [results, setResults] = useState<SchoolResultRecord[]>([]);
   const [liveParticipants, setLiveParticipants] = useState<LiveStudentProgress[]>([]);
+  const [siteEvents, setSiteEvents] = useState<SiteActivityEvent[]>([]);
+  const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([]);
+  const [devAnswers, setDevAnswers] = useState<DeveloperAnswersResponse | null>(null);
+  const [loadingDevAnswers, setLoadingDevAnswers] = useState(false);
+  const [answersSection, setAnswersSection] = useState<'listening' | 'reading'>('listening');
+  const [selectedListeningVariantId, setSelectedListeningVariantId] = useState('v1');
+  const [selectedReadingVariantId, setSelectedReadingVariantId] = useState('v1');
+  const [eventsCategoryFilter, setEventsCategoryFilter] = useState<'all' | SiteActivityCategory>('all');
+  const [eventsQuery, setEventsQuery] = useState('');
+  const [devResultsCodeFilter, setDevResultsCodeFilter] = useState<string>('ALL');
+
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
@@ -170,7 +238,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   const [creating, setCreating] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  // Selected session code for strictly-scoped Results & History view
+  // Selected session code for strictly-scoped Results & History view (teacher mode)
   const [selectedSessionCode, setSelectedSessionCode] = useState<string>('');
   const [codeSearchInput, setCodeSearchInput] = useState<string>('');
 
@@ -260,22 +328,53 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
       if (!q) return true;
       return (
         p.studentName.toLowerCase().includes(q) ||
-        p.studentGroup.toLowerCase().includes(q)
+        p.studentGroup.toLowerCase().includes(q) ||
+        p.sessionCode.toLowerCase().includes(q)
       );
     });
   }, [liveParticipants, liveQuery, liveStageFilter]);
 
+  const devSessionCodes = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of results) {
+      set.add(r.sessionCode || 'БЕЗ КОДА');
+    }
+    return Array.from(set).sort((a, b) => {
+      if (a === 'БЕЗ КОДА') return 1;
+      if (b === 'БЕЗ КОДА') return -1;
+      return a.localeCompare(b);
+    });
+  }, [results]);
+
   const filteredResults = useMemo(() => {
     const q = resultsQuery.trim().toLowerCase();
     return results.filter((r) => {
+      if (isDeveloper && devResultsCodeFilter !== 'ALL' && r.sessionCode !== devResultsCodeFilter) {
+        return false;
+      }
       if (resultsModeFilter !== 'all' && r.mode !== resultsModeFilter) return false;
       if (!q) return true;
       return (
         r.studentName.toLowerCase().includes(q) ||
-        r.studentGroup.toLowerCase().includes(q)
+        r.studentGroup.toLowerCase().includes(q) ||
+        r.sessionCode.toLowerCase().includes(q)
       );
     });
-  }, [results, resultsQuery, resultsModeFilter]);
+  }, [results, resultsQuery, resultsModeFilter, isDeveloper, devResultsCodeFilter]);
+
+  const filteredSiteEvents = useMemo(() => {
+    const q = eventsQuery.trim().toLowerCase();
+    return siteEvents.filter((ev) => {
+      if (eventsCategoryFilter !== 'all' && ev.category !== eventsCategoryFilter) return false;
+      if (!q) return true;
+      return (
+        ev.actor.toLowerCase().includes(q) ||
+        ev.action.toLowerCase().includes(q) ||
+        ev.detail.toLowerCase().includes(q) ||
+        (ev.sessionCode ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [siteEvents, eventsCategoryFilter, eventsQuery]);
 
   const loadAuthStatus = useCallback(async () => {
     try {
@@ -287,49 +386,113 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   }, []);
 
-  const loadSessionsList = useCallback(async (token: string) => {
-    setLoadingSessions(true);
-    setDataError(null);
-    try {
-      const sessData = await fetchTeacherSessions(token);
-      setSessions(sessData.sessions);
-      setArchivedSessions(sessData.archivedSessions ?? []);
-      setStorageStatus(sessData.storageStatus);
-      return sessData;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Не удалось загрузить сессии.';
-      if (message.includes('PIN') || message.includes('истекла')) {
-        setAdminToken(null);
-      }
-      setDataError(message);
-      return null;
-    } finally {
-      setLoadingSessions(false);
-    }
-  }, []);
+  const isAuthExpiredMessage = (message: string) =>
+    message.includes('PIN') ||
+    message.includes('истекла') ||
+    message.includes('разработчика') ||
+    message.includes('Требуется вход');
 
-  const loadSessionResults = useCallback(async (token: string, code: string) => {
-    const clean = code.trim().toUpperCase();
-    if (!clean) {
-      setResults([]);
-      return;
-    }
-    setLoadingResults(true);
-    setDataError(null);
-    try {
-      const resData = await fetchTeacherResults(token, clean);
-      setResults(resData.results);
-      setStorageStatus(resData.storageStatus);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Не удалось загрузить результаты.';
-      if (message.includes('PIN') || message.includes('истекла')) {
-        setAdminToken(null);
+  const loadDeveloperOverview = useCallback(
+    async (token: string, silent = false) => {
+      if (!silent) setLoadingSessions(true);
+      if (!silent) setDataError(null);
+      try {
+        const overview = await fetchDeveloperOverview(token);
+        setSessions(overview.sessions);
+        setArchivedSessions(overview.archivedSessions ?? []);
+        setResults(overview.allResults ?? []);
+        setLiveParticipants(overview.liveParticipants ?? []);
+        setSiteEvents(overview.events ?? []);
+        setFeedbacks(overview.feedbacks ?? []);
+        setServerClockOffsetMs(overview.serverNow - Date.now());
+        setStorageStatus(overview.storageStatus);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить портал разработчика.';
+        if (isAuthExpiredMessage(message)) {
+          onAuthChange(null, null);
+        }
+        if (!silent) setDataError(message);
+      } finally {
+        if (!silent) setLoadingSessions(false);
       }
-      setDataError(message);
-    } finally {
-      setLoadingResults(false);
-    }
-  }, []);
+    },
+    [onAuthChange],
+  );
+
+  const loadDeveloperAnswerBank = useCallback(
+    async (token: string) => {
+      setLoadingDevAnswers(true);
+      try {
+        const answers = await fetchDeveloperAnswers(token);
+        setDevAnswers(answers);
+        if (answers.listening.length > 0 && !answers.listening.some((v) => v.id === selectedListeningVariantId)) {
+          setSelectedListeningVariantId(answers.listening[0].id);
+        }
+        if (answers.reading.length > 0 && !answers.reading.some((v) => v.id === selectedReadingVariantId)) {
+          setSelectedReadingVariantId(answers.reading[0].id);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить ключи ответов.';
+        if (isAuthExpiredMessage(message)) {
+          onAuthChange(null, null);
+        }
+        setDataError(message);
+      } finally {
+        setLoadingDevAnswers(false);
+      }
+    },
+    [onAuthChange, selectedListeningVariantId, selectedReadingVariantId],
+  );
+
+  const loadSessionsList = useCallback(
+    async (token: string) => {
+      setLoadingSessions(true);
+      setDataError(null);
+      try {
+        const sessData = await fetchTeacherSessions(token);
+        setSessions(sessData.sessions);
+        setArchivedSessions(sessData.archivedSessions ?? []);
+        setStorageStatus(sessData.storageStatus);
+        return sessData;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить сессии.';
+        if (isAuthExpiredMessage(message)) {
+          onAuthChange(null, null);
+        }
+        setDataError(message);
+        return null;
+      } finally {
+        setLoadingSessions(false);
+      }
+    },
+    [onAuthChange],
+  );
+
+  const loadSessionResults = useCallback(
+    async (token: string, code: string) => {
+      const clean = code.trim().toUpperCase();
+      if (!clean) {
+        setResults([]);
+        return;
+      }
+      setLoadingResults(true);
+      setDataError(null);
+      try {
+        const resData = await fetchTeacherResults(token, clean);
+        setResults(resData.results);
+        setStorageStatus(resData.storageStatus);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось загрузить результаты.';
+        if (isAuthExpiredMessage(message)) {
+          onAuthChange(null, null);
+        }
+        setDataError(message);
+      } finally {
+        setLoadingResults(false);
+      }
+    },
+    [onAuthChange],
+  );
 
   const loadLiveProgress = useCallback(
     async (token: string, code: string, silent = false) => {
@@ -346,15 +509,15 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
         setStorageStatus(data.storageStatus);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Не удалось загрузить прогресс.';
-        if (message.includes('PIN') || message.includes('истекла')) {
-          setAdminToken(null);
+        if (isAuthExpiredMessage(message)) {
+          onAuthChange(null, null);
         }
         if (!silent) setDataError(message);
       } finally {
         if (!silent) setLoadingLive(false);
       }
     },
-    [],
+    [onAuthChange],
   );
 
   useEffect(() => {
@@ -364,11 +527,33 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
 
   useEffect(() => {
     if (!isOpen || !adminToken) return;
-    void loadSessionsList(adminToken);
-  }, [isOpen, adminToken, loadSessionsList]);
+    if (isDeveloper) {
+      void loadDeveloperOverview(adminToken);
+    } else {
+      void loadSessionsList(adminToken);
+    }
+  }, [isOpen, adminToken, isDeveloper, loadDeveloperOverview, loadSessionsList]);
 
-  // Auto-select the latest session in History or Live if nothing is selected yet
   useEffect(() => {
+    if (!isOpen || !adminToken || !isDeveloper || devTab !== 'answers' || devAnswers) return;
+    void loadDeveloperAnswerBank(adminToken);
+  }, [isOpen, adminToken, isDeveloper, devTab, devAnswers, loadDeveloperAnswerBank]);
+
+  // Poll all live progress in developer mode on Live / Events tabs
+  useEffect(() => {
+    if (!isOpen || !adminToken || !isDeveloper) return;
+    if (devTab !== 'live' && devTab !== 'events') return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        void loadDeveloperOverview(adminToken, true);
+      }
+    }, LIVE_POLL_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [isOpen, adminToken, isDeveloper, devTab, loadDeveloperOverview]);
+
+  // Auto-select the latest session in History or Live if nothing is selected yet (Teacher mode)
+  useEffect(() => {
+    if (isDeveloper) return;
     if (activeTab !== 'history' && activeTab !== 'live') return;
     if (!selectedSessionCode) {
       if (activeTab === 'live' && sortedSessions.length > 0) {
@@ -377,21 +562,21 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
         setSelectedSessionCode(historyItems[0].code);
       }
     }
-  }, [activeTab, selectedSessionCode, sortedSessions, historyItems]);
+  }, [isDeveloper, activeTab, selectedSessionCode, sortedSessions, historyItems]);
 
-  // Load strictly scoped results whenever selectedSessionCode changes on History tab
+  // Load strictly scoped results whenever selectedSessionCode changes on History tab (Teacher mode)
   useEffect(() => {
-    if (!isOpen || !adminToken || activeTab !== 'history') return;
+    if (isDeveloper || !isOpen || !adminToken || activeTab !== 'history') return;
     if (!selectedSessionCode) {
       setResults([]);
       return;
     }
     void loadSessionResults(adminToken, selectedSessionCode);
-  }, [isOpen, adminToken, activeTab, selectedSessionCode, loadSessionResults]);
+  }, [isDeveloper, isOpen, adminToken, activeTab, selectedSessionCode, loadSessionResults]);
 
-  // Poll live progress every 15s ONLY while on Live tab & browser tab is visible
+  // Poll live progress every 15s ONLY while on Live tab & browser tab is visible (Teacher mode)
   useEffect(() => {
-    if (!isOpen || !adminToken || activeTab !== 'live') return;
+    if (isDeveloper || !isOpen || !adminToken || activeTab !== 'live') return;
     if (!selectedSessionCode) {
       setLiveParticipants([]);
       return;
@@ -405,15 +590,16 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }, LIVE_POLL_INTERVAL_MS);
 
     return () => window.clearInterval(intervalId);
-  }, [isOpen, adminToken, activeTab, selectedSessionCode, loadLiveProgress]);
+  }, [isDeveloper, isOpen, adminToken, activeTab, selectedSessionCode, loadLiveProgress]);
 
   // Local 1-second tick for smooth countdown timers with zero extra server requests
   useEffect(() => {
-    if (!isOpen || !adminToken || activeTab !== 'live' || liveParticipants.length === 0) return;
+    if (!isOpen || !adminToken || liveParticipants.length === 0) return;
+    if (isDeveloper ? devTab !== 'live' : activeTab !== 'live') return;
     setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [isOpen, adminToken, activeTab, liveParticipants.length]);
+  }, [isOpen, adminToken, isDeveloper, devTab, activeTab, liveParticipants.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -440,7 +626,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     setAuthError(null);
     try {
       const res = await loginTeacherAdmin(pinInput);
-      setAdminToken(res.token);
+      onAuthChange(res.token, res.role);
       setStorageStatus(res.storageStatus);
       setPinInput('');
     } catch (err) {
@@ -450,12 +636,32 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   };
 
+  const handleClaimDeveloperKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setClaimLoading(true);
+    setClaimError(null);
+    try {
+      const res = await claimDeveloperKey(claimSecretInput);
+      onAuthChange(res.token, res.role);
+      setStorageStatus(res.storageStatus);
+      setClaimSecretInput('');
+      setShowClaimForm(false);
+    } catch (err) {
+      setClaimError(err instanceof Error ? err.message : 'Не удалось сохранить ключ разработчика.');
+    } finally {
+      setClaimLoading(false);
+    }
+  };
+
   const handleLogout = () => {
-    setAdminToken(null);
+    onAuthChange(null, null);
     setSessions([]);
     setArchivedSessions([]);
     setResults([]);
     setLiveParticipants([]);
+    setSiteEvents([]);
+    setFeedbacks([]);
+    setDevAnswers(null);
     setSelectedSessionCode('');
     setCodeSearchInput('');
     setPendingAction(null);
@@ -464,6 +670,13 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
 
   const handleRefreshAll = async () => {
     if (!adminToken) return;
+    if (isDeveloper) {
+      await loadDeveloperOverview(adminToken);
+      if (devTab === 'answers') {
+        await loadDeveloperAnswerBank(adminToken);
+      }
+      return;
+    }
     await loadSessionsList(adminToken);
     if (selectedSessionCode) {
       if (activeTab === 'live') {
@@ -502,6 +715,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
       setMaxEvalInput('');
       setSelectedSessionCode(created.session.code);
       await loadSessionsList(adminToken);
+      if (isDeveloper) await loadDeveloperOverview(adminToken, true);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Не удалось создать сессию.');
     } finally {
@@ -514,9 +728,20 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     setDataError(null);
     try {
       await toggleTeacherSession(adminToken, { code: session.code, active: true });
-      await loadSessionsList(adminToken);
+      if (isDeveloper) await loadDeveloperOverview(adminToken);
+      else await loadSessionsList(adminToken);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Ошибка открытия сессии.');
+    }
+  };
+
+  const handleClearDeveloperEvents = async () => {
+    if (!adminToken || !isDeveloper) return;
+    try {
+      await clearDeveloperEvents(adminToken);
+      setSiteEvents([]);
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Не удалось очистить журнал.');
     }
   };
 
@@ -529,11 +754,21 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
   };
 
   const openSessionResults = (code: string) => {
+    if (isDeveloper) {
+      setDevResultsCodeFilter(code);
+      setDevTab('results');
+      return;
+    }
     setSelectedSessionCode(code);
     setActiveTab('history');
   };
 
   const openSessionLive = (code: string) => {
+    if (isDeveloper) {
+      setLiveQuery(code);
+      setDevTab('live');
+      return;
+    }
     setSelectedSessionCode(code);
     setActiveTab('live');
   };
@@ -566,17 +801,22 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
           code: pendingAction.session.code,
           active: false,
         });
-        await loadSessionsList(adminToken);
+        if (isDeveloper) await loadDeveloperOverview(adminToken);
+        else await loadSessionsList(adminToken);
       } else if (pendingAction.type === 'delete-session') {
         const targetCode = pendingAction.session.code;
         await deleteTeacherSession(adminToken, targetCode, alsoDeleteSessionResults);
-        await loadSessionsList(adminToken);
-        if (selectedSessionCode === targetCode) {
-          if (alsoDeleteSessionResults) {
-            setResults([]);
-            setSelectedSessionCode('');
-          } else {
-            await loadSessionResults(adminToken, targetCode);
+        if (isDeveloper) {
+          await loadDeveloperOverview(adminToken);
+        } else {
+          await loadSessionsList(adminToken);
+          if (selectedSessionCode === targetCode) {
+            if (alsoDeleteSessionResults) {
+              setResults([]);
+              setSelectedSessionCode('');
+            } else {
+              await loadSessionResults(adminToken, targetCode);
+            }
           }
         }
       } else if (pendingAction.type === 'delete-result') {
@@ -585,15 +825,23 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
           pendingAction.result.id,
           pendingAction.result.sessionCode,
         );
-        await Promise.all([
-          loadSessionsList(adminToken),
-          selectedSessionCode ? loadSessionResults(adminToken, selectedSessionCode) : Promise.resolve(),
-        ]);
+        if (isDeveloper) {
+          await loadDeveloperOverview(adminToken);
+        } else {
+          await Promise.all([
+            loadSessionsList(adminToken),
+            selectedSessionCode ? loadSessionResults(adminToken, selectedSessionCode) : Promise.resolve(),
+          ]);
+        }
       } else if (pendingAction.type === 'delete-session-results') {
         await deleteTeacherSessionResults(adminToken, pendingAction.code);
-        await loadSessionsList(adminToken);
-        if (selectedSessionCode === pendingAction.code) {
-          setResults([]);
+        if (isDeveloper) {
+          await loadDeveloperOverview(adminToken);
+        } else {
+          await loadSessionsList(adminToken);
+          if (selectedSessionCode === pendingAction.code) {
+            setResults([]);
+          }
         }
       }
       setPendingAction(null);
@@ -616,7 +864,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
     }
   };
 
-  const isRefreshing = loadingSessions || loadingResults || loadingLive;
+  const isRefreshing = loadingSessions || loadingResults || loadingLive || loadingDevAnswers;
 
   return (
     <div
@@ -635,15 +883,23 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
         {/* Modal Header — clearly separates Account Logout vs Closing the Modal */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.1] px-5 py-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400">
-              <Users className="h-4 w-4" />
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                isDeveloper
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  : 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+              }`}
+            >
+              {isDeveloper ? <ShieldCheck className="h-4 w-4" /> : <Users className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2 className="font-display text-lg font-semibold truncate">
-                Кабинет преподавателя
+                {isDeveloper ? 'Портал разработчика' : 'Кабинет преподавателя'}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 truncate">
-                Коды классов, история сессий и выгрузка результатов в Excel
+                {isDeveloper
+                  ? 'Полный доступ ко всем сессиям, действиям, ответам Reading & Listening и перематываемому аудио'
+                  : 'Коды классов, история сессий и выгрузка результатов в Excel'}
               </p>
             </div>
           </div>
@@ -654,7 +910,7 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                 <button
                   type="button"
                   onClick={handleLogout}
-                  title="Выйти из кабинета (потребуется снова ввести PIN)"
+                  title="Выйти из кабинета (потребуется снова ввести ключ)"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.12] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="h-4 w-4 shrink-0" />
@@ -692,29 +948,29 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
 
           {/* Auth Screen */}
           {!adminToken ? (
-            <form onSubmit={(e) => void handleLogin(e)} className="mx-auto max-w-md py-6 space-y-4">
-              <div className="flex items-center gap-2.5 text-slate-900 dark:text-white">
-                <Lock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                <h3 className="font-display text-xl font-semibold">Вход для преподавателя</h3>
-              </div>
-
-              {authStatus?.devMode && !authStatus.pinConfigured ? (
-                <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-500/35 dark:bg-blue-500/10 dark:text-blue-200 space-y-1">
-                  <p className="font-semibold">Режим разработки (dev)</p>
-                  <p className="leading-relaxed">
-                    Переменная <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задана — вход открыт для локальной отладки. Перед публикацией обязательно задайте PIN-код в настройках окружения.
-                  </p>
+            <div className="mx-auto max-w-md py-6 space-y-5">
+              <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
+                <div className="flex items-center gap-2.5 text-slate-900 dark:text-white">
+                  <Lock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  <h3 className="font-display text-xl font-semibold">Вход для преподавателя</h3>
                 </div>
-              ) : (
-                <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-300 leading-relaxed">
-                  Введите PIN-код организатора, чтобы создавать коды для классов и просматривать результаты учеников.
-                </p>
-              )}
 
-              {(!authStatus || authStatus.pinConfigured || !authStatus.devMode) && (
+                {authStatus?.devMode && !authStatus.pinConfigured ? (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-500/35 dark:bg-blue-500/10 dark:text-blue-200 space-y-1">
+                    <p className="font-semibold">Режим разработки (dev)</p>
+                    <p className="leading-relaxed">
+                      Учительский PIN <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задан — можно войти в кабинет учителя без PIN или ввести ваш секретный ключ разработчика ниже.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-300 leading-relaxed">
+                    Введите PIN-код организатора для работы со школьными сессиями или секретный ключ разработчика.
+                  </p>
+                )}
+
                 <div>
                   <label htmlFor="teacher-pin-input" className="block text-sm font-medium mb-1.5">
-                    PIN-код организатора
+                    PIN-код организатора или секретный ключ разработчика
                   </label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -723,28 +979,845 @@ export function TeacherSessionsModal({ isOpen, onClose }: TeacherSessionsModalPr
                       type="password"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="Введите PIN…"
+                      placeholder="Введите PIN или секретный ключ…"
                       autoFocus
                       className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-base text-slate-950 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
                     />
                   </div>
                 </div>
-              )}
 
-              {authError && (
-                <p className="text-sm font-medium text-red-600 dark:text-red-400" role="alert">
-                  {authError}
+                {authError && (
+                  <p className="text-sm font-medium text-red-600 dark:text-red-400" role="alert">
+                    {authError}
+                  </p>
+                )}
+
+                <AppButton type="submit" variant="primary" size="lg" disabled={authLoading} className="w-full">
+                  {authLoading
+                    ? 'Проверяем…'
+                    : authStatus?.devMode && !authStatus.pinConfigured && !pinInput.trim()
+                      ? 'Войти в dev-режиме (учитель)'
+                      : 'Открыть кабинет'}
+                </AppButton>
+              </form>
+
+              {authStatus && !authStatus.developerKeyConfigured && authStatus.developerClaimAvailable && (
+                <div className="border-t border-slate-200 dark:border-white/[0.08] pt-4 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimForm((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Создать секретный ключ разработчика (первый вход)</span>
+                  </button>
+
+                  {showClaimForm && (
+                    <form
+                      onSubmit={(e) => void handleClaimDeveloperKey(e)}
+                      className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 space-y-3 dark:border-amber-500/35 dark:bg-amber-500/[0.07]"
+                    >
+                      <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
+                        Ключ сохраняется в защищённом виде (односторонний хэш в облачном хранилище). Задать его можно только один раз при первой настройке. Минимум 8 символов.
+                      </p>
+                      <input
+                        type="password"
+                        value={claimSecretInput}
+                        onChange={(e) => setClaimSecretInput(e.target.value)}
+                        placeholder="Придумайте секретный ключ (мин. 8 символов)…"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-950 focus:border-amber-500 focus:outline-none dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
+                      />
+                      {claimError && (
+                        <p className="text-xs font-medium text-red-600 dark:text-red-400" role="alert">
+                          {claimError}
+                        </p>
+                      )}
+                      <AppButton
+                        type="submit"
+                        variant="secondary"
+                        size="sm"
+                        disabled={claimLoading || claimSecretInput.trim().length < 8}
+                        className="w-full"
+                      >
+                        {claimLoading ? 'Сохраняем ключ…' : 'Активировать и войти как разработчик'}
+                      </AppButton>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : isDeveloper ? (
+            <div className="space-y-5">
+              {/* Developer Greeting Banner + Quick Portals */}
+              <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-50 via-white to-blue-50/50 p-4 sm:p-5 dark:border-amber-500/35 dark:from-amber-500/[0.12] dark:via-[#111114] dark:to-blue-500/[0.08] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2">
+                      <ShieldCheck className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                      <h3 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                        Добро пожаловать, разработчик
+                      </h3>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300">
+                      Открыты все сессии, все результаты (включая без кода), действия на сайте, ключи Reading & Listening и перемотка аудио.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className="rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 font-mono-tabular text-xs text-slate-700 dark:border-white/[0.12] dark:bg-black/30 dark:text-zinc-200">
+                      Хранилище: {storageStatus?.mode === 'external-kv' ? 'Cloud KV' : storageStatus?.mode ?? '—'}
+                    </span>
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleRefreshAll()}
+                      disabled={isRefreshing}
+                    >
+                      <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      <span>Обновить</span>
+                    </AppButton>
+                  </div>
+                </div>
+
+                {/* Quick Launch Portals */}
+                {onLaunchSection && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Быстрый переход в модули (с правами разработчика)
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { id: 'examination', label: 'Examination', icon: ShieldCheck },
+                          { id: 'listening', label: 'Listening (+ перемотка и ответы)', icon: Headphones },
+                          { id: 'reading', label: 'Reading (+ ответы)', icon: BookOpen },
+                          { id: 'writing', label: 'Writing', icon: PenTool },
+                          { id: 'speaking', label: 'Speaking', icon: Mic },
+                        ] as const
+                      ).map((portal) => {
+                        const Icon = portal.icon;
+                        return (
+                          <button
+                            key={portal.id}
+                            type="button"
+                            onClick={() => onLaunchSection(portal.id)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 hover:border-blue-500 hover:bg-blue-50 dark:border-white/[0.14] dark:bg-[#09090B]/80 dark:text-zinc-100 dark:hover:border-blue-400 dark:hover:bg-blue-500/15 transition-colors cursor-pointer"
+                          >
+                            <Icon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>{portal.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Developer Portal Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+                {(
+                  [
+                    { id: 'events', label: `Действия (${siteEvents.length})`, icon: Activity },
+                    { id: 'live', label: `Весь Live (${liveStats.active})`, icon: Clock },
+                    { id: 'results', label: `Все результаты (${results.length})`, icon: Table2 },
+                    { id: 'sessions', label: `Все сессии (${sessions.length})`, icon: KeyRound },
+                    { id: 'feedbacks', label: `Отзывы (${feedbacks.length})`, icon: MessageSquare },
+                    { id: 'answers', label: 'Ответы L & R', icon: Eye },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setDevTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                        devTab === tab.id
+                          ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                          : 'text-slate-700 hover:text-slate-950 dark:text-zinc-300 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {dataError && (
+                <p
+                  className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm text-red-800 dark:border-red-500/35 dark:bg-red-500/10 dark:text-red-300"
+                  role="alert"
+                >
+                  {dataError}
                 </p>
               )}
 
-              <AppButton type="submit" variant="primary" size="lg" disabled={authLoading} className="w-full">
-                {authLoading
-                  ? 'Проверяем…'
-                  : authStatus?.devMode && !authStatus.pinConfigured
-                    ? 'Войти в dev-режиме'
-                    : 'Открыть кабинет'}
-              </AppButton>
-            </form>
+              {/* DEV PORTAL 1: CLOUD / SITE ACTIVITY FEED */}
+              {devTab === 'events' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="relative flex-1 max-w-xs">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        value={eventsQuery}
+                        onChange={(e) => setEventsQuery(e.target.value)}
+                        placeholder="Поиск по имени, коду, событию…"
+                        className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.12] dark:bg-[#0A0B0D] dark:text-white"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-white/[0.1] dark:bg-[#0A0B0D]">
+                        {(
+                          [
+                            { id: 'all', label: 'Все' },
+                            { id: 'test_start', label: 'Старты' },
+                            { id: 'result_submitted', label: 'Результаты' },
+                            { id: 'writing_evaluated', label: 'Эссе' },
+                            { id: 'feedback_submitted', label: 'Отзывы' },
+                            { id: 'session_action', label: 'Сессии' },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setEventsCategoryFilter(f.id)}
+                            className={`rounded-md px-2 py-1 text-xs font-medium cursor-pointer ${
+                              eventsCategoryFilter === f.id
+                                ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                                : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={siteEvents.length === 0}
+                        onClick={() => void handleClearDeveloperEvents()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40 dark:border-red-500/35 dark:bg-red-500/10 dark:text-red-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Очистить</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {filteredSiteEvents.length === 0 ? (
+                    <EmptyState
+                      title="Событий пока нет"
+                      description="Здесь в реальном времени собираются все старты тестов, сдачи результатов, проверки эссе ИИ, отзывы и изменения сессий."
+                    />
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                      {filteredSiteEvents.map((ev) => (
+                        <div key={ev.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${ACTIVITY_CATEGORY_BADGES[ev.category]}`}
+                              >
+                                {ACTIVITY_CATEGORY_LABELS[ev.category]}
+                              </span>
+                              <span className="font-semibold text-slate-950 dark:text-white">
+                                {ev.actor}
+                              </span>
+                              {ev.sessionCode && (
+                                <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono-tabular text-xs font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                                  {ev.sessionCode}
+                                </span>
+                              )}
+                              <span className="text-xs text-slate-500 dark:text-zinc-400">
+                                · {ev.action}
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300">
+                              {ev.detail}
+                            </p>
+                          </div>
+                          <span className="font-mono-tabular text-xs text-slate-500 dark:text-zinc-400 shrink-0">
+                            {formatShortDate(ev.ts)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEV PORTAL 2: ALL LIVE PROGRESS ACROSS ENTIRE SITE */}
+              {devTab === 'live' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-zinc-400 font-mono-tabular rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#09090B]">
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      Активны на всём сайте: {liveStats.active}
+                    </span>
+                    <span>Listening: {liveStats.listening} · Reading: {liveStats.reading} · Writing: {liveStats.writing} · Завершили: {liveStats.completed}</span>
+                  </div>
+
+                  {liveParticipants.length === 0 ? (
+                    <EmptyState
+                      title="Сейчас никто не проходит тест"
+                      description="Как только кто-либо начнёт Mock или Examination (с кодом или без кода), его прогресс появится здесь."
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="relative flex-1 max-w-xs">
+                          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={liveQuery}
+                            onChange={(e) => setLiveQuery(e.target.value)}
+                            placeholder="Поиск по ФИО, группе или коду…"
+                            className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.12] dark:bg-[#0A0B0D] dark:text-white"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-white/[0.1] dark:bg-[#0A0B0D]">
+                          {(
+                            [
+                              { id: 'all', label: `Все (${liveParticipants.length})` },
+                              { id: 'listening', label: 'Listening' },
+                              { id: 'reading', label: 'Reading' },
+                              { id: 'writing', label: 'Writing' },
+                              { id: 'completed', label: 'Завершили' },
+                            ] as const
+                          ).map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setLiveStageFilter(tab.id)}
+                              className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                                liveStageFilter === tab.id
+                                  ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                                  : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.12]">
+                        <table className="w-full border-collapse text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 dark:border-white/[0.1] dark:bg-[#0A0B0D] dark:text-zinc-200">
+                              <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Код</th>
+                              <th className="px-3.5 py-2.5 font-semibold">Ученик / группа</th>
+                              <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Режим</th>
+                              <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Этап</th>
+                              <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">Осталось</th>
+                              <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Активность</th>
+                              <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">Связь</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                            {filteredLiveParticipants.map((p) => {
+                              const estimatedServerNow = nowTick + serverClockOffsetMs;
+                              const ageMs = Math.max(0, estimatedServerNow - p.updatedAt);
+                              const isCompleted = p.stage === 'completed';
+                              const isStale = !isCompleted && ageMs > STALE_CONNECTION_MS;
+                              const remainingMs =
+                                !isCompleted && p.sectionEndsAt !== null
+                                  ? Math.max(0, p.sectionEndsAt - estimatedServerNow)
+                                  : null;
+                              return (
+                                <tr key={`${p.sessionCode}-${p.participantId}`} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
+                                  <td className="px-3.5 py-2.5 font-mono-tabular text-xs font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                    {p.sessionCode}
+                                  </td>
+                                  <td className="px-3.5 py-2.5">
+                                    <p className="font-semibold text-slate-950 dark:text-white">{p.studentName}</p>
+                                    {p.studentGroup && (
+                                      <p className="text-xs text-slate-600 dark:text-zinc-400">{p.studentGroup}</p>
+                                    )}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-xs text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                                    {MODE_LABELS[p.mode]}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                    <p className="font-medium text-slate-950 dark:text-white">{LIVE_STAGE_LABELS[p.stage]}</p>
+                                    {p.detail && <p className="text-xs text-slate-500 dark:text-zinc-400">{p.detail}</p>}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-right font-mono-tabular whitespace-nowrap">
+                                    {remainingMs !== null ? formatCountdownMs(remainingMs) : '—'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-xs font-mono-tabular whitespace-nowrap">
+                                    Вкладки: {p.tabSwitches} · Вставки: {p.pasteCount}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-right text-xs whitespace-nowrap">
+                                    {isCompleted
+                                      ? `Сдал(а) · ${formatRelativeAgo(ageMs)}`
+                                      : isStale
+                                        ? `Нет связи · ${formatRelativeAgo(ageMs)}`
+                                        : `В сети · ${formatRelativeAgo(ageMs)}`}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEV PORTAL 3: ALL RESULTS ACROSS ENTIRE SITE */}
+              {devTab === 'results' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative w-56">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={resultsQuery}
+                          onChange={(e) => setResultsQuery(e.target.value)}
+                          placeholder="Поиск ученика или кода…"
+                          className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.12] dark:bg-[#0A0B0D] dark:text-white"
+                        />
+                      </div>
+
+                      <select
+                        value={devResultsCodeFilter}
+                        onChange={(e) => setDevResultsCodeFilter(e.target.value)}
+                        aria-label="Фильтр по коду сессии"
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 dark:border-white/[0.12] dark:bg-[#0A0B0D] dark:text-white"
+                      >
+                        <option value="ALL">Все коды ({results.length})</option>
+                        {devSessionCodes.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AppButton
+                        variant="primary"
+                        size="sm"
+                        disabled={filteredResults.length === 0}
+                        onClick={() => downloadResultsCsv(filteredResults, 'all-site')}
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Скачать CSV ({filteredResults.length})</span>
+                      </AppButton>
+                    </div>
+                  </div>
+
+                  {results.length === 0 ? (
+                    <EmptyState
+                      title="Результатов пока нет"
+                      description="Здесь будут отображаться все сдачи со всего сайта (школьные коды + самостоятельные попытки БЕЗ КОДА)."
+                    />
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/[0.12]">
+                      <table className="w-full border-collapse text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 dark:border-white/[0.1] dark:bg-[#0A0B0D] dark:text-zinc-200">
+                            <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Дата</th>
+                            <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Код</th>
+                            <th className="px-3.5 py-2.5 font-semibold">Ученик / группа</th>
+                            <th className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Режим</th>
+                            <th className="px-3.5 py-2.5 font-semibold text-center whitespace-nowrap">L / R / W</th>
+                            <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">Overall</th>
+                            <th className="px-3.5 py-2.5 font-semibold">Сводка</th>
+                            <th className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">Удалить</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                          {filteredResults.map((r) => (
+                            <tr key={`${r.sessionCode}-${r.id}`} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] align-top">
+                              <td className="px-3.5 py-2.5 font-mono-tabular text-xs text-slate-600 dark:text-zinc-300 whitespace-nowrap">
+                                {formatShortDate(r.completedAt)}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono-tabular text-xs font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                {r.sessionCode}
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <p className="font-semibold text-slate-950 dark:text-white">{r.studentName}</p>
+                                {r.studentGroup && (
+                                  <p className="text-xs text-slate-600 dark:text-zinc-400">{r.studentGroup}</p>
+                                )}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-xs text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                                {MODE_LABELS[r.mode]}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center font-mono-tabular whitespace-nowrap">
+                                {r.bands.listening !== undefined ? formatBandValue(r.bands.listening) : '—'} /{' '}
+                                {r.bands.reading !== undefined ? formatBandValue(r.bands.reading) : '—'} /{' '}
+                                {r.bands.writing !== undefined ? formatBandValue(r.bands.writing) : '—'}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono-tabular font-bold text-slate-950 dark:text-white whitespace-nowrap">
+                                {formatBandValue(r.bands.overall)}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-xs text-slate-700 dark:text-zinc-200 max-w-xs">
+                                {r.summary.summaryText || '—'}
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => requestDeleteResult(r)}
+                                  aria-label={`Удалить результат ${r.studentName}`}
+                                  className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:border-red-500/35 dark:hover:bg-red-500/10 dark:hover:text-red-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEV PORTAL 4: FEEDBACKS */}
+              {devTab === 'feedbacks' && (
+                <div className="space-y-3">
+                  {feedbacks.length === 0 ? (
+                    <EmptyState
+                      title="Отзывов пока нет"
+                      description="Отзывы учеников после прохождения тестов автоматически сохраняются и появляются здесь."
+                    />
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                      {feedbacks.map((fb) => (
+                        <div key={fb.id} className="px-4 py-3.5 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+                                <Star className="h-3 w-3 fill-current" />
+                                <span>{fb.rating}/5</span>
+                              </span>
+                              <span className="text-xs font-medium text-slate-600 dark:text-zinc-300">
+                                {fb.context}
+                              </span>
+                            </div>
+                            <span className="font-mono-tabular text-xs text-slate-500 dark:text-zinc-400">
+                              {formatShortDate(fb.ts)}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-800 dark:text-zinc-200">
+                            {fb.comment || 'Без текстового комментария'}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEV PORTAL 5: READING & LISTENING ANSWER KEYS (NO WRITING) */}
+              {devTab === 'answers' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+                      <button
+                        type="button"
+                        onClick={() => setAnswersSection('listening')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium cursor-pointer ${
+                          answersSection === 'listening'
+                            ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                            : 'text-slate-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        <span>Listening</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAnswersSection('reading')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium cursor-pointer ${
+                          answersSection === 'reading'
+                            ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.14] dark:text-white'
+                            : 'text-slate-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        <span>Reading</span>
+                      </button>
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-zinc-400">
+                      Для Writing эталонных ключей нет — проверка выполняется критериально
+                    </span>
+                  </div>
+
+                  {loadingDevAnswers || !devAnswers ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-white/[0.1] p-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                      Загружаем ответы…
+                    </div>
+                  ) : answersSection === 'listening' ? (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {devAnswers.listening.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => setSelectedListeningVariantId(v.id)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                              selectedListeningVariantId === v.id
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#09090B] dark:text-zinc-300'
+                            }`}
+                          >
+                            {v.title}
+                          </button>
+                        ))}
+                      </div>
+
+                      {(() => {
+                        const variant =
+                          devAnswers.listening.find((v) => v.id === selectedListeningVariantId) ??
+                          devAnswers.listening[0];
+                        if (!variant) return null;
+                        return (
+                          <div className="space-y-4">
+                            {variant.sections.map((sec) => (
+                              <div
+                                key={sec.id}
+                                className="rounded-xl border border-slate-200 dark:border-white/[0.12] overflow-hidden"
+                              >
+                                <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold dark:border-white/[0.1] dark:bg-[#0A0B0D]">
+                                  {sec.title}
+                                </div>
+                                <div className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                                  {sec.items.map((item) => (
+                                    <div key={item.n} className="px-4 py-2 text-xs sm:text-sm flex flex-wrap items-baseline justify-between gap-2">
+                                      <div className="flex items-baseline gap-2.5 min-w-0">
+                                        <span className="font-mono-tabular font-semibold text-slate-500 w-7 shrink-0">
+                                          #{item.n}
+                                        </span>
+                                        <span className="text-slate-700 dark:text-zinc-300">{item.prompt}</span>
+                                      </div>
+                                      <span className="font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                        {item.label || item.answer}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {devAnswers.reading.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => setSelectedReadingVariantId(v.id)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                              selectedReadingVariantId === v.id
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#09090B] dark:text-zinc-300'
+                            }`}
+                          >
+                            {v.title}
+                          </button>
+                        ))}
+                      </div>
+
+                      {(() => {
+                        const variant =
+                          devAnswers.reading.find((v) => v.id === selectedReadingVariantId) ??
+                          devAnswers.reading[0];
+                        if (!variant) return null;
+                        return (
+                          <div className="space-y-4">
+                            {variant.parts.map((part) => (
+                              <div
+                                key={part.partNumber}
+                                className="rounded-xl border border-slate-200 dark:border-white/[0.12] overflow-hidden"
+                              >
+                                <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold dark:border-white/[0.1] dark:bg-[#0A0B0D]">
+                                  Part {part.partNumber} · {part.passageTitle}
+                                </div>
+                                <div className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                                  {part.items.map((item) => (
+                                    <div key={item.n} className="px-4 py-2.5 text-xs sm:text-sm space-y-1">
+                                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                        <div className="flex items-baseline gap-2.5 min-w-0">
+                                          <span className="font-mono-tabular font-semibold text-slate-500 w-7 shrink-0">
+                                            #{item.n}
+                                          </span>
+                                          <span className="text-slate-700 dark:text-zinc-300">{item.prompt}</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <span className="font-mono-tabular font-semibold text-emerald-700 dark:text-emerald-300">
+                                            {item.allAnswers.join(' / ')}
+                                          </span>
+                                          {item.evidenceParagraph && (
+                                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                                              {item.evidenceParagraph}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {item.evidenceSnippet && (
+                                        <p className="pl-9 text-xs italic text-slate-500 dark:text-zinc-400">
+                                          «{item.evidenceSnippet}»
+                                        </p>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* DEV PORTAL 6: ALL SESSIONS (same create + manage controls) */}
+              {devTab === 'sessions' && (
+                <div className="space-y-6">
+                  <form
+                    onSubmit={(e) => void handleCreateSession(e)}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/[0.12] dark:bg-[#09090B] space-y-3"
+                  >
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Создать новую школьную сессию
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-5">
+                        <input
+                          type="text"
+                          value={schoolName}
+                          onChange={(e) => setSchoolName(e.target.value)}
+                          placeholder="Школа или класс (например: НИШ ФМН · 11А)"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-3 flex gap-1.5">
+                        <input
+                          type="text"
+                          value={codeDraft}
+                          onChange={(e) => setCodeDraft(e.target.value.toUpperCase())}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCodeDraft(generateClientCode())}
+                          aria-label="Сгенерировать код"
+                          className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-200 cursor-pointer"
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={maxEvalInput}
+                          onChange={(e) => setMaxEvalInput(e.target.value)}
+                          placeholder="Лимит эссе"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <AppButton type="submit" variant="primary" size="md" disabled={creating} className="w-full">
+                          <Plus className="h-4 w-4" />
+                          <span>Создать</span>
+                        </AppButton>
+                      </div>
+                    </div>
+                  </form>
+
+                  {sortedSessions.length === 0 ? (
+                    <EmptyState
+                      title="Школьных сессий пока нет"
+                      description="Все результаты без кода доступны во вкладке «Все результаты»."
+                    />
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                      {sortedSessions.map((s) => (
+                        <div key={s.code} className="px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono-tabular text-base font-bold text-blue-600 dark:text-blue-400">
+                                {s.code}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void copyCode(s.code)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-200 cursor-pointer"
+                              >
+                                {copiedCode === s.code ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                                <span>{copiedCode === s.code ? 'Скопировано' : 'Копировать'}</span>
+                              </button>
+                              <span className={`text-xs font-semibold ${s.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-zinc-400'}`}>
+                                {s.active ? 'Активна' : 'Закрыта'}
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300">
+                              <strong className="text-slate-900 dark:text-zinc-100">{s.schoolName}</strong> · {pluralizeWorks(s.resultsCount ?? 0)} · Проверок эссе: {s.evaluationsUsed}
+                              {s.maxEvaluations !== null ? ` / ${s.maxEvaluations}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openSessionLive(s.code)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/80 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-200 cursor-pointer"
+                            >
+                              <Activity className="h-3.5 w-3.5" />
+                              <span>Live</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openSessionResults(s.code)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-100 cursor-pointer"
+                            >
+                              <Table2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                              <span>Результаты ({s.resultsCount ?? 0})</span>
+                            </button>
+                            {s.active ? (
+                              <button
+                                type="button"
+                                onClick={() => requestCloseSession(s)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300/80 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200 cursor-pointer"
+                              >
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>Закрыть</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleReopenSession(s)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/80 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-200 cursor-pointer"
+                              >
+                                <LockOpen className="h-3.5 w-3.5" />
+                                <span>Открыть</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => requestDeleteSession(s)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.12] dark:bg-white/[0.03] dark:text-zinc-300 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Удалить</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
             <>
               {/* Navigation Tabs + Single Refresh Control */}

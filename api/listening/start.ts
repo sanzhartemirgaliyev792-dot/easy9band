@@ -5,6 +5,7 @@ export async function GET(request: Request): Promise<Response> {
   const mode = searchParams.get('mode');
   const variantId = searchParams.get('variantId');
   const excludeId = searchParams.get('excludeId');
-  const { status, body } = startListening(mode, variantId, excludeId);
+  const authHeader = request.headers.get('authorization');
+  const { status, body } = startListening(mode, variantId, excludeId, authHeader);
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }

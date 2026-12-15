@@ -4,6 +4,7 @@ import { LISTENING_SECTIONS, LISTENING_VIDEO_ID } from '../../src/data/listening
 import { MOCK_LISTENING_VARIANTS } from '../../src/data/mockListening.js';
 import type { ListeningSection, Question, QuestionGroup } from '../../src/data/testTypes.js';
 import { LISTENING_BANDS, bandFromRaw, isCorrect } from '../../src/lib/scoring.js';
+import { verifyDeveloperAuth } from '../schoolCore.js';
 
 type CoreResult<T> = { status: number; body: T | { error: string } };
 
@@ -50,7 +51,12 @@ export interface ListeningGradeResult {
   perQuestion: ListeningGradeItem[];
 }
 
-function correctAnswerLabel(group: QuestionGroup, question: Question): string {
+export interface DevListeningAnswerHint {
+  answer: string;
+  label: string;
+}
+
+export function formatListeningAnswerLabel(group: QuestionGroup, question: Question): string {
   const ans = question.answer ?? '';
   if (group.type === 'mcq' && question.options) {
     const index = LETTERS.indexOf(ans);
@@ -94,12 +100,14 @@ export function startListening(
   mode?: string | null,
   variantId?: string | null,
   excludeId?: string | null,
+  authHeader?: string | null,
 ): CoreResult<{
   variantId?: string;
   variantTitle?: string;
   videoId: string;
   audioSrc?: string;
   sections: PublicListeningSection[];
+  devAnswers?: Record<number, DevListeningAnswerHint>;
 }> {
   const isMock = mode === 'mock';
   const mockVariant = isMock ? resolveMockVariant(variantId, excludeId) : null;
@@ -121,6 +129,22 @@ export function startListening(
     })),
   }));
 
+  const isDeveloper = verifyDeveloperAuth(authHeader);
+  let devAnswers: Record<number, DevListeningAnswerHint> | undefined;
+  if (isDeveloper) {
+    devAnswers = {};
+    for (const s of sourceSections) {
+      for (const g of s.groups) {
+        for (const q of g.questions) {
+          devAnswers[q.n] = {
+            answer: q.answer ?? '',
+            label: formatListeningAnswerLabel(g, q),
+          };
+        }
+      }
+    }
+  }
+
   return {
     status: 200,
     body: {
@@ -128,6 +152,7 @@ export function startListening(
       videoId: isMock ? '' : LISTENING_VIDEO_ID,
       ...(mockVariant ? { audioSrc: mockVariant.audioSrc } : {}),
       sections,
+      ...(devAnswers ? { devAnswers } : {}),
     },
   };
 }
@@ -175,7 +200,7 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
           prompt: question.text,
           userAnswer,
           correctAnswer: question.answer ?? '',
-          correctLabel: correctAnswerLabel(group, question),
+          correctLabel: formatListeningAnswerLabel(group, question),
           correct: ok,
         });
       }

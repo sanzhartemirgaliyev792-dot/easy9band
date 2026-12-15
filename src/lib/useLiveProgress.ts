@@ -32,7 +32,7 @@ const VISIBILITY_MIN_GAP_MS = 15_000;
  */
 export function useLiveProgressReporter(input: UseLiveProgressInput): void {
   const cleanCode = input.sessionCode.trim().toUpperCase();
-  const isActive = input.enabled && cleanCode.length > 0;
+  const isActive = input.enabled;
 
   const latestRef = useRef(input);
   latestRef.current = input;
@@ -48,13 +48,13 @@ export function useLiveProgressReporter(input: UseLiveProgressInput): void {
   const sendNow = (keepalive = false) => {
     const cur = latestRef.current;
     const code = cur.sessionCode.trim().toUpperCase();
-    if (!cur.enabled || !code) return;
+    if (!cur.enabled) return;
     lastSentAtRef.current = Date.now();
     void reportLiveProgress(
       {
         participantId: buildParticipantId(cur.attemptKey),
         sessionCode: code,
-        studentName: cur.studentName.trim() || 'Ученик (без имени)',
+        studentName: cur.studentName.trim() || 'Участник (без имени)',
         studentGroup: cur.studentGroup.trim(),
         mode: cur.mode,
         stage: cur.stage,

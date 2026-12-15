@@ -16,6 +16,7 @@ import {
   handleSessionsPost,
 } from './server/schoolCore.js';
 import { handleProgressGet, handleProgressPost } from './server/liveProgressCore.js';
+import { handleDeveloperDelete, handleDeveloperGet } from './server/developerCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,14 +39,14 @@ async function createServer() {
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
-  app.post('/api/feedback', (req: Request, res: Response) => {
+  app.post('/api/feedback', async (req: Request, res: Response) => {
     const clientIp =
       (typeof req.headers['x-forwarded-for'] === 'string'
         ? req.headers['x-forwarded-for']
         : req.ip) ?? 'unknown';
     const clientId =
       typeof req.headers['x-client-id'] === 'string' ? req.headers['x-client-id'] : undefined;
-    const { status, body } = submitFeedback(req.body, { clientIp, clientId });
+    const { status, body } = await submitFeedback(req.body, { clientIp, clientId });
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
@@ -65,7 +66,9 @@ async function createServer() {
     const variantId = typeof req.query.variantId === 'string' ? req.query.variantId : null;
     const seenRaw = typeof req.query.seen === 'string' ? req.query.seen : '';
     const seenIds = seenRaw ? seenRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
-    const { status, body } = startMockReading(excludeId, variantId, seenIds);
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
@@ -78,7 +81,9 @@ async function createServer() {
     const mode = typeof req.query.mode === 'string' ? req.query.mode : null;
     const variantId = typeof req.query.variantId === 'string' ? req.query.variantId : null;
     const excludeId = typeof req.query.excludeId === 'string' ? req.query.excludeId : null;
-    const { status, body } = startListening(mode, variantId, excludeId);
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = startListening(mode, variantId, excludeId, authHeader);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 
@@ -138,6 +143,22 @@ async function createServer() {
 
   app.post('/api/progress', async (req: Request, res: Response) => {
     const { status, body } = await handleProgressPost(req.body);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.get('/api/developer', async (req: Request, res: Response) => {
+    const action = typeof req.query.action === 'string' ? req.query.action : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleDeveloperGet({ action }, authHeader);
+    res.set('Cache-Control', 'no-store').status(status).json(body);
+  });
+
+  app.delete('/api/developer', async (req: Request, res: Response) => {
+    const action = typeof req.query.action === 'string' ? req.query.action : null;
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
+    const { status, body } = await handleDeveloperDelete({ action }, authHeader);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

@@ -7,6 +7,7 @@ import { ListeningTest } from './components/ListeningTest';
 import { ExaminationScreen, hasActiveExamination } from './components/ExaminationScreen';
 import { SpeakingScreen } from './components/SpeakingScreen';
 import { AppButton, AppHeader, PageTransition } from './components/ui/DesignSystem';
+import type { AuthRole } from './lib/schoolClient';
 
 type AppModule = 'home' | 'writing' | 'reading' | 'listening' | 'speaking' | 'examination';
 
@@ -14,6 +15,10 @@ export default function App() {
   const [activeModule, setActiveModule] = useState<AppModule>(() =>
     hasActiveExamination() ? 'examination' : 'home',
   );
+  // Kept strictly in React memory (never persisted to localStorage/sessionStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminRole, setAdminRole] = useState<AuthRole | null>(null);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = localStorage.getItem('easy9band_theme_v2');
@@ -37,6 +42,7 @@ export default function App() {
   }, [theme]);
 
   const goHome = () => setActiveModule('home');
+  const developerToken = adminRole === 'developer' ? adminToken : null;
 
   if (activeModule === 'examination') {
     return (
@@ -44,6 +50,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onExit={goHome}
+        developerToken={developerToken}
       />
     );
   }
@@ -54,6 +61,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onExit={goHome}
+        developerToken={developerToken}
       />
     );
   }
@@ -76,6 +84,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onExit={goHome}
+          developerToken={developerToken}
         />
       </div>
     );
@@ -109,6 +118,12 @@ export default function App() {
       onStartModule={(mod: ModuleTarget) => setActiveModule(mod)}
       onStartSpeaking={() => setActiveModule('speaking')}
       onStartExamination={() => setActiveModule('examination')}
+      adminToken={adminToken}
+      adminRole={adminRole}
+      onAuthChange={(token, role) => {
+        setAdminToken(token);
+        setAdminRole(role);
+      }}
     />
   );
 }

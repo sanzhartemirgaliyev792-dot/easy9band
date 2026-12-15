@@ -1,10 +1,14 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { recordSiteActivity } from './activityLog.js';
 import {
+  PUBLIC_SESSION_BUCKET,
   getKvConfig,
   getStorageStatus,
   isKnownSessionCode,
+  kvCommand,
+  kvPipeline,
   normalizeSessionCode,
   verifyAdminAuth,
   type SchoolResultMode,
@@ -34,6 +38,7 @@ export interface LiveStudentProgress {
 }
 
 const LIVE_KEY_PREFIX = 'easy9band:live:v1:';
+const LIVE_BUCKETS_SET_KEY = 'easy9band:live_buckets:v1';
 const LIVE_KEY_TTL_SEC = 2 * 60 * 60; // 2 hours auto-expiry in Redis
 const ACTIVE_STALE_WINDOW_MS = 20 * 60 * 1000; // keep visible for 20 min after last ping
 const COMPLETED_WINDOW_MS = 15 * 60 * 1000; // show "Завершил(а)" for 15 min
@@ -58,6 +63,8 @@ const VALID_STAGES = new Set<LiveTestStage>([
 // Local fallback store when Upstash KV is not configured
 const localLiveStore = new Map<string, Map<string, LiveStudentProgress>>();
 let localFileQueue: Promise<unknown> = Promise.resolve();
+let localFileHydrated = false;
+const lastSeenStageMap = new Map<string, string>();
 
 function isVercelRuntime(): boolean {
   return Boolean(
@@ -179,30 +186,44 @@ async function persistLocalStore(): Promise<void> {
   await localFileQueue;
 }
 
-async function writeProgressEntry(entry: LiveStudentProgress): Promise<void> {
+async function hydrateAllLocalBuckets(): Promise<void> {
+  if (localFileHydrated) return;
+  localFileHydrated = true;
+  try {
+    const raw = await fs.readFile(getLocalLiveFilePath(), 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, Record<string, unknown>>;
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [bucketKey, bucket] of Object.entries(parsed)) {
+      if (!bucket || typeof bucket !== 'object') continue;
+      const map = localLiveStore.get(bucketKey) ?? new Map<string, LiveStudentProgress>();
+      for (const [pid, val] of Object.entries(bucket)) {
+        const entry = parseEntry(val);
+        if (entry && !map.has(pid)) map.set(pid, entry);
+      }
+      if (map.size > 0) localLiveStore.set(bucketKey, map);
+    }
+  } catch {
+    // ignore missing local file
+  }
+}
+
+async function writeProgressEntry(bucketKey: string, entry: LiveStudentProgress): Promise<void> {
   const kv = getKvConfig();
   if (kv) {
     try {
-      const liveKey = `${LIVE_KEY_PREFIX}${entry.sessionCode}`;
-      const res = await fetch(`${kv.url}/pipeline`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify([
-          ['HSET', liveKey, entry.participantId, JSON.stringify(entry)],
-          ['EXPIRE', liveKey, LIVE_KEY_TTL_SEC],
-        ]),
-      });
-      if (res.ok) return;
-      console.warn('External KV live progress write returned non-OK:', res.status);
+      const liveKey = `${LIVE_KEY_PREFIX}${bucketKey}`;
+      await kvPipeline(kv, [
+        ['HSET', liveKey, entry.participantId, JSON.stringify(entry)],
+        ['EXPIRE', liveKey, LIVE_KEY_TTL_SEC],
+        ['SADD', LIVE_BUCKETS_SET_KEY, bucketKey],
+      ]);
+      return;
     } catch (err) {
       console.warn('External KV live progress write failed, using local fallback:', err);
     }
   }
 
-  const map = await readLocalSessionMap(entry.sessionCode);
+  const map = await readLocalSessionMap(bucketKey);
   if (map.size >= MAX_PARTICIPANTS_PER_SESSION && !map.has(entry.participantId)) {
     // Evict oldest entry to bound memory
     let oldestKey: string | null = null;
@@ -271,10 +292,6 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
 
   const body = rawBody as Record<string, unknown>;
   const sessionCode = normalizeSessionCode(body.sessionCode);
-  if (!sessionCode) {
-    return { status: 200, body: { ok: true, skipped: true } };
-  }
-
   const participantId = normalizeParticipantId(body.participantId);
   if (!participantId) {
     return { status: 400, body: { error: 'Некорректный идентификатор участника.' } };
@@ -292,11 +309,16 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
     return { status: 400, body: { error: 'Некорректный режим или этап экзамена.' } };
   }
 
-  // Prevent arbitrary Redis key creation by verifying sessionCode exists in store
-  const known = await isKnownSessionCode(sessionCode);
-  if (!known) {
-    return { status: 200, body: { ok: true, skipped: true } };
+  // Prevent arbitrary Redis key creation by verifying sessionCode exists when provided
+  if (sessionCode) {
+    const known = await isKnownSessionCode(sessionCode);
+    if (!known) {
+      return { status: 200, body: { ok: true, skipped: true } };
+    }
   }
+
+  const bucketKey = sessionCode || PUBLIC_SESSION_BUCKET;
+  const displayCode = sessionCode || 'БЕЗ КОДА';
 
   const now = Date.now();
   const studentNameRaw = typeof body.studentName === 'string' ? body.studentName.trim() : '';
@@ -318,7 +340,7 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
 
   const entry: LiveStudentProgress = {
     participantId,
-    sessionCode,
+    sessionCode: displayCode,
     studentName,
     studentGroup,
     mode,
@@ -331,7 +353,24 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
     pasteCount: clampNonNegInt(body.pasteCount),
   };
 
-  await writeProgressEntry(entry);
+  await writeProgressEntry(bucketKey, entry);
+
+  const stageSignature = `${stage}:${detail}`;
+  const prevStageSig = lastSeenStageMap.get(participantId);
+  if (prevStageSig !== stageSignature) {
+    if (lastSeenStageMap.size > 2000) lastSeenStageMap.clear();
+    lastSeenStageMap.set(participantId, stageSignature);
+    if (stage !== 'completed') {
+      void recordSiteActivity({
+        category: 'test_start',
+        action: prevStageSig ? `Переход на этап (${mode})` : `Старт теста (${mode})`,
+        actor: studentName,
+        sessionCode: displayCode,
+        mode,
+        detail: detail || `${mode} · ${stage}`,
+      });
+    }
+  }
 
   return {
     status: 200,
@@ -378,4 +417,66 @@ export async function handleProgressGet(
       storageStatus: getStorageStatus(),
     },
   };
+}
+
+export async function getAllLiveProgress(): Promise<LiveStudentProgress[]> {
+  const now = Date.now();
+  const entries: LiveStudentProgress[] = [];
+
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const members = await kvCommand<string[] | null>(kv, ['SMEMBERS', LIVE_BUCKETS_SET_KEY]);
+      const buckets = new Set<string>([PUBLIC_SESSION_BUCKET]);
+      if (Array.isArray(members)) {
+        for (const m of members) {
+          if (typeof m === 'string' && m.trim()) buckets.add(m.trim());
+        }
+      }
+      const bucketList = Array.from(buckets);
+      const pipeResults = await kvPipeline(
+        kv,
+        bucketList.map((b) => ['HGETALL', `${LIVE_KEY_PREFIX}${b}`]),
+      );
+
+      for (const raw of pipeResults) {
+        if (Array.isArray(raw)) {
+          for (let i = 0; i + 1 < raw.length; i += 2) {
+            const parsed = parseEntry(raw[i + 1]);
+            if (parsed) entries.push(parsed);
+          }
+        } else if (raw && typeof raw === 'object') {
+          for (const val of Object.values(raw as Record<string, unknown>)) {
+            const parsed = parseEntry(val);
+            if (parsed) entries.push(parsed);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('KV getAllLiveProgress failed, falling back to local:', err);
+    }
+  }
+
+  if (entries.length === 0) {
+    await hydrateAllLocalBuckets();
+    for (const map of localLiveStore.values()) {
+      for (const item of map.values()) {
+        entries.push(item);
+      }
+    }
+  }
+
+  const fresh = entries.filter((entry) => {
+    const windowMs = entry.stage === 'completed' ? COMPLETED_WINDOW_MS : ACTIVE_STALE_WINDOW_MS;
+    return now - entry.updatedAt <= windowMs;
+  });
+
+  fresh.sort((a, b) => {
+    const aDone = a.stage === 'completed' ? 1 : 0;
+    const bDone = b.stage === 'completed' ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
+    return b.updatedAt - a.updatedAt;
+  });
+
+  return fresh;
 }

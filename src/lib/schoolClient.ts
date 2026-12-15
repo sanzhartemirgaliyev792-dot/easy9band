@@ -1,7 +1,84 @@
+export type AuthRole = 'teacher' | 'developer';
+
 export interface StorageStatus {
   mode: 'external-kv' | 'local-file' | 'tmp-fallback';
   persistent: boolean;
   warning: string | null;
+}
+
+export type SiteActivityCategory =
+  | 'test_start'
+  | 'result_submitted'
+  | 'writing_evaluated'
+  | 'feedback_submitted'
+  | 'session_action';
+
+export interface SiteActivityEvent {
+  id: string;
+  ts: string;
+  category: SiteActivityCategory;
+  action: string;
+  actor: string;
+  sessionCode?: string;
+  mode?: string;
+  detail: string;
+}
+
+export interface FeedbackRecord {
+  id: string;
+  ts: string;
+  rating: number;
+  context: string;
+  comment: string;
+}
+
+export interface DeveloperListeningAnswerVariant {
+  id: string;
+  title: string;
+  sections: {
+    id: string;
+    title: string;
+    items: {
+      n: number;
+      prompt: string;
+      answer: string;
+      label: string;
+    }[];
+  }[];
+}
+
+export interface DeveloperReadingAnswerVariant {
+  id: string;
+  title: string;
+  parts: {
+    partNumber: number;
+    passageTitle: string;
+    items: {
+      n: number;
+      groupTitle: string;
+      prompt: string;
+      answer: string;
+      allAnswers: string[];
+      evidenceParagraph?: string;
+      evidenceSnippet?: string;
+    }[];
+  }[];
+}
+
+export interface DeveloperOverviewResponse {
+  sessions: SchoolSessionView[];
+  archivedSessions: ArchivedSessionSummary[];
+  allResults: SchoolResultRecord[];
+  liveParticipants: LiveStudentProgress[];
+  events: SiteActivityEvent[];
+  feedbacks: FeedbackRecord[];
+  storageStatus: StorageStatus;
+  serverNow: number;
+}
+
+export interface DeveloperAnswersResponse {
+  listening: DeveloperListeningAnswerVariant[];
+  reading: DeveloperReadingAnswerVariant[];
 }
 
 export interface SchoolSessionView {
@@ -146,6 +223,8 @@ export async function validateSessionCode(code: string): Promise<{
 export async function fetchTeacherAuthStatus(): Promise<{
   pinConfigured: boolean;
   devMode: boolean;
+  developerKeyConfigured: boolean;
+  developerClaimAvailable: boolean;
   storageStatus: StorageStatus;
 }> {
   const res = await fetch('/api/sessions?action=auth-status', { cache: 'no-store' });
@@ -154,6 +233,7 @@ export async function fetchTeacherAuthStatus(): Promise<{
 
 export async function loginTeacherAdmin(pin: string): Promise<{
   token: string;
+  role: AuthRole;
   devMode: boolean;
   storageStatus: StorageStatus;
 }> {
@@ -161,6 +241,45 @@ export async function loginTeacherAdmin(pin: string): Promise<{
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'login', pin }),
+  });
+  return parseJson(res);
+}
+
+export async function claimDeveloperKey(secret: string): Promise<{
+  token: string;
+  role: AuthRole;
+  devMode: boolean;
+  storageStatus: StorageStatus;
+}> {
+  const res = await fetch('/api/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'claim-developer-key', secret }),
+  });
+  return parseJson(res);
+}
+
+export async function fetchDeveloperOverview(token: string): Promise<DeveloperOverviewResponse> {
+  const res = await fetch('/api/developer?action=overview', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function fetchDeveloperAnswers(token: string): Promise<DeveloperAnswersResponse> {
+  const res = await fetch('/api/developer?action=answers', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  return parseJson(res);
+}
+
+export async function clearDeveloperEvents(token: string): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/developer?action=clear-events', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
   });
   return parseJson(res);
 }
@@ -268,8 +387,11 @@ export async function deleteTeacherResult(
   sessionCode?: string,
 ): Promise<{ ok: boolean; deletedCount: number; storageStatus: StorageStatus }> {
   const params = new URLSearchParams({ id: resultId });
-  if (sessionCode?.trim()) {
-    params.set('sessionCode', sessionCode.trim().toUpperCase());
+  const rawCode = sessionCode?.trim() ?? '';
+  if (rawCode === 'БЕЗ КОДА' || rawCode === '__PUBLIC__') {
+    params.set('sessionCode', '__PUBLIC__');
+  } else if (rawCode) {
+    params.set('sessionCode', rawCode.toUpperCase());
   }
   const res = await fetch(`/api/results?${params.toString()}`, {
     method: 'DELETE',
@@ -283,7 +405,8 @@ export async function deleteTeacherSessionResults(
   token: string,
   sessionCode: string,
 ): Promise<{ ok: boolean; deletedCount: number; storageStatus: StorageStatus }> {
-  const clean = sessionCode.trim().toUpperCase();
+  const raw = sessionCode.trim();
+  const clean = raw === 'БЕЗ КОДА' || raw === '__PUBLIC__' ? '__PUBLIC__' : raw.toUpperCase();
   const res = await fetch(`/api/results?sessionCode=${encodeURIComponent(clean)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
@@ -296,7 +419,6 @@ export async function reportLiveProgress(
   payload: LiveProgressReportPayload,
   options?: { keepalive?: boolean },
 ): Promise<void> {
-  if (!payload.sessionCode.trim()) return;
   try {
     await fetch('/api/progress', {
       method: 'POST',
