@@ -669,45 +669,44 @@ export function ExaminationScreen({
     return (
       <div className="min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors flex items-center justify-center p-4 sm:p-8">
         <SurfaceCard className="max-w-xl w-full space-y-6">
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
-                  easy9band · Полный экзамен IELTS
+                <p className="text-xs font-medium text-[#5A5751] dark:text-[#A39E93]">
+                  easy9band · Полный пробный экзамен
                 </p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-slate-950 dark:text-white">
-                  Режим Examination
+                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[#161616] dark:text-[#F4F1EC]">
+                  Полный экзамен IELTS
                 </h1>
               </div>
               <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
             </div>
-            <p className="text-base text-slate-600 dark:text-zinc-200 leading-relaxed">
-              Три секции подряд в экзаменационных условиях. Выход во время раздела недоступен, а результаты и
-              итоговый Overall откроются только после сдачи Writing.
+            <p className="text-sm sm:text-base text-[#5A5751] dark:text-[#A39E93] leading-relaxed">
+              Три секции подряд с экзаменационным таймером. Итоговый Overall Band Score и разбор ответов откроются сразу после сдачи Writing.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                <Headphones className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span>1. Listening</span>
+          <div className="grid grid-cols-3 border border-[#D6D2C9] dark:border-[#F4F1EC]/14 divide-x divide-[#D6D2C9] dark:divide-[#F4F1EC]/14 bg-[#F6F4F0] dark:bg-[#0E0E0F] text-left">
+            <div className="p-3.5">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
+                <Headphones className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+                <span>Listening</span>
               </div>
-              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">30 + 2 мин</p>
+              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">30 + 2 мин</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span>2. Reading</span>
+            <div className="p-3.5">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
+                <BookOpen className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+                <span>Reading</span>
               </div>
-              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">60 мин</p>
+              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">60 мин</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] p-3.5">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                <PenTool className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                <span>3. Writing</span>
+            <div className="p-3.5">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
+                <PenTool className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+                <span>Writing</span>
               </div>
-              <p className="mt-1 font-mono-tabular text-sm text-slate-600 dark:text-zinc-200">60 мин</p>
+              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">60 мин</p>
             </div>
           </div>
 
@@ -715,12 +714,12 @@ export function ExaminationScreen({
             <div>
               <label
                 htmlFor="exam-student-name"
-                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
               >
-                Имя и фамилия ученика <span className="text-red-600 dark:text-red-400">*</span>
+                Имя и фамилия ученика <span className="text-[#B83B5E] dark:text-[#E47A96]">*</span>
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-zinc-300" />
+                <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
                 <input
                   id="exam-student-name"
                   type="text"
@@ -730,18 +729,18 @@ export function ExaminationScreen({
                     if (nameError) setNameError(null);
                   }}
                   placeholder="Например: Алия Нурланова"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+                  className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 text-sm sm:text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
                 />
               </div>
-              {nameError && <p className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400">{nameError}</p>}
+              {nameError && <p className="mt-1.5 text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]">{nameError}</p>}
             </div>
 
             <div>
               <label
                 htmlFor="exam-student-group"
-                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
               >
-                Класс или группа <span className="text-slate-500 dark:text-zinc-300 font-normal">(необязательно)</span>
+                Класс или группа <span className="text-[#5A5751] dark:text-[#A39E93] font-normal">(необязательно)</span>
               </label>
               <input
                 id="exam-student-group"
@@ -749,19 +748,19 @@ export function ExaminationScreen({
                 value={groupInput}
                 onChange={(e) => setGroupInput(e.target.value)}
                 placeholder="Например: 11A / Group B2"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+                className="w-full border border-[#D6D2C9] bg-[#F6F4F0] px-4 py-3 text-sm sm:text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
               />
             </div>
 
             <div>
               <label
                 htmlFor="exam-session-code"
-                className="block text-base font-medium text-slate-900 dark:text-zinc-100 mb-1.5"
+                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
               >
-                Код сессии <span className="text-slate-500 dark:text-zinc-300 font-normal">(если сдаёте школьный пробник)</span>
+                Код сессии <span className="text-[#5A5751] dark:text-[#A39E93] font-normal">(если сдаёте школьный пробник)</span>
               </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-zinc-300" />
+                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
                 <input
                   id="exam-session-code"
                   type="text"
@@ -771,11 +770,11 @@ export function ExaminationScreen({
                     if (sessionError) setSessionError(null);
                   }}
                   placeholder="Например: SCH-4821"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 font-mono-tabular text-base uppercase tracking-wider text-slate-950 placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white dark:placeholder:text-zinc-500"
+                  className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 font-mono-tabular text-sm sm:text-base uppercase tracking-wider text-[#161616] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
                 />
               </div>
               {sessionError && (
-                <p className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400" role="alert">
+                <p className="mt-1.5 text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]" role="alert">
                   {sessionError}
                 </p>
               )}

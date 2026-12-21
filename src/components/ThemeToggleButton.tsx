@@ -20,10 +20,10 @@ export function ThemeToggleButton({
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className={`no-print inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0 cursor-pointer ${
+      className={`no-print apple-press inline-flex h-9 w-9 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B83B5E] dark:focus-visible:ring-[#E47A96] shrink-0 cursor-pointer ${
         isDark
-          ? 'border-white/[0.12] bg-[#16181E] text-zinc-200 hover:bg-white/[0.08] hover:text-white'
-          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+          ? 'border-[#F4F1EC]/25 bg-transparent text-[#F4F1EC] hover:border-[#F4F1EC] hover:bg-[#F4F1EC]/[0.08]'
+          : 'border-[#161616]/25 bg-transparent text-[#161616] hover:border-[#161616] hover:bg-[#161616]/[0.05]'
       } ${className}`}
     >
       {isDark ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}

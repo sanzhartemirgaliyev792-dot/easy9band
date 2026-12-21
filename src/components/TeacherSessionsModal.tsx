@@ -31,7 +31,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  claimDeveloperKey,
   clearDeveloperEvents,
   createTeacherSession,
   deleteTeacherResult,
@@ -192,17 +191,11 @@ export function TeacherSessionsModal({
   const [authStatus, setAuthStatus] = useState<{
     pinConfigured: boolean;
     devMode: boolean;
-    developerKeyConfigured: boolean;
-    developerClaimAvailable: boolean;
     storageStatus: StorageStatus;
   } | null>(null);
   const [pinInput, setPinInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [showClaimForm, setShowClaimForm] = useState(false);
-  const [claimSecretInput, setClaimSecretInput] = useState('');
-  const [claimLoading, setClaimLoading] = useState(false);
-  const [claimError, setClaimError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history'>('sessions');
   const [devTab, setDevTab] = useState<
@@ -636,23 +629,6 @@ export function TeacherSessionsModal({
     }
   };
 
-  const handleClaimDeveloperKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setClaimLoading(true);
-    setClaimError(null);
-    try {
-      const res = await claimDeveloperKey(claimSecretInput);
-      onAuthChange(res.token, res.role);
-      setStorageStatus(res.storageStatus);
-      setClaimSecretInput('');
-      setShowClaimForm(false);
-    } catch (err) {
-      setClaimError(err instanceof Error ? err.message : 'Не удалось сохранить ключ разработчика.');
-    } finally {
-      setClaimLoading(false);
-    }
-  };
-
   const handleLogout = () => {
     onAuthChange(null, null);
     setSessions([]);
@@ -874,29 +850,29 @@ export function TeacherSessionsModal({
       onClick={() => {
         if (!pendingAction) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-3 sm:p-6 overflow-y-auto"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl rounded-2xl border border-slate-200 bg-white text-slate-950 shadow-2xl dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-100 overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="w-full max-w-5xl border border-[#D6D2C9] bg-[#FCFBF8] text-[#161616] shadow-[0_24px_80px_-20px_rgba(22,22,22,0.28)] dark:border-[#F4F1EC]/16 dark:bg-[#151517] dark:text-[#F4F1EC] overflow-hidden my-auto max-h-[92vh] flex flex-col"
       >
         {/* Modal Header — clearly separates Account Logout vs Closing the Modal */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.1] px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[#D6D2C9] dark:border-[#F4F1EC]/14 px-6 py-4">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center border ${
                 isDeveloper
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                  : 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                  : 'border-[#D6D2C9] bg-[#F6F4F0] text-[#B83B5E] dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#E47A96]'
               }`}
             >
               {isDeveloper ? <ShieldCheck className="h-4 w-4" /> : <Users className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold truncate">
+              <h2 className="font-display text-lg font-bold tracking-[-0.02em] truncate">
                 {isDeveloper ? 'Портал разработчика' : 'Кабинет преподавателя'}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 truncate">
+              <p className="text-xs sm:text-sm text-[#5A5751] dark:text-[#A39E93] truncate">
                 {isDeveloper
                   ? 'Полный доступ ко всем сессиям, действиям, ответам Reading & Listening и перематываемому аудио'
                   : 'Коды классов, история сессий и выгрузка результатов в Excel'}
@@ -911,7 +887,7 @@ export function TeacherSessionsModal({
                   type="button"
                   onClick={handleLogout}
                   title="Выйти из кабинета (потребуется снова ввести ключ)"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-white/[0.12] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#161616]/20 bg-[#FCFBF8] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#161616] hover:border-[#B83B5E] hover:bg-[#B83B5E]/[0.07] hover:text-[#B83B5E] dark:border-[#F4F1EC]/20 dark:bg-[#151517] dark:text-[#F4F1EC] dark:hover:border-[#E47A96] dark:hover:bg-[#E47A96]/10 dark:hover:text-[#E47A96] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="h-4 w-4 shrink-0" />
                   <span className="hidden sm:inline">Выйти из кабинета</span>
@@ -919,7 +895,7 @@ export function TeacherSessionsModal({
                 </button>
                 <span
                   aria-hidden="true"
-                  className="h-5 w-px bg-slate-200 dark:bg-white/[0.12]"
+                  className="h-5 w-px bg-[#D6D2C9] dark:bg-[#F4F1EC]/14"
                 />
               </>
             )}
@@ -929,7 +905,7 @@ export function TeacherSessionsModal({
               onClick={onClose}
               aria-label="Свернуть окно кабинета"
               title="Свернуть окно (вход сохранится)"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#161616]/20 bg-[#FCFBF8] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#161616] hover:border-[#161616] hover:bg-white dark:border-[#F4F1EC]/20 dark:bg-[#151517] dark:text-[#F4F1EC] dark:hover:border-[#F4F1EC]/60 dark:hover:bg-[#1E1E21] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <X className="h-4 w-4 shrink-0" />
               <span className="hidden md:inline">Свернуть</span>
@@ -940,7 +916,7 @@ export function TeacherSessionsModal({
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {/* Storage Warning Banner */}
           {storageStatus && !storageStatus.persistent && storageStatus.warning && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2.5">
+            <div className="border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 flex items-start gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
               <p className="leading-relaxed">{storageStatus.warning}</p>
             </div>
@@ -948,104 +924,57 @@ export function TeacherSessionsModal({
 
           {/* Auth Screen */}
           {!adminToken ? (
-            <div className="mx-auto max-w-md py-6 space-y-5">
-              <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
-                <div className="flex items-center gap-2.5 text-slate-900 dark:text-white">
-                  <Lock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                  <h3 className="font-display text-xl font-semibold">Вход для преподавателя</h3>
-                </div>
+            <form onSubmit={(e) => void handleLogin(e)} className="mx-auto max-w-md py-6 space-y-5">
+              <div className="flex items-center gap-2.5 text-[#161616] dark:text-[#F4F1EC]">
+                <Lock className="h-5 w-5 text-[#B83B5E] dark:text-[#E47A96]" />
+                <h3 className="font-display text-xl font-bold tracking-[-0.02em]">Вход для преподавателя</h3>
+              </div>
 
-                {authStatus?.devMode && !authStatus.pinConfigured ? (
-                  <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-500/35 dark:bg-blue-500/10 dark:text-blue-200 space-y-1">
-                    <p className="font-semibold">Режим разработки (dev)</p>
-                    <p className="leading-relaxed">
-                      Учительский PIN <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задан — можно войти в кабинет учителя без PIN или ввести ваш секретный ключ разработчика ниже.
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-300 leading-relaxed">
-                    Введите PIN-код организатора для работы со школьными сессиями или секретный ключ разработчика.
+              {authStatus?.devMode && !authStatus.pinConfigured ? (
+                <div className="border border-[#B83B5E]/30 bg-[#B83B5E]/[0.05] px-4 py-3 text-sm text-[#161616] dark:border-[#E47A96]/30 dark:bg-[#E47A96]/10 dark:text-[#F4F1EC] space-y-1">
+                  <p className="font-semibold">Локальный режим (dev)</p>
+                  <p className="leading-relaxed text-[#5A5751] dark:text-[#A39E93]">
+                    Переменная <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задана — вход открыт для локальной отладки. Перед публикацией обязательно задайте PIN-код в настройках окружения.
                   </p>
-                )}
-
-                <div>
-                  <label htmlFor="teacher-pin-input" className="block text-sm font-medium mb-1.5">
-                    PIN-код организатора или секретный ключ разработчика
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <input
-                      id="teacher-pin-input"
-                      type="password"
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="Введите PIN или секретный ключ…"
-                      autoFocus
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-base text-slate-950 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
-                    />
-                  </div>
                 </div>
-
-                {authError && (
-                  <p className="text-sm font-medium text-red-600 dark:text-red-400" role="alert">
-                    {authError}
-                  </p>
-                )}
-
-                <AppButton type="submit" variant="primary" size="lg" disabled={authLoading} className="w-full">
-                  {authLoading
-                    ? 'Проверяем…'
-                    : authStatus?.devMode && !authStatus.pinConfigured && !pinInput.trim()
-                      ? 'Войти в dev-режиме (учитель)'
-                      : 'Открыть кабинет'}
-                </AppButton>
-              </form>
-
-              {authStatus && !authStatus.developerKeyConfigured && authStatus.developerClaimAvailable && (
-                <div className="border-t border-slate-200 dark:border-white/[0.08] pt-4 space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowClaimForm((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>Создать секретный ключ разработчика (первый вход)</span>
-                  </button>
-
-                  {showClaimForm && (
-                    <form
-                      onSubmit={(e) => void handleClaimDeveloperKey(e)}
-                      className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 space-y-3 dark:border-amber-500/35 dark:bg-amber-500/[0.07]"
-                    >
-                      <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
-                        Ключ сохраняется в защищённом виде (односторонний хэш в облачном хранилище). Задать его можно только один раз при первой настройке. Минимум 8 символов.
-                      </p>
-                      <input
-                        type="password"
-                        value={claimSecretInput}
-                        onChange={(e) => setClaimSecretInput(e.target.value)}
-                        placeholder="Придумайте секретный ключ (мин. 8 символов)…"
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-950 focus:border-amber-500 focus:outline-none dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
-                      />
-                      {claimError && (
-                        <p className="text-xs font-medium text-red-600 dark:text-red-400" role="alert">
-                          {claimError}
-                        </p>
-                      )}
-                      <AppButton
-                        type="submit"
-                        variant="secondary"
-                        size="sm"
-                        disabled={claimLoading || claimSecretInput.trim().length < 8}
-                        className="w-full"
-                      >
-                        {claimLoading ? 'Сохраняем ключ…' : 'Активировать и войти как разработчик'}
-                      </AppButton>
-                    </form>
-                  )}
-                </div>
+              ) : (
+                <p className="text-sm sm:text-[15px] text-[#5A5751] dark:text-[#A39E93] leading-relaxed">
+                  Введите PIN-код организатора, чтобы создавать коды для классов и просматривать результаты учеников.
+                </p>
               )}
-            </div>
+
+              <div>
+                <label htmlFor="teacher-pin-input" className="block text-sm font-semibold mb-1.5">
+                  PIN-код организатора
+                </label>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
+                  <input
+                    id="teacher-pin-input"
+                    type="password"
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value)}
+                    placeholder="Введите PIN…"
+                    autoFocus
+                    className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
+                  />
+                </div>
+              </div>
+
+              {authError && (
+                <p className="text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]" role="alert">
+                  {authError}
+                </p>
+              )}
+
+              <AppButton type="submit" variant="primary" size="lg" disabled={authLoading} className="w-full">
+                {authLoading
+                  ? 'Проверяем…'
+                  : authStatus?.devMode && !authStatus.pinConfigured && !pinInput.trim()
+                    ? 'Войти в dev-режиме'
+                    : 'Открыть кабинет'}
+              </AppButton>
+            </form>
           ) : isDeveloper ? (
             <div className="space-y-5">
               {/* Developer Greeting Banner + Quick Portals */}

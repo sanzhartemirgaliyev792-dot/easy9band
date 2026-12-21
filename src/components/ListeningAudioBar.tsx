@@ -458,19 +458,19 @@ export function ListeningAudioBar({
               : 'Готово к запуску';
 
   const containerClass = isDark
-    ? 'border-white/15 bg-[#111114] text-zinc-100'
-    : 'border-neutral-300 bg-white text-black shadow-xs';
+    ? 'border-[#F4F1EC]/14 bg-[#151517] text-[#F4F1EC]'
+    : 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616]';
 
-  const subtleTextClass = isDark ? 'text-zinc-400' : 'text-neutral-600';
-  const trackBgClass = isDark ? 'bg-white/10' : 'bg-neutral-200';
+  const subtleTextClass = isDark ? 'text-[#A39E93]' : 'text-[#5A5751]';
+  const trackBgClass = isDark ? 'bg-[#F4F1EC]/12' : 'bg-[#E5E1D8]';
   const controlBtnClass = isDark
-    ? 'border-white/15 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12]'
-    : 'border-neutral-300 bg-neutral-100 text-neutral-950 hover:bg-neutral-200';
+    ? 'border-[#F4F1EC]/18 bg-[#151517] text-[#F4F1EC] hover:border-[#F4F1EC]/50 hover:bg-[#1E1E21]'
+    : 'border-[#161616]/20 bg-[#FCFBF8] text-[#161616] hover:border-[#161616] hover:bg-white';
 
   return (
     <section
       aria-label="IELTS Audio Player"
-      className={`rounded-2xl border p-4 sm:p-5 transition-colors ${containerClass}`}
+      className={`border p-4 sm:p-5 transition-colors ${containerClass}`}
     >
       {isNativeAudio && audioSrc ? (
         <audio
@@ -545,8 +545,8 @@ export function ListeningAudioBar({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div
-              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-                isDark ? 'border-white/12 bg-white/[0.04] text-blue-400' : 'border-neutral-200 bg-neutral-100 text-blue-600'
+              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center border ${
+                isDark ? 'border-[#F4F1EC]/16 bg-[#0E0E0F] text-[#E47A96]' : 'border-[#D6D2C9] bg-[#F6F4F0] text-[#B83B5E]'
               }`}
             >
               <Headphones className="h-4 w-4" />
@@ -568,15 +568,15 @@ export function ListeningAudioBar({
 
         {/* Bottom Row: Start/Play button · Read-only Progress Indicator · Volume */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 rounded-xl border px-3.5 py-3 ${
-            isDark ? 'border-white/10 bg-[#09090B]/70' : 'border-neutral-200 bg-neutral-50'
+          className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 border px-4 py-3 ${
+            isDark ? 'border-[#F4F1EC]/14 bg-[#0E0E0F]' : 'border-[#D6D2C9] bg-[#F6F4F0]'
           }`}
         >
           <button
             type="button"
             onClick={() => void handlePlayPause()}
             disabled={!isReady || Boolean(error) || disabled}
-            className="inline-flex min-h-[40px] min-w-[126px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0"
+            className="apple-press inline-flex min-h-[40px] min-w-[136px] items-center justify-center gap-2 rounded-full bg-[#161616] px-5 py-2 text-xs sm:text-sm font-semibold text-[#F6F4F0] hover:bg-[#B83B5E] active:bg-[#9C2F4E] dark:bg-[#F4F1EC] dark:text-[#0E0E0F] dark:hover:bg-[#E47A96] dark:hover:text-[#0E0E0F] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0 select-none"
           >
             {!isReady && !error ? (
               <>
@@ -590,7 +590,7 @@ export function ListeningAudioBar({
               </>
             ) : (
               <>
-                <Play className="h-4 w-4" />
+                <Play className="h-4 w-4 fill-current" />
                 <span>{hasEnded ? 'Прослушать снова' : hasStarted ? 'Продолжить' : 'Начать аудио'}</span>
               </>
             )}
@@ -616,10 +616,10 @@ export function ListeningAudioBar({
                 aria-valuemin={0}
                 aria-valuemax={Math.round(duration)}
                 aria-valuenow={Math.round(currentTime)}
-                className={`relative h-2 flex-1 overflow-hidden rounded-full select-none pointer-events-none ${trackBgClass}`}
+                className={`relative h-[3px] flex-1 overflow-hidden select-none pointer-events-none ${trackBgClass}`}
               >
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-[width] duration-200"
+                  className="h-full bg-[#B83B5E] dark:bg-[#E47A96] transition-[width] duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -635,7 +635,7 @@ export function ListeningAudioBar({
               type="button"
               onClick={handleToggleMute}
               aria-label={isMuted || volume === 0 ? 'Включить звук' : 'Выключить звук'}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${controlBtnClass}`}
+              className={`apple-press flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer ${controlBtnClass}`}
             >
               {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -646,7 +646,7 @@ export function ListeningAudioBar({
               value={isMuted ? 0 : volume}
               onChange={(e) => handleVolumeChange(Number(e.target.value))}
               aria-label="Громкость"
-              className="w-24 accent-blue-600 cursor-pointer"
+              className="w-24 accent-[#B83B5E] dark:accent-[#E47A96] cursor-pointer"
             />
           </div>
         </div>

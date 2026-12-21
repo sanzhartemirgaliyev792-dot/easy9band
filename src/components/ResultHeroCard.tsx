@@ -30,21 +30,21 @@ function getToneFromBand(band: number): {
 } {
   if (band >= 7.5) {
     return {
-      scoreText: 'text-emerald-600 dark:text-emerald-400',
-      barFill: 'bg-emerald-500',
+      scoreText: 'text-[#1F6E43] dark:text-[#52B788]',
+      barFill: 'bg-[#1F6E43] dark:bg-[#52B788]',
       statusLabel: 'Высокий результат',
     };
   }
   if (band >= 6.0) {
     return {
-      scoreText: 'text-blue-600 dark:text-blue-400',
-      barFill: 'bg-blue-600 dark:bg-blue-500',
+      scoreText: 'text-[#B83B5E] dark:text-[#E47A96]',
+      barFill: 'bg-[#B83B5E] dark:bg-[#E47A96]',
       statusLabel: 'Уверенный уровень',
     };
   }
   return {
-    scoreText: 'text-amber-600 dark:text-amber-400',
-    barFill: 'bg-amber-500',
+    scoreText: 'text-[#9A5B13] dark:text-[#E9A23B]',
+    barFill: 'bg-[#9A5B13] dark:bg-[#E9A23B]',
     statusLabel: 'Есть зоны роста',
   };
 }
@@ -95,22 +95,22 @@ export function ResultHeroCard({
   const isForcedLight = contrastMode === 'black-on-white';
 
   const cardCls = isForcedDark
-    ? 'border-white/[0.12] bg-[#111114] text-zinc-100'
+    ? 'border-[#F4F1EC]/14 bg-[#151517] text-[#F4F1EC]'
     : isForcedLight
-      ? 'border-slate-200 bg-white text-slate-950'
-      : 'border-slate-200 bg-white text-slate-950 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100';
+      ? 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616]'
+      : 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616] dark:border-[#F4F1EC]/14 dark:bg-[#151517] dark:text-[#F4F1EC]';
 
   const secondaryCls = isForcedDark
-    ? 'text-zinc-200'
+    ? 'text-[#A39E93]'
     : isForcedLight
-      ? 'text-slate-600'
-      : 'text-slate-600 dark:text-zinc-200';
+      ? 'text-[#5A5751]'
+      : 'text-[#5A5751] dark:text-[#A39E93]';
 
   const barBgCls = isForcedDark
-    ? 'bg-white/[0.1]'
+    ? 'bg-[#F4F1EC]/12'
     : isForcedLight
-      ? 'bg-slate-200'
-      : 'bg-slate-200 dark:bg-white/[0.1]';
+      ? 'bg-[#E5E1D8]'
+      : 'bg-[#E5E1D8] dark:bg-[#F4F1EC]/12';
 
   const tone = getToneFromBand(band);
   const delta =
@@ -120,10 +120,10 @@ export function ResultHeroCard({
   return (
     <section
       aria-live="polite"
-      className={`relative overflow-hidden rounded-2xl border p-6 sm:p-10 transition-colors ${cardCls}`}
+      className={`relative overflow-hidden border p-6 sm:p-10 transition-colors ${cardCls}`}
     >
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
-        <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium text-blue-600 dark:text-blue-400">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold text-[#B83B5E] dark:text-[#E47A96]">
           <Award className="h-4 w-4" />
           <span>{title}</span>
           {badgeText && (
@@ -209,7 +209,7 @@ export function ResultHeroCard({
 
       {/* Criteria / Parts Progress Bars */}
       {bars.length > 0 && (
-        <div className="relative z-10 mt-8 pt-6 border-t border-slate-200 dark:border-white/[0.1] grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
+        <div className="relative z-10 mt-8 pt-6 border-t border-[#D6D2C9] dark:border-[#F4F1EC]/14 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
           {bars.map((bar) => {
             const clampedPct = Math.max(0, Math.min(100, bar.percent));
             const barTone =
@@ -220,9 +220,9 @@ export function ResultHeroCard({
                   <span className="font-medium">{bar.label}</span>
                   <span className="font-mono-tabular font-semibold">{bar.valueLabel}</span>
                 </div>
-                <div className={`h-2 w-full overflow-hidden rounded-full ${barBgCls}`}>
+                <div className={`h-[3px] w-full overflow-hidden ${barBgCls}`}>
                   <div
-                    className={`h-full rounded-full transition-all duration-700 ease-out ${barTone.barFill}`}
+                    className={`h-full transition-all duration-700 ease-out ${barTone.barFill}`}
                     style={{ width: `${clampedPct}%` }}
                   />
                 </div>

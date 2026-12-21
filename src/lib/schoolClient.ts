@@ -223,8 +223,6 @@ export async function validateSessionCode(code: string): Promise<{
 export async function fetchTeacherAuthStatus(): Promise<{
   pinConfigured: boolean;
   devMode: boolean;
-  developerKeyConfigured: boolean;
-  developerClaimAvailable: boolean;
   storageStatus: StorageStatus;
 }> {
   const res = await fetch('/api/sessions?action=auth-status', { cache: 'no-store' });

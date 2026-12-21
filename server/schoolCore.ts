@@ -447,22 +447,6 @@ async function readClaimedDeveloperKeyHash(): Promise<string | null> {
     : null;
 }
 
-async function isDeveloperKeyConfiguredAsync(): Promise<{
-  configured: boolean;
-  claimAvailable: boolean;
-  claimedHash: string | null;
-}> {
-  if (isEnvDeveloperKeyConfigured()) {
-    return { configured: true, claimAvailable: false, claimedHash: null };
-  }
-  const claimedHash = await readClaimedDeveloperKeyHash();
-  return {
-    configured: Boolean(claimedHash),
-    claimAvailable: !claimedHash,
-    claimedHash,
-  };
-}
-
 async function verifyDeveloperSecretAsync(candidate: string): Promise<boolean> {
   if (!candidate) return false;
   const envKey = process.env.DEVELOPER_SECRET_KEY?.trim();
@@ -533,14 +517,11 @@ export async function handleSessionsGet(
   const storageStatus = getStorageStatus();
 
   if (query.action === 'auth-status') {
-    const devStatus = await isDeveloperKeyConfiguredAsync();
     return {
       status: 200,
       body: {
         pinConfigured: isPinConfigured(),
         devMode: isDevModeAllowed(),
-        developerKeyConfigured: devStatus.configured,
-        developerClaimAvailable: devStatus.claimAvailable,
         storageStatus,
       },
     };
@@ -823,7 +804,7 @@ export async function handleSessionsPost(
     if (isPinConfigured()) {
       const expectedPin = process.env.SESSION_ADMIN_PIN?.trim() ?? '';
       if (!givenPin || !timingSafeEqualString(givenPin, expectedPin)) {
-        return { status: 401, body: { error: 'Неверный PIN-код или ключ разработчика.' } };
+        return { status: 401, body: { error: 'Неверный PIN-код.' } };
       }
       return {
         status: 200,
@@ -838,7 +819,7 @@ export async function handleSessionsPost(
 
     if (isDevModeAllowed()) {
       if (givenPin) {
-        return { status: 401, body: { error: 'Неверный ключ разработчика.' } };
+        return { status: 401, body: { error: 'Неверный PIN-код.' } };
       }
       return {
         status: 200,
