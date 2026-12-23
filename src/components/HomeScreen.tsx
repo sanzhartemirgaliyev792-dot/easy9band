@@ -220,28 +220,28 @@ export function HomeScreen({
             </div>
           )}
 
-          {/* 1. OPEN CENTERED SENBONZAKURA HERO (без рамки и квадрата) */}
+          {/* 1. OPEN CENTERED SENBONZAKURA HERO */}
           <section
             id="studio-hero"
             aria-labelledby="hero-heading"
-            className={`relative scroll-mt-20 py-14 sm:py-24 ${
-              activeAttempt ? '' : 'pt-12 sm:pt-20'
+            className={`relative scroll-mt-20 py-16 sm:py-28 ${
+              activeAttempt ? '' : 'pt-14 sm:pt-24'
             }`}
           >
-            {/* Atmospheric scattered cherry blossom petals across open canvas */}
-            <SakuraScatterScene className="pointer-events-none absolute -inset-x-4 sm:-inset-x-10 inset-y-0" />
+            {/* Живой 60fps-поток лепестков сакуры по всей ширине первого экрана */}
+            <div className="pointer-events-none absolute -inset-x-4 sm:-inset-x-12 -inset-y-6 overflow-hidden">
+              <SakuraScatterScene />
+            </div>
 
             <div className="relative z-10 mx-auto max-w-2xl text-center flex flex-col items-center">
-              <SakuraPetalMark className="h-5 w-5 text-[#B83B5E] dark:text-[#E47A96] mb-5" />
-
               <h1
                 id="hero-heading"
-                className="font-display text-[clamp(3.25rem,7.8vw,5.5rem)] font-medium tracking-[-0.04em] leading-[1.02] text-[#161616] dark:text-[#F4F1EC]"
+                className="font-display text-[clamp(3.5rem,8.5vw,6rem)] font-extrabold tracking-[-0.045em] leading-[1] text-[#161616] dark:text-[#F4F1EC]"
               >
                 easy<span className="text-[#B83B5E] dark:text-[#E47A96]">9</span>band
               </h1>
 
-              <p className="mt-4 font-display text-lg sm:text-[22px] font-normal tracking-[-0.015em] text-[#161616]/90 dark:text-[#F4F1EC]/90">
+              <p className="mt-4 font-display text-lg sm:text-[22px] font-semibold tracking-[-0.02em] text-[#161616]/85 dark:text-[#F4F1EC]/85">
                 Тысяча деталей. Один точный результат
               </p>
 
@@ -276,7 +276,7 @@ export function HomeScreen({
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
               <h2
                 id="sections-heading"
-                className="font-display text-2xl sm:text-[28px] font-medium tracking-[-0.025em] text-[#161616] dark:text-[#F4F1EC]"
+                className="font-display text-2xl sm:text-[28px] font-bold tracking-[-0.03em] text-[#161616] dark:text-[#F4F1EC]"
               >
                 Секции
               </h2>
@@ -302,7 +302,7 @@ export function HomeScreen({
                         {row.index}
                       </span>
 
-                      <span className="col-span-10 sm:col-span-3 font-display text-lg sm:text-xl font-medium tracking-[-0.02em] text-[#161616] dark:text-[#F4F1EC]">
+                      <span className="col-span-10 sm:col-span-3 font-display text-lg sm:text-xl font-bold tracking-[-0.025em] text-[#161616] dark:text-[#F4F1EC]">
                         {row.title}
                       </span>
 
@@ -336,7 +336,7 @@ export function HomeScreen({
               <div className="space-y-1">
                 <h2
                   id="progress-heading"
-                  className="font-display text-2xl sm:text-[28px] font-medium tracking-[-0.025em] text-[#161616] dark:text-[#F4F1EC]"
+                  className="font-display text-2xl sm:text-[28px] font-bold tracking-[-0.03em] text-[#161616] dark:text-[#F4F1EC]"
                 >
                   Прогресс
                 </h2>

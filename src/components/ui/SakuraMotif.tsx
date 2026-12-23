@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function SakuraPetalMark({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
@@ -9,106 +9,214 @@ export function SakuraPetalMark({ className = 'h-3.5 w-3.5' }: { className?: str
       className={className}
     >
       <path
-        d="M12 2.5C13.8 5.2 14.3 8.1 12.9 10.6C15.5 9.2 18.4 9.5 21 11.4C18.5 13.4 15.6 14 13.1 12.7C14.7 15.2 14.5 18.1 12.8 20.8C10.8 18.3 10.2 15.4 11.4 12.9C8.8 14.4 5.9 14.2 3.2 12.5C5.6 10.4 8.5 9.7 11.1 10.9C9.6 8.3 9.8 5.3 12 2.5Z"
+        d="M12 3C16.2 3.8 19.4 7.8 18.8 12.2C18.3 15.8 14.8 18.5 12 20.5C9.2 18.5 5.7 15.8 5.2 12.2C4.6 7.8 7.8 3.8 10.9 3.1L12 5.4L13.1 3.1Z"
         fill="currentColor"
-        opacity="0.88"
+        opacity="0.9"
       />
-      <circle cx="12" cy="11.7" r="1.35" fill="var(--surface-canvas)" />
     </svg>
   );
 }
 
-/**
- * Спокойная атмосферная композиция рассеянных лепестков сакуры (отсылка к Senbonzakura —
- * «тысяча лепестков» без мечей и персонажей). Центр намеренно оставлен пустым для типографики.
- */
-const PETAL_FIELD: {
+interface PetalParticle {
   x: number;
   y: number;
-  scale: number;
-  rotate: number;
-  opacity: number;
-  accent?: boolean;
-}[] = [
-  // Левый фланг — мягкий диагональный шлейф
-  { x: 76, y: 68, scale: 1.15, rotate: -26, opacity: 0.56 },
-  { x: 148, y: 118, scale: 0.8, rotate: 18, opacity: 0.38 },
-  { x: 54, y: 172, scale: 0.95, rotate: -48, opacity: 0.48, accent: true },
-  { x: 186, y: 208, scale: 0.68, rotate: 34, opacity: 0.3 },
-  { x: 102, y: 274, scale: 1.2, rotate: -14, opacity: 0.46 },
-  { x: 214, y: 312, scale: 0.72, rotate: 42, opacity: 0.28 },
-  { x: 40, y: 324, scale: 0.82, rotate: -62, opacity: 0.34 },
-  { x: 172, y: 46, scale: 0.6, rotate: 12, opacity: 0.26 },
-  { x: 256, y: 84, scale: 0.62, rotate: -34, opacity: 0.24 },
-  // Правый фланг — чуть более плотный вихрь рассеивания
-  { x: 964, y: 58, scale: 1.22, rotate: 24, opacity: 0.58, accent: true },
-  { x: 888, y: 94, scale: 0.88, rotate: -18, opacity: 0.42 },
-  { x: 1028, y: 128, scale: 1.02, rotate: 46, opacity: 0.48 },
-  { x: 834, y: 148, scale: 0.7, rotate: -38, opacity: 0.3 },
-  { x: 936, y: 196, scale: 0.96, rotate: 14, opacity: 0.46 },
-  { x: 1054, y: 224, scale: 0.78, rotate: -52, opacity: 0.38 },
-  { x: 878, y: 266, scale: 1.14, rotate: 32, opacity: 0.5, accent: true },
-  { x: 992, y: 306, scale: 0.82, rotate: -22, opacity: 0.4 },
-  { x: 816, y: 326, scale: 0.64, rotate: 54, opacity: 0.26 },
-  { x: 930, y: 346, scale: 0.72, rotate: -40, opacity: 0.32 },
-  { x: 786, y: 66, scale: 0.58, rotate: 16, opacity: 0.24 },
-];
+  vx: number;
+  vy: number;
+  size: number;
+  depth: number; // 0.35..1.0 (distant..near)
+  angle: number;
+  spin: number;
+  flip: number;
+  flipSpeed: number;
+  swayPhase: number;
+  swayAmp: number;
+  hueShift: number;
+}
 
+function drawSakuraPetal(
+  ctx: CanvasRenderingContext2D,
+  p: PetalParticle,
+  isDark: boolean,
+) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.angle);
+
+  // 3D tumble foreshortening as the petal catches the breeze
+  const scaleY = 0.38 + 0.62 * Math.abs(Math.cos(p.flip));
+  const scaleX = 0.72 + 0.28 * Math.abs(Math.sin(p.flip * 0.7));
+  ctx.scale(scaleX, scaleY);
+
+  const s = p.size;
+  const grad = ctx.createLinearGradient(0, -s, 0, s);
+  if (isDark) {
+    if (p.hueShift > 0.5) {
+      grad.addColorStop(0, 'rgba(255, 214, 226, 0.92)');
+      grad.addColorStop(0.55, 'rgba(232, 126, 156, 0.85)');
+      grad.addColorStop(1, 'rgba(176, 58, 94, 0.78)');
+    } else {
+      grad.addColorStop(0, 'rgba(255, 228, 236, 0.88)');
+      grad.addColorStop(0.6, 'rgba(219, 112, 147, 0.8)');
+      grad.addColorStop(1, 'rgba(154, 46, 80, 0.72)');
+    }
+  } else {
+    if (p.hueShift > 0.5) {
+      grad.addColorStop(0, 'rgba(247, 186, 204, 0.92)');
+      grad.addColorStop(0.55, 'rgba(209, 88, 124, 0.82)');
+      grad.addColorStop(1, 'rgba(163, 44, 80, 0.76)');
+    } else {
+      grad.addColorStop(0, 'rgba(252, 205, 219, 0.9)');
+      grad.addColorStop(0.6, 'rgba(196, 74, 110, 0.78)');
+      grad.addColorStop(1, 'rgba(148, 38, 72, 0.7)');
+    }
+  }
+
+  ctx.globalAlpha = 0.24 + p.depth * 0.62;
+  ctx.fillStyle = grad;
+
+  // Organic notched cherry blossom petal silhouette
+  ctx.beginPath();
+  ctx.moveTo(0, s);
+  ctx.bezierCurveTo(-s * 0.78, s * 0.65, -s * 0.92, -s * 0.32, -s * 0.28, -s * 0.94);
+  ctx.quadraticCurveTo(-s * 0.08, -s * 0.98, 0, -s * 0.62);
+  ctx.quadraticCurveTo(s * 0.08, -s * 0.98, s * 0.28, -s * 0.94);
+  ctx.bezierCurveTo(s * 0.92, -s * 0.32, s * 0.78, s * 0.65, 0, s);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle translucent inner vein highlight for depth
+  ctx.strokeStyle = isDark ? 'rgba(255, 238, 243, 0.28)' : 'rgba(255, 255, 255, 0.38)';
+  ctx.lineWidth = Math.max(0.5, s * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.78);
+  ctx.quadraticCurveTo(s * 0.06, 0, 0, -s * 0.45);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Живая 60fps-сцена дрейфующих лепестков сакуры (отсылка к Senbonzakura):
+ * плавный диагональный ветер, 3D-вращение лепестков, глубина и градиентный свет.
+ */
 export function SakuraScatterScene({ className = '' }: { className?: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`pointer-events-none select-none overflow-hidden ${className}`}
-    >
-      <svg
-        viewBox="0 0 1120 380"
-        fill="none"
-        preserveAspectRatio="xMidYMid slice"
-        className="w-full h-full"
-      >
-        {/* Тонкие воздушные линии потока на флангах */}
-        <path
-          d="M-20 268C95 242 175 204 252 154"
-          stroke="currentColor"
-          strokeWidth="0.9"
-          strokeLinecap="round"
-          className="text-[#161616]/[0.07] dark:text-[#F4F1EC]/[0.07]"
-        />
-        <path
-          d="M846 296C942 246 1028 188 1140 120"
-          stroke="currentColor"
-          strokeWidth="0.9"
-          strokeLinecap="round"
-          className="text-[#161616]/[0.08] dark:text-[#F4F1EC]/[0.08]"
-        />
-        <path
-          d="M892 340C978 298 1054 254 1140 202"
-          stroke="currentColor"
-          strokeWidth="0.75"
-          strokeLinecap="round"
-          className="text-[#B83B5E]/[0.14] dark:text-[#E47A96]/[0.14]"
-        />
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-        {/* Рассеянные лепестки с классической выемкой сакуры */}
-        {PETAL_FIELD.map((p, idx) => (
-          <g
-            key={idx}
-            transform={`translate(${p.x} ${p.y}) rotate(${p.rotate}) scale(${p.scale})`}
-            opacity={p.opacity}
-            className={
-              p.accent
-                ? 'text-[#B83B5E] dark:text-[#E47A96]'
-                : 'text-[#D47A92] dark:text-[#E47A96]'
-            }
-          >
-            <path
-              d="M0 -8C4.8 -7.2 8.2 -2.8 7.6 1.8C7.1 5.6 3.2 8.2 0 10C-3.2 8.2 -7.1 5.6 -7.6 1.8C-8.2 -2.8 -4.8 -7.2 -1.2 -7.9L0 -5.6L1.2 -7.9Z"
-              fill="currentColor"
-            />
-          </g>
-        ))}
-      </svg>
-    </div>
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let width = 0;
+    let height = 0;
+    let rafId = 0;
+    let particles: PetalParticle[] = [];
+
+    const spawnPetal = (initial: boolean): PetalParticle => {
+      const depth = 0.35 + Math.random() * 0.65;
+      const size = (4.8 + Math.random() * 5.8) * (0.65 + depth * 0.55);
+      // Spawn mostly across top & right edges so petals sweep diagonally right-to-left
+      let x: number;
+      let y: number;
+      if (initial) {
+        x = Math.random() * width;
+        y = Math.random() * height;
+      } else if (Math.random() < 0.65) {
+        x = Math.random() * (width + 140);
+        y = -size * 2 - Math.random() * 30;
+      } else {
+        x = width + size * 2 + Math.random() * 40;
+        y = Math.random() * height * 0.85;
+      }
+      return {
+        x,
+        y,
+        vx: -(0.35 + Math.random() * 0.7) * (0.6 + depth * 0.65),
+        vy: (0.32 + Math.random() * 0.58) * (0.55 + depth * 0.65),
+        size,
+        depth,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.022,
+        flip: Math.random() * Math.PI * 2,
+        flipSpeed: 0.015 + Math.random() * 0.028,
+        swayPhase: Math.random() * Math.PI * 2,
+        swayAmp: 0.18 + Math.random() * 0.35,
+        hueShift: Math.random(),
+      };
+    };
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const targetCount = Math.max(18, Math.min(42, Math.round(width / 32)));
+      if (particles.length === 0) {
+        particles = Array.from({ length: targetCount }, () => spawnPetal(true));
+      } else if (particles.length < targetCount) {
+        while (particles.length < targetCount) particles.push(spawnPetal(true));
+      } else if (particles.length > targetCount) {
+        particles = particles.slice(0, targetCount);
+      }
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    let lastTime = performance.now();
+
+    const renderFrame = (now: number) => {
+      const dt = Math.min(2.2, (now - lastTime) / 16.667);
+      lastTime = now;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (!prefersReduced) {
+          p.swayPhase += 0.018 * dt;
+          p.x += (p.vx + Math.sin(p.swayPhase) * p.swayAmp) * dt;
+          p.y += (p.vy + Math.cos(p.swayPhase * 0.7) * 0.12) * dt;
+          p.angle += p.spin * dt;
+          p.flip += p.flipSpeed * dt;
+
+          if (p.y > height + p.size * 3 || p.x < -p.size * 3) {
+            particles[i] = spawnPetal(false);
+          }
+        }
+        drawSakuraPetal(ctx, p, isDark);
+      }
+
+      if (!prefersReduced) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className={`pointer-events-none select-none block w-full h-full ${className}`}
+    />
   );
 }
 
