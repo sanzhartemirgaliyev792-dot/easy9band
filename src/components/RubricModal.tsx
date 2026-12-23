@@ -60,7 +60,7 @@ export function RubricModal({ isOpen, onClose }: RubricModalProps) {
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/[0.1]">
           <div>
             <h2 id="rubric-modal-title" className="font-display text-xl font-semibold text-slate-950 dark:text-white">
-              Официальная шкала оценивания IELTS Writing
+              Шкала оценивания IELTS Writing
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-200">
               Итоговый балл — среднее арифметическое 4 критериев, округлённое до 0.5 (.25 → .5, .75 → целое вверх)

@@ -577,10 +577,16 @@ export function HomeScreen({
 
       {/* Quiet Hairline Footer */}
       <footer className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 border-t border-[#161616]/8 dark:border-[#F4F1EC]/8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5A5751] dark:text-[#8A8680]">
-        <span className="inline-flex items-center gap-2">
-          <SakuraPetalMark className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
-          <span>easy9band · IELTS Academic</span>
-        </span>
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1">
+          <span className="inline-flex items-center gap-2">
+            <SakuraPetalMark className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+            <span>easy9band · IELTS Academic</span>
+          </span>
+          <span aria-hidden="true" className="text-[#161616]/20 dark:text-[#F4F1EC]/20">
+            ·
+          </span>
+          <span>Не является официальным сайтом IELTS</span>
+        </div>
         <button
           type="button"
           onClick={() => setCriteriaModalOpen(true)}
