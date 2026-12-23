@@ -127,9 +127,15 @@ export function HomeScreen({
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors">
+    <div className="relative min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors">
+      {/* Живой 60fps-поток лепестков сакуры по всей приветственной странице */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <SakuraScatterScene />
+      </div>
+
       {/* Quiet 3-Zone Header */}
-      <AppHeader
+      <div className="relative z-40">
+        <AppHeader
         maxWidthClass="max-w-5xl"
         theme={theme}
         onToggleTheme={onToggleTheme}
@@ -179,8 +185,9 @@ export function HomeScreen({
           </AppButton>
         }
       />
+      </div>
 
-      <PageTransition transitionKey="home-main" className="w-full flex-1">
+      <PageTransition transitionKey="home-main" className="relative z-10 w-full flex-1">
         <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 space-y-16 sm:space-y-24">
           {/* Active Session Resume Strip */}
           {activeAttempt && (
@@ -228,11 +235,6 @@ export function HomeScreen({
               activeAttempt ? '' : 'pt-14 sm:pt-24'
             }`}
           >
-            {/* Живой 60fps-поток лепестков сакуры по всей ширине первого экрана */}
-            <div className="pointer-events-none absolute -inset-x-4 sm:-inset-x-12 -inset-y-6 overflow-hidden">
-              <SakuraScatterScene />
-            </div>
-
             <div className="relative z-10 mx-auto max-w-2xl text-center flex flex-col items-center">
               <h1
                 id="hero-heading"
@@ -557,7 +559,7 @@ export function HomeScreen({
       </PageTransition>
 
       {/* Quiet Hairline Footer */}
-      <footer className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 border-t border-[#161616]/8 dark:border-[#F4F1EC]/8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5A5751] dark:text-[#8A8680]">
+      <footer className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 border-t border-[#161616]/8 dark:border-[#F4F1EC]/8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5A5751] dark:text-[#8A8680]">
         <span className="inline-flex items-center gap-2">
           <SakuraPetalMark className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
           <span>easy9band · IELTS Academic</span>
