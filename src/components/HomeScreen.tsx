@@ -212,23 +212,23 @@ export function HomeScreen({
             </div>
           )}
 
-          {/* 1. CENTERED SENBONZAKURA HERO */}
+          {/* 1. OPEN CENTERED SENBONZAKURA HERO (без рамки и квадрата) */}
           <section
             id="studio-hero"
             aria-labelledby="hero-heading"
-            className={`relative scroll-mt-20 overflow-hidden rounded-2xl border border-[#161616]/8 bg-[#FCFBF8] dark:border-[#F4F1EC]/8 dark:bg-[#141416] px-6 sm:px-12 py-16 sm:py-24 ${
-              activeAttempt ? '' : 'mt-8 sm:mt-12'
+            className={`relative scroll-mt-20 py-14 sm:py-24 ${
+              activeAttempt ? '' : 'pt-12 sm:pt-20'
             }`}
           >
-            {/* Atmospheric scattered cherry blossom petals (edges framed, center clear) */}
-            <SakuraScatterScene className="absolute inset-0 w-full h-full" />
+            {/* Atmospheric scattered cherry blossom petals across open canvas */}
+            <SakuraScatterScene className="pointer-events-none absolute -inset-x-4 sm:-inset-x-10 inset-y-0" />
 
             <div className="relative z-10 mx-auto max-w-2xl text-center flex flex-col items-center">
               <SakuraPetalMark className="h-5 w-5 text-[#B83B5E] dark:text-[#E47A96] mb-5" />
 
               <h1
                 id="hero-heading"
-                className="font-display text-[clamp(3rem,7.2vw,5rem)] font-medium tracking-[-0.04em] leading-[1.02] text-[#161616] dark:text-[#F4F1EC]"
+                className="font-display text-[clamp(3.25rem,7.8vw,5.5rem)] font-medium tracking-[-0.04em] leading-[1.02] text-[#161616] dark:text-[#F4F1EC]"
               >
                 easy<span className="text-[#B83B5E] dark:text-[#E47A96]">9</span>band
               </h1>
@@ -237,13 +237,9 @@ export function HomeScreen({
                 Тысяча деталей. Один точный результат
               </p>
 
-              <p className="mt-3 text-sm sm:text-[15px] leading-relaxed text-[#5A5751] dark:text-[#A39E93] max-w-[46ch]">
-                Полный экзамен IELTS Academic и тренировка по секциям — со строгим таймером и проверкой по официальным критериям.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
                 <AppButton variant="primary" size="lg" onClick={onStartExamination}>
-                  <span>Начать экзамен</span>
+                  <span>Полный пробный экзамен</span>
                   <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                 </AppButton>
 
@@ -258,7 +254,7 @@ export function HomeScreen({
               </div>
 
               <p className="mt-6 font-mono-tabular text-xs text-[#5A5751] dark:text-[#8A8680]">
-                4 секции · 6 вариантов · без регистрации
+                Listening · Reading · Writing · Speaking · без регистрации
               </p>
             </div>
           </section>

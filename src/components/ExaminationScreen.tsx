@@ -693,13 +693,13 @@ export function ExaminationScreen({
             </p>
           </div>
 
-          <div className="grid grid-cols-3 border border-[#D6D2C9] dark:border-[#F4F1EC]/14 divide-x divide-[#D6D2C9] dark:divide-[#F4F1EC]/14 bg-[#F6F4F0] dark:bg-[#0E0E0F] text-left">
+          <div className="grid grid-cols-3 rounded-lg overflow-hidden border border-[#D6D2C9] dark:border-[#F4F1EC]/14 divide-x divide-[#D6D2C9] dark:divide-[#F4F1EC]/14 bg-[#F6F4F0] dark:bg-[#0E0E0F] text-left">
             <div className="p-3.5">
               <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
                 <Headphones className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
                 <span>Listening</span>
               </div>
-              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">30 + 2 мин</p>
+              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">32–34 мин</p>
             </div>
             <div className="p-3.5">
               <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
@@ -715,6 +715,14 @@ export function ExaminationScreen({
               </div>
               <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">60 мин</p>
             </div>
+          </div>
+
+          <div
+            role="note"
+            className="rounded-lg border border-[#B83B5E]/30 bg-[#B83B5E]/[0.06] dark:border-[#E47A96]/30 dark:bg-[#E47A96]/[0.08] px-4 py-3 text-xs sm:text-sm text-[#161616] dark:text-[#F4F1EC] leading-relaxed"
+          >
+            <span className="font-medium text-[#B83B5E] dark:text-[#E47A96]">Важно: </span>
+            секция <span className="font-medium">Speaking не оценивается</span> в полном пробном экзамене — итоговый Overall Band рассчитывается по Listening, Reading и Writing. Потренировать Speaking можно отдельно на главной странице.
           </div>
 
           <div className="space-y-4">
