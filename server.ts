@@ -66,9 +66,14 @@ async function createServer() {
     const variantId = typeof req.query.variantId === 'string' ? req.query.variantId : null;
     const seenRaw = typeof req.query.seen === 'string' ? req.query.seen : '';
     const seenIds = seenRaw ? seenRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const partIndexRaw = typeof req.query.partIndex === 'string' ? req.query.partIndex : null;
+    const partIndex =
+      partIndexRaw !== null && partIndexRaw !== '' && Number.isInteger(Number(partIndexRaw))
+        ? Number(partIndexRaw)
+        : null;
     const authHeader =
       typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
-    const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader);
+    const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader, partIndex);
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

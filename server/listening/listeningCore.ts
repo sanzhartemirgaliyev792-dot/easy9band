@@ -5,6 +5,7 @@ import { MOCK_LISTENING_VARIANTS } from '../../src/data/mockListening.js';
 import type { ListeningSection, Question, QuestionGroup } from '../../src/data/testTypes.js';
 import { LISTENING_BANDS, bandFromRaw, isCorrect } from '../../src/lib/scoring.js';
 import { verifyDeveloperAuth } from '../schoolCore.js';
+import { LISTENING_AUDIO_BLUEPRINTS, type ListeningVariantId } from './mockListeningScripts.js';
 
 type CoreResult<T> = { status: number; body: T | { error: string } };
 
@@ -42,6 +43,17 @@ export interface ListeningGradeItem {
   correct: boolean;
 }
 
+export interface ListeningTranscriptLine {
+  speaker: string;
+  text: string;
+  matchedQuestions: number[];
+}
+
+export interface ListeningTranscriptPart {
+  part: string;
+  lines: ListeningTranscriptLine[];
+}
+
 export interface ListeningGradeResult {
   variantId?: string;
   raw: number;
@@ -49,6 +61,7 @@ export interface ListeningGradeResult {
   band: number;
   perSection: { id: string; title: string; raw: number; total: number }[];
   perQuestion: ListeningGradeItem[];
+  transcript?: ListeningTranscriptPart[];
 }
 
 export interface DevListeningAnswerHint {
@@ -216,6 +229,63 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   const raw = perSection.reduce((sum, s) => sum + s.raw, 0);
   const total = perSection.reduce((sum, s) => sum + s.total, 0);
 
+  let transcript: ListeningTranscriptPart[] | undefined;
+  if (mockVariant && mockVariant.id in LISTENING_AUDIO_BLUEPRINTS) {
+    const bp = LISTENING_AUDIO_BLUEPRINTS[mockVariant.id as ListeningVariantId];
+    const partsMap = new Map<string, ListeningTranscriptLine[]>();
+    for (const partName of ['Part 1', 'Part 2', 'Part 3', 'Part 4']) {
+      partsMap.set(partName, []);
+    }
+
+    for (const seg of bp.segments) {
+      if (seg.kind !== 'dialogue' && seg.kind !== 'monologue') continue;
+      const partKey = seg.part ?? 'Part 1';
+      const bucket = partsMap.get(partKey);
+      if (!bucket) continue;
+      const secIdx = Number(partKey.replace('Part ', '')) - 1;
+      const secQuestions = perQuestion.filter((q) => q.sectionIndex === secIdx);
+
+      const matchLine = (text: string): number[] => {
+        const lower = text.toLowerCase();
+        const hits: number[] = [];
+        for (const q of secQuestions) {
+          const ans = q.correctAnswer.trim().toLowerCase();
+          if (ans.length >= 3 && !/^[a-f]$/.test(ans)) {
+            if (lower.includes(ans)) hits.push(q.n);
+          } else {
+            const labelBody = q.correctLabel.replace(/^[A-F][.\s—-]+/, '').trim().toLowerCase();
+            const words = labelBody.split(/\s+/).filter((w) => w.length >= 4);
+            if (words.length > 0 && words.filter((w) => lower.includes(w)).length >= Math.min(2, words.length)) {
+              hits.push(q.n);
+            }
+          }
+        }
+        return hits;
+      };
+
+      if (seg.kind === 'dialogue') {
+        for (const turn of seg.turns) {
+          const clean = turn.text.replace(/<[^>]+>/g, '').replace(/\|([^|]+)\|/g, '$1').trim();
+          if (clean) bucket.push({ speaker: turn.speaker, text: clean, matchedQuestions: matchLine(clean) });
+        }
+      } else {
+        const sentences = seg.text
+          .replace(/<[^>]+>/g, '')
+          .replace(/\|([^|]+)\|/g, '$1')
+          .split(/(?<=[.!?])\s+/)
+          .filter(Boolean);
+        for (const s of sentences) {
+          bucket.push({ speaker: seg.speaker.name, text: s.trim(), matchedQuestions: matchLine(s) });
+        }
+      }
+    }
+
+    transcript = ['Part 1', 'Part 2', 'Part 3', 'Part 4'].map((part) => ({
+      part,
+      lines: partsMap.get(part) ?? [],
+    }));
+  }
+
   return {
     status: 200,
     body: {
@@ -225,6 +295,7 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
       band: bandFromRaw(raw, LISTENING_BANDS),
       perSection,
       perQuestion,
+      ...(transcript ? { transcript } : {}),
     },
   };
 }

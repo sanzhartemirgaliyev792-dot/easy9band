@@ -12,7 +12,13 @@ export async function GET(request: Request): Promise<Response> {
         .filter(Boolean)
     : [];
 
+  const partIndexRaw = url.searchParams.get('partIndex');
+  const partIndex =
+    partIndexRaw !== null && partIndexRaw !== '' && Number.isInteger(Number(partIndexRaw))
+      ? Number(partIndexRaw)
+      : null;
+
   const authHeader = request.headers.get('authorization');
-  const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader);
+  const { status, body } = startMockReading(excludeId, variantId, seenIds, authHeader, partIndex);
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }

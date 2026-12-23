@@ -36,6 +36,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+export type WritingDrillPart =
+  | 'task1_intro_overview'
+  | 'task2_intro'
+  | 'task2_body'
+  | 'task2_conclusion';
+
 export interface EvaluateRequestInput {
   taskType: TaskType;
   topicPrompt: string;
@@ -43,6 +49,7 @@ export interface EvaluateRequestInput {
   essayText: string;
   wordCount?: number;
   sessionCode?: string;
+  drillPart?: WritingDrillPart;
 }
 
 export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise<EvaluationResult> {
@@ -84,6 +91,7 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
           tableDataText: input.tableDataText ?? '',
           essayText,
           wordCount: words,
+          ...(input.drillPart ? { drillPart: input.drillPart } : {}),
           ...(input.sessionCode?.trim() ? { sessionCode: input.sessionCode.trim() } : {}),
         }),
       });

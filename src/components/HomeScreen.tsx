@@ -34,6 +34,7 @@ interface HomeScreenProps {
   onStartModule: (module: ModuleTarget) => void;
   onStartSpeaking: () => void;
   onStartExamination: () => void;
+  onStartPractice: () => void;
   adminToken: string | null;
   adminRole: AuthRole | null;
   onAuthChange: (token: string | null, role: AuthRole | null) => void;
@@ -90,6 +91,7 @@ export function HomeScreen({
   onStartModule,
   onStartSpeaking,
   onStartExamination,
+  onStartPractice,
   adminToken,
   adminRole,
   onAuthChange,
@@ -150,6 +152,13 @@ export function HomeScreen({
             >
               Секции
             </a>
+            <button
+              type="button"
+              onClick={onStartPractice}
+              className="hover:text-[#161616] dark:hover:text-[#F4F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Тренировка
+            </button>
             <button
               type="button"
               onClick={() => setCriteriaModalOpen(true)}
@@ -255,6 +264,14 @@ export function HomeScreen({
 
                 <AppButton
                   variant="secondary"
+                  size="lg"
+                  onClick={onStartPractice}
+                >
+                  <span>Тренировка · 5–20 мин</span>
+                </AppButton>
+
+                <AppButton
+                  variant="ghost"
                   size="lg"
                   onClick={() => setCriteriaModalOpen(true)}
                 >
