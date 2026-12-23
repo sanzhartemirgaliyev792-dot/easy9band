@@ -37,6 +37,17 @@ import { ScoreSummary } from './ScoreSummary';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { AppButton, EmptyState, LoadingState, PageTransition, SurfaceCard } from './ui/DesignSystem';
 
+export interface ListeningTranscriptLine {
+  speaker: string;
+  text: string;
+  matchedQuestions: number[];
+}
+
+export interface ListeningTranscriptPart {
+  part: string;
+  lines: ListeningTranscriptLine[];
+}
+
 export interface ListeningExamGrade {
   raw: number;
   total: number;
@@ -51,6 +62,7 @@ export interface ListeningExamGrade {
     correctLabel: string;
     correct: boolean;
   }[];
+  transcript?: ListeningTranscriptPart[];
 }
 
 export interface ListeningExamSession {
@@ -888,6 +900,75 @@ export function ListeningTest({
               parts={gradeResult.perSection.map((s) => ({ label: s.title, raw: s.raw, total: s.total }))}
               contrastMode={contrastMode}
             />
+            {gradeResult.transcript && gradeResult.transcript.length > 0 && (
+              <SurfaceCard padded={false} className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#161616]/10 dark:border-[#F4F1EC]/10 px-5 py-3.5 bg-[#F6F4F0]/70 dark:bg-[#1B1B1E]">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#161616] dark:text-[#F4F1EC]">
+                      Транскрипт записи · Part {sectionIndex + 1}
+                    </h3>
+                    <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+                      Подсвечены реплики, в которых прозвучали ответы на вопросы этой части
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {gradeResult.transcript.map((tp, idx) => (
+                      <button
+                        key={tp.part}
+                        type="button"
+                        onClick={() => setSectionIndex(idx)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                          sectionIndex === idx
+                            ? 'bg-[#161616] text-[#F6F4F0] dark:bg-[#F4F1EC] dark:text-[#0E0E0F]'
+                            : 'border border-[#161616]/12 text-[#5A5751] hover:text-[#161616] dark:border-[#F4F1EC]/12 dark:text-[#A39E93] dark:hover:text-[#F4F1EC]'
+                        }`}
+                      >
+                        {tp.part}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="p-5 max-h-[420px] overflow-y-auto space-y-2.5 text-sm leading-relaxed">
+                  {(gradeResult.transcript[sectionIndex]?.lines ?? []).map((line, i) => {
+                    const matched = line.matchedQuestions
+                      .map((n) => gradeResult.perQuestion.find((q) => q.n === n))
+                      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+                    const hasHit = matched.length > 0;
+                    const hasWrong = matched.some((m) => !m.correct);
+                    return (
+                      <p
+                        key={i}
+                        className={`rounded-lg px-3 py-2 ${
+                          hasHit
+                            ? hasWrong
+                              ? 'bg-rose-500/14 dark:bg-rose-500/20'
+                              : 'bg-emerald-500/14 dark:bg-emerald-500/18'
+                            : ''
+                        }`}
+                      >
+                        {hasHit &&
+                          matched.map((m) => (
+                            <span
+                              key={m.n}
+                              className={`mr-1.5 inline-flex items-center rounded px-1.5 py-0.5 font-mono-tabular text-[11px] font-bold ${
+                                m.correct
+                                  ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#0E0E0F]'
+                                  : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#0E0E0F]'
+                              }`}
+                            >
+                              Q{m.n}
+                            </span>
+                          ))}
+                        <span className="font-semibold text-[#5A5751] dark:text-[#A39E93] mr-1.5">
+                          {line.speaker}:
+                        </span>
+                        <span className="text-[#161616] dark:text-[#F4F1EC]">{line.text}</span>
+                      </p>
+                    );
+                  })}
+                </div>
+              </SurfaceCard>
+            )}
             {isMock && (
               <SchoolSaveStatusBanner
                 status={saveStatus}

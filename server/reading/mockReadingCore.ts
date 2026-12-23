@@ -219,6 +219,7 @@ export function startMockReading(
   variantId?: string | null,
   seenIds?: string[],
   authHeader?: string | null,
+  partIndex?: number | null,
 ): CoreResult<{
   variant: PublicMockReadingVariant;
   devAnswers?: Record<number, DevReadingAnswerHint>;
@@ -228,6 +229,28 @@ export function startMockReading(
   }
 
   const isDeveloper = verifyDeveloperAuth(authHeader);
+  const validPartIdx =
+    typeof partIndex === 'number' && Number.isInteger(partIndex) && partIndex >= 0 && partIndex <= 2
+      ? partIndex
+      : null;
+
+  const slicePublic = (v: ReadingVariant): PublicMockReadingVariant => {
+    const pub = toPublicVariant(v);
+    if (validPartIdx === null) return pub;
+    const chosen = pub.parts[validPartIdx] ?? pub.parts[0];
+    return {
+      ...pub,
+      title: `${pub.title} · Part ${validPartIdx + 1}`,
+      durationMinutes: 20,
+      parts: [chosen],
+    };
+  };
+
+  const sliceDev = (v: ReadingVariant): Record<number, DevReadingAnswerHint> => {
+    if (validPartIdx === null) return buildDevAnswers(v);
+    const chosen = v.parts[validPartIdx] ?? v.parts[0];
+    return buildDevAnswers({ ...v, parts: [chosen] });
+  };
 
   if (variantId) {
     const requested = READING_VARIANTS.find((v) => v.id === variantId);
@@ -235,8 +258,8 @@ export function startMockReading(
       return {
         status: 200,
         body: {
-          variant: toPublicVariant(requested),
-          ...(isDeveloper ? { devAnswers: buildDevAnswers(requested) } : {}),
+          variant: slicePublic(requested),
+          ...(isDeveloper ? { devAnswers: sliceDev(requested) } : {}),
         },
       };
     }
@@ -251,8 +274,8 @@ export function startMockReading(
   return {
     status: 200,
     body: {
-      variant: toPublicVariant(picked),
-      ...(isDeveloper ? { devAnswers: buildDevAnswers(picked) } : {}),
+      variant: slicePublic(picked),
+      ...(isDeveloper ? { devAnswers: sliceDev(picked) } : {}),
     },
   };
 }
@@ -262,7 +285,11 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
     return { status: 400, body: { error: 'Некорректный запрос.' } };
   }
 
-  const { variantId, answers } = body as { variantId?: unknown; answers?: unknown };
+  const { variantId, answers, partIndex } = body as {
+    variantId?: unknown;
+    answers?: unknown;
+    partIndex?: unknown;
+  };
   if (
     typeof variantId !== 'string' ||
     typeof answers !== 'object' ||
@@ -277,6 +304,11 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
     return { status: 404, body: { error: 'Вариант Mock Reading не найден.' } };
   }
 
+  const validPartIdx =
+    typeof partIndex === 'number' && Number.isInteger(partIndex) && partIndex >= 0 && partIndex <= 2
+      ? partIndex
+      : null;
+
   const cleanAnswers: Record<number, string> = {};
   for (const [k, v] of Object.entries(answers)) {
     const num = Number(k);
@@ -285,8 +317,10 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
     }
   }
 
+  const targetParts = validPartIdx !== null ? [variant.parts[validPartIdx] ?? variant.parts[0]] : variant.parts;
+
   const perQuestion: MockReadingGradeItem[] = [];
-  variant.parts.forEach((part, partIndex) => {
+  targetParts.forEach((part, idx) => {
     part.groups.forEach((g) => {
       g.questions.forEach((q) => {
         const userAnswer = (cleanAnswers[q.n] ?? '').trim();
@@ -297,7 +331,7 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
           userAnswer,
           correctAnswer: q.answer[0] ?? '',
           correct,
-          partIndex,
+          partIndex: idx,
           ...evidence,
         });
       });
@@ -305,14 +339,16 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
   });
 
   const score = perQuestion.filter((item) => item.correct).length;
+  const total = perQuestion.length;
+  const scaledRaw = total > 0 && total < 40 ? Math.round((score / total) * 40) : score;
   return {
     status: 200,
     body: {
       variantId: variant.id,
-      title: variant.title,
+      title: validPartIdx !== null ? `${variant.title} · Part ${validPartIdx + 1}` : variant.title,
       score,
-      total: perQuestion.length,
-      band: toBand(score),
+      total,
+      band: toBand(scaledRaw),
       perQuestion,
     },
   };

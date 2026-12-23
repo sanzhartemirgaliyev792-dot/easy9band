@@ -533,12 +533,39 @@ export async function evaluateEssay(
       },
     });
 
-    const taskLabel =
-      taskType === 'task1'
+    const rawDrill =
+      typeof (body as { drillPart?: unknown }).drillPart === 'string'
+        ? ((body as { drillPart?: string }).drillPart ?? '')
+        : '';
+
+    const drillRules: Record<string, { label: string; rule: string }> = {
+      task1_intro_overview: {
+        label: 'Writing Task 1 — Introduction + Overview (микро-тренировка, ориентир 50–85 слов)',
+        rule: 'This is a focused IELTS Task 1 drill: the candidate was asked to write ONLY the Introduction (paraphrase of the visual prompt) and the Overview (main trends/comparisons with NO specific numbers). Do NOT penalize for missing body paragraphs or being under 150 words. Strictly penalize copying the prompt verbatim, omitting the Overview, or putting specific numbers/percentages inside the Overview. In rewrittenEssay, provide ONLY a Band 8.5+ Introduction + Overview (2 short paragraphs).',
+      },
+      task2_intro: {
+        label: 'Writing Task 2 — Introduction + Thesis (микро-тренировка, ориентир 40–65 слов)',
+        rule: 'This is a focused IELTS Task 2 drill: the candidate was asked to write ONLY the Introduction (paraphrase the topic + state a clear, direct thesis/position answering all parts of the prompt). Do NOT penalize for being under 250 words or missing body paragraphs. Strictly penalize memorized clichés ("In today\'s modern world", "This essay will discuss...") or an unclear position. In rewrittenEssay, provide ONLY a Band 8.5+ Introduction (1 concise paragraph).',
+      },
+      task2_body: {
+        label: 'Writing Task 2 — Body Paragraph (PEEL, микро-тренировка, ориентир 85–130 слов)',
+        rule: 'This is a focused IELTS Task 2 drill: the candidate was asked to write ONLY ONE Body Paragraph (Topic sentence → Logical explanation → Specific concrete example → Link). Do NOT penalize for being under 250 words or missing intro/conclusion. Strictly penalize generic cliché examples ("For example, my friend...") or mechanical linkers ("Firstly", "Moreover"). In rewrittenEssay, provide ONLY a Band 8.5+ Body Paragraph (1 well-developed paragraph).',
+      },
+      task2_conclusion: {
+        label: 'Writing Task 2 — Conclusion (микро-тренировка, ориентир 35–60 слов)',
+        rule: 'This is a focused IELTS Task 2 drill: the candidate was asked to write ONLY the Conclusion (restate stance + synthesize main points without introducing any brand-new arguments). Do NOT penalize for being under 250 words. Strictly penalize introducing new ideas or verbatim repetition of the prompt. In rewrittenEssay, provide ONLY a Band 8.5+ Conclusion (1 concise paragraph).',
+      },
+    };
+    const activeDrill = rawDrill && rawDrill in drillRules ? drillRules[rawDrill] : null;
+
+    const taskLabel = activeDrill
+      ? activeDrill.label
+      : taskType === 'task1'
         ? 'IELTS Writing Task 1 (Academic Report, min 150 words)'
         : 'IELTS Writing Task 2 (Essay, min 250 words)';
     const userPrompt = [
       `Тип задания: ${taskLabel}`,
+      activeDrill ? `ПРАВИЛО МИКРО-ТРЕНИРОВКИ (важно):\n${activeDrill.rule}` : '',
       `Тема:\n${topicPrompt}`,
       tableDataText
         ? `Данные / схема / карта задания (сверяй факты в эссе с этим описанием):\n${tableDataText}`

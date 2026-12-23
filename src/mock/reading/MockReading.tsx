@@ -140,13 +140,16 @@ export function MockReading({
   theme,
   onToggleTheme,
   developerToken = null,
+  singlePartIndex = null,
 }: {
   onExit: () => void;
   examSession?: ReadingExamSession;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
   developerToken?: string | null;
+  singlePartIndex?: number | null;
 }) {
+  const isShortDrill = singlePartIndex !== null && singlePartIndex !== undefined;
   const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
@@ -171,6 +174,13 @@ export function MockReading({
 
         if (examVariantId) {
           targetId = examVariantId;
+        } else if (isShortDrill) {
+          const picked = pickVariant(
+            'short-reading',
+            READING_VARIANT_IDS.map((id) => ({ id })),
+            excludeId,
+          );
+          targetId = picked.id;
         } else {
           saved = excludeId ? null : readRawSaved();
           if (
@@ -193,8 +203,9 @@ export function MockReading({
         const headers: Record<string, string> | undefined = developerToken
           ? { Authorization: `Bearer ${developerToken}` }
           : undefined;
+        const partParam = isShortDrill ? `&partIndex=${singlePartIndex}` : '';
         const res = await fetch(
-          `/api/mock-reading/start?variantId=${encodeURIComponent(targetId)}`,
+          `/api/mock-reading/start?variantId=${encodeURIComponent(targetId)}${partParam}`,
           { cache: 'no-store', headers },
         );
         const data = (await res.json().catch(() => null)) as
@@ -216,7 +227,7 @@ export function MockReading({
         setLoading(false);
       }
     },
-    [examVariantId, developerToken],
+    [examVariantId, developerToken, isShortDrill, singlePartIndex],
   );
 
   useEffect(() => {
@@ -264,6 +275,7 @@ export function MockReading({
       onToggleTheme={handleToggleTheme}
       onExit={onExit}
       devAnswers={developerToken ? devAnswers : null}
+      singlePartIndex={singlePartIndex}
       onRestart={() => {
         const currentId = variant.id;
         setRun((r) => r + 1);
@@ -282,6 +294,7 @@ function MockReadingRun({
   onExit,
   onRestart,
   devAnswers,
+  singlePartIndex = null,
 }: {
   variant: PublicMockReadingVariant;
   initialSaved: Saved | null;
@@ -291,6 +304,7 @@ function MockReadingRun({
   onExit: () => void;
   onRestart: () => void;
   devAnswers: Record<number, DevReadingAnswerHint> | null;
+  singlePartIndex?: number | null;
 }) {
   const isExam = Boolean(examSession);
   const DURATION_SEC = variant.durationMinutes * 60;
@@ -528,6 +542,7 @@ function MockReadingRun({
         body: JSON.stringify({
           variantId: variant.id,
           answers: answersRef.current,
+          ...(singlePartIndex !== null ? { partIndex: singlePartIndex } : {}),
         }),
       });
       const payload = (await res.json().catch(() => null)) as
