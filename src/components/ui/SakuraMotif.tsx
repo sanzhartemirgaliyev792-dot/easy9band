@@ -159,7 +159,7 @@ export function SakuraScatterScene({ className = '' }: { className?: string }) {
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const targetCount = Math.max(18, Math.min(42, Math.round(width / 32)));
+      const targetCount = Math.max(24, Math.min(54, Math.round((width * height) / 28000)));
       if (particles.length === 0) {
         particles = Array.from({ length: targetCount }, () => spawnPetal(true));
       } else if (particles.length < targetCount) {
