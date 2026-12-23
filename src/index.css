@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
     --surface-canvas: #f6f4f0;
     --surface-card: #fcfbf8;
