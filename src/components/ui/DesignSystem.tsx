@@ -35,9 +35,9 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'min-h-[36px] px-4 py-1.5 text-xs tracking-[0.02em] rounded-full',
-  md: 'min-h-[40px] px-5 py-2 text-sm rounded-full',
-  lg: 'min-h-[46px] px-6 py-2.5 text-sm sm:text-[15px] rounded-full',
+  sm: 'min-h-[36px] px-3.5 py-1.5 text-xs rounded-lg',
+  md: 'min-h-[40px] px-4 py-2 text-sm rounded-lg',
+  lg: 'min-h-[46px] px-5 py-2.5 text-sm sm:text-[15px] rounded-[10px]',
 };
 
 export function AppButton({
@@ -81,7 +81,7 @@ export function SurfaceCard({
 
   return (
     <div
-      className={`rounded-none border transition-colors ${padded ? 'p-5 sm:p-6' : ''} ${surfaceCls} ${className}`}
+      className={`rounded-xl border transition-colors ${padded ? 'p-5 sm:p-6' : ''} ${surfaceCls} ${className}`}
     >
       {children}
     </div>
@@ -111,10 +111,10 @@ export function AppHeader({
   const isForcedLight = contrastMode === 'black-on-white';
 
   const headerCls = isForcedDark
-    ? 'border-[#F4F1EC]/20 bg-[#0E0E0F]/95 text-[#F4F1EC]'
+    ? 'border-[#F4F1EC]/10 bg-[#0E0E0F]/90 text-[#F4F1EC]'
     : isForcedLight
-      ? 'border-[#161616] bg-[#F6F4F0]/95 text-[#161616]'
-      : 'border-[#161616] bg-[#F6F4F0]/95 text-[#161616] dark:border-[#F4F1EC]/22 dark:bg-[#0E0E0F]/95 dark:text-[#F4F1EC]';
+      ? 'border-[#161616]/10 bg-[#F6F4F0]/90 text-[#161616]'
+      : 'border-[#161616]/10 bg-[#F6F4F0]/90 text-[#161616] dark:border-[#F4F1EC]/10 dark:bg-[#0E0E0F]/90 dark:text-[#F4F1EC]';
 
   return (
     <header className={`no-print sticky top-0 z-40 border-b backdrop-blur-md transition-colors ${headerCls}`}>
