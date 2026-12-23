@@ -26,7 +26,34 @@ interface CalibrationExample {
 }
 
 const CALIBRATION_EXAMPLES: CalibrationExample[] = [
-  // вставьте примеры сюда
+  {
+    taskType: 'task1',
+    band: 6,
+    essay: `The chart shows electricity from solar panels in four countries from 2005 to 2020. Overall, all countries increased their solar electricity. In 2005, Germany had 2 TWh, Spain had 1 TWh, Italy had 0.5 TWh and the Netherlands had 0.4 TWh. In 2010, Germany went up to 12 TWh and Spain went up to 7 TWh. Italy also increased to 5 TWh, while the Netherlands rose to 1 TWh. In 2015, Germany reached 39 TWh and Italy increased to 23 TWh. Spain reached 14 TWh and the Netherlands reached 8 TWh. Finally, in 2020 Germany was number one with 49 TWh, Italy was 25 TWh, Spain was 21 TWh and the Netherlands was 17 TWh.`,
+    examinerComment:
+      'Band 6.0 (TA 6, CC 6, LR 6, GRA 6). Covers the data accurately with a brief overview, but relies on mechanical year-by-year listing with minimal comparison/grouping, repetitive basic verbs ("went up", "increased", "reached"), and almost exclusively simple S+V+O clauses.',
+  },
+  {
+    taskType: 'task1',
+    band: 7.5,
+    essay: `The bar chart compares residential solar electricity generation across four European nations between 2005 and 2020. Overall, output expanded markedly in every country, with Germany remaining the clear leader throughout the fifteen-year period while the Netherlands experienced the steepest proportional surge from a minimal base.\n\nIn 2005, residential solar generation was negligible across all four states, ranging from 0.4 TWh in the Netherlands to 2 TWh in Germany. Over the following decade, Germany pulled sharply ahead, climbing sixfold to 12 TWh by 2010 before more than tripling to 39 TWh in 2015. Italy followed a similarly abrupt trajectory between 2010 and 2015, jumping from 5 to 23 TWh to overtake Spain (14 TWh).\n\nBy 2020, growth had moderated in Italy, which edged up to 25 TWh, whereas Germany consolidated its lead at 49 TWh—nearly double Italy's figure. Meanwhile, Spain rose steadily to 21 TWh, and the Netherlands more than doubled its 2015 output to reach 17 TWh, narrowing the gap with the middle tier.`,
+    examinerComment:
+      'Band 7.5 (TA 8, CC 7.5, LR 7.5, GRA 7.5). Clear overview without numbers, effective grouping and proportional comparisons, natural academic collocations ("steepest proportional surge", "consolidated its lead"), and varied complex structures (participle clauses, comparative clauses).',
+  },
+  {
+    taskType: 'task2',
+    band: 6,
+    essay: `Nowadays, traffic congestion is a big problem in many cities. Some people think governments should spend more money on public transport, while others think building wider roads is better. I agree that public transport is the best solution.\n\nFirstly, public transport can carry a lot of people at the same time. For example, one bus or train can replace many cars on the road. This reduces traffic jams and also helps the environment because fewer cars produce less pollution. In addition, public transport is cheaper for ordinary people who cannot buy a car.\n\nOn the other hand, some people believe wider roads can solve traffic. However, when roads become bigger, more people decide to buy cars and drive to work. As a result, the roads become full again after a few years. Therefore, building wider roads only helps for a short time.\n\nIn conclusion, although wider roads may seem useful, investing in public transport is much more effective for solving traffic congestion in the long term.`,
+    examinerComment:
+      'Band 6.0 (TR 6, CC 6, LR 6, GRA 6). Clear position and error-free English, but ideas remain surface-level with generic examples ("one bus or train"), mechanical linkers ("Firstly", "In addition", "On the other hand", "In conclusion"), high-frequency vocabulary ("big problem", "a lot of people"), and limited syntactic variety.',
+  },
+  {
+    taskType: 'task2',
+    band: 7.5,
+    essay: `Chronic urban congestion has prompted fierce debate over whether municipal budgets are better spent expanding highway capacity or modernising public transit. While targeted road upgrades can relieve isolated bottlenecks, I firmly contend that sustained investment in public transport offers the only durable remedy.\n\nWidening arterial roads routinely fails because of induced demand: as extra lanes temporarily shorten journey times, commuters who previously travelled off-peak or by rail switch back to private vehicles. Within a few years, average speeds revert to pre-expansion levels, leaving cities with higher maintenance bills and degraded air quality. Expanding road footprints in dense historic centres is also prohibitively expensive and displaces housing.\n\nBy contrast, high-frequency metro, tram, and dedicated bus corridors move orders of magnitude more passengers per square metre of urban space. When paired with integrated ticketing and reliable last-mile cycling infrastructure, transit networks give suburban commuters a predictable alternative to driving, directly lowering per-capita emissions. Admittedly, rail projects demand substantial upfront capital and years of disruption, yet their long-term economic return—through faster labour mobility and reduced productivity losses—far outweighs that of asphalt expansion.\n\nIn summary, although selective road improvements have a narrow role, prioritising fast, dependable public transit is the most viable way to curb congestion permanently.`,
+    examinerComment:
+      'Band 7.5 (TR 8, CC 7.5, LR 7.5, GRA 7.5). Nuanced, well-extended argumentation referencing induced demand and trade-offs, seamless cohesion via referencing rather than mechanical linkers, precise academic lexis ("arterial roads", "prohibitively expensive", "integrated ticketing"), and controlled complex syntax.',
+  },
 ];
 
 function buildExamplesBlock(taskType: 'task1' | 'task2'): string {

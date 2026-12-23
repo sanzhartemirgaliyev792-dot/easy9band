@@ -56,8 +56,10 @@ export interface ListeningExamGrade {
 export interface ListeningExamSession {
   variantId?: string;
   endsAt: number;
+  audioStartedAt?: number | null;
   initialAnswers: Record<number, string>;
   initialFlagged?: Record<number, boolean>;
+  onAudioStarted?: (startedAtMs: number) => void;
   onUpdateState?: (answers: Record<number, string>, flagged: Record<number, boolean>) => void;
   onCompleteSection: (answers: Record<number, string>, grade: ListeningExamGrade) => void;
 }
@@ -890,6 +892,9 @@ export function ListeningTest({
           resetSignal={resetSignal}
           disabled={submitted}
           allowSeek={Boolean(developerToken)}
+          strictPlayback={isExam}
+          examAudioStartedAt={examSession?.audioStartedAt ?? null}
+          onPlaybackStart={examSession?.onAudioStarted}
         />
 
         {/* Workspace */}
