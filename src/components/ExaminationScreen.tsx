@@ -16,7 +16,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ListeningTest, type ListeningExamGrade } from './ListeningTest';
-import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
+import {
+  LISTENING_START_GRACE_SEC,
+  MOCK_LISTENING_VARIANTS_META,
+  getListeningAudioDurationSec,
+  getListeningWindowMs,
+} from '../data/mockListeningMeta';
 import { MockReading } from '../mock/reading/MockReading';
 import {
   READING_VARIANT_IDS,
@@ -49,7 +54,6 @@ import type { EvaluationResult, TaskType } from '../types/ielts';
 
 export const EXAM_STORAGE_KEY = 'easy9band_examination_v1';
 
-const LISTENING_DURATION_MS = (30 + 2) * 60 * 1000;
 const READING_DURATION_MS = 60 * 60 * 1000;
 const WRITING_DURATION_MS = 60 * 60 * 1000;
 
@@ -80,6 +84,7 @@ interface ExaminationState {
   startedAt: number | null;
   completedAt: number | null;
   sectionEndsAt: number | null;
+  listeningAudioStartedAt: number | null;
   listeningVariantId: string;
   readingVariantId: string;
   writingVariantId: string;
@@ -110,6 +115,7 @@ function createEmptyExamState(): ExaminationState {
     startedAt: null,
     completedAt: null,
     sectionEndsAt: null,
+    listeningAudioStartedAt: null,
     listeningVariantId: pickVariant('mock-listening', MOCK_LISTENING_VARIANTS_META).id,
     readingVariantId: pickVariant(
       'mock-reading',
@@ -625,12 +631,13 @@ export function ExaminationScreen({
     setSaveStatus('idle');
     setSaveError(null);
     resetActivityMetrics();
+    const fresh = createEmptyExamState();
     setState({
-      ...createEmptyExamState(),
+      ...fresh,
       stage: 'listening',
       student: { fullName: trimmedName, group: groupInput.trim(), sessionCode: cleanCode },
       startedAt: now,
-      sectionEndsAt: now + LISTENING_DURATION_MS,
+      sectionEndsAt: now + getListeningWindowMs(fresh.listeningVariantId) + LISTENING_START_GRACE_SEC * 1000,
     });
   };
 
@@ -812,7 +819,10 @@ export function ExaminationScreen({
 
   /* ---------- 2. Секция Listening ---------- */
   if (state.stage === 'listening') {
-    const endsAt = state.sectionEndsAt ?? Date.now() + LISTENING_DURATION_MS;
+    const listeningAudioMins = Math.ceil(getListeningAudioDurationSec(state.listeningVariantId) / 60);
+    const endsAt =
+      state.sectionEndsAt ??
+      Date.now() + getListeningWindowMs(state.listeningVariantId) + LISTENING_START_GRACE_SEC * 1000;
     return (
       <div className="min-h-screen flex flex-col bg-white text-[#0F172A] dark:bg-[#09090B] dark:text-[#F4F4F5] transition-colors">
         <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
@@ -822,7 +832,7 @@ export function ExaminationScreen({
               · Examination · Этап 1 из 3: Listening · {state.student.fullName}
             </span>
           </div>
-          <span>Таймер: 30 мин аудио + 2 мин перенос</span>
+          <span>Таймер: ~{listeningAudioMins} мин аудио + 2 мин перенос</span>
         </div>
         <ListeningTest
           isMock
@@ -832,8 +842,20 @@ export function ExaminationScreen({
           examSession={{
             variantId: state.listeningVariantId,
             endsAt,
+            audioStartedAt: state.listeningAudioStartedAt,
             initialAnswers: state.listeningAnswers,
             initialFlagged: state.listeningFlagged,
+            onAudioStarted: (startedAtMs) => {
+              setState((prev) =>
+                prev.listeningAudioStartedAt
+                  ? prev
+                  : {
+                      ...prev,
+                      listeningAudioStartedAt: startedAtMs,
+                      sectionEndsAt: startedAtMs + getListeningWindowMs(prev.listeningVariantId),
+                    },
+              );
+            },
             onUpdateState: (answers, flagged) => {
               setState((prev) => ({
                 ...prev,

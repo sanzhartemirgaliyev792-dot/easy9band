@@ -7,6 +7,7 @@ import type {
   Question,
   ReadingVariant,
 } from '../../src/mock/reading/types.js';
+import { READING_BANDS, bandFromRaw } from '../../src/lib/scoring.js';
 import { verifyDeveloperAuth } from '../schoolCore.js';
 
 export interface DevReadingAnswerHint {
@@ -19,23 +20,6 @@ export interface DevReadingAnswerHint {
 type CoreResult<T> = { status: number; body: T | { error: string } };
 
 const MAX_ANSWER_LENGTH = 200;
-
-const BAND_TABLE: [number, number][] = [
-  [39, 9],
-  [37, 8.5],
-  [35, 8],
-  [33, 7.5],
-  [30, 7],
-  [27, 6.5],
-  [23, 6],
-  [19, 5.5],
-  [15, 5],
-  [13, 4.5],
-  [10, 4],
-  [8, 3.5],
-  [6, 3],
-  [4, 2.5],
-];
 
 const STOP_WORDS = new Set([
   'the',
@@ -84,7 +68,7 @@ const STOP_WORDS = new Set([
 ]);
 
 function toBand(raw: number): number {
-  return BAND_TABLE.find(([min]) => raw >= min)?.[1] ?? 2;
+  return bandFromRaw(raw, READING_BANDS);
 }
 
 function norm(s: string): string {

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="easy9band — Подготовка к IELTS Academic">
+  <rect width="1200" height="630" fill="#F6F4F0" />
+  <rect x="48" y="48" width="1104" height="534" fill="#FCFBF8" stroke="#D6D2C9" stroke-width="2" />
+  <line x1="48" y1="128" x2="1152" y2="128" stroke="#D6D2C9" stroke-width="1.5" />
+  <circle cx="96" cy="88" r="10" fill="#B83B5E" />
+  <text x="122" y="96" font-family="IBM Plex Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="24" font-weight="700" fill="#161616" letter-spacing="-0.02em">easy9band</text>
+  <text x="1104" y="95" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="500" fill="#5A5751">IELTS ACADEMIC · 2026</text>
+
+  <text x="96" y="246" font-family="IBM Plex Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="68" font-weight="700" fill="#161616" letter-spacing="-0.03em">Подготовка к IELTS</text>
+  <text x="96" y="324" font-family="IBM Plex Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="68" font-weight="700" fill="#B83B5E" letter-spacing="-0.03em">по реальным критериям</text>
+  <text x="96" y="388" font-family="IBM Plex Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="24" font-weight="400" fill="#5A5751">Полный пробный экзамен, разбор ошибок и оценка Writing по 4 критериям</text>
+
+  <g transform="translate(96, 444)" font-family="IBM Plex Mono, monospace" font-size="18" font-weight="500">
+    <rect x="0" y="0" width="236" height="68" fill="#F6F4F0" stroke="#D6D2C9" stroke-width="1.5" />
+    <text x="20" y="29" fill="#B83B5E">01 · LISTENING</text>
+    <text x="20" y="53" font-size="15" fill="#5A5751">40 вопросов · 32 мин</text>
+
+    <rect x="256" y="0" width="236" height="68" fill="#F6F4F0" stroke="#D6D2C9" stroke-width="1.5" />
+    <text x="276" y="29" fill="#B83B5E">02 · READING</text>
+    <text x="276" y="53" font-size="15" fill="#5A5751">3 текста · 60 мин</text>
+
+    <rect x="512" y="0" width="236" height="68" fill="#F6F4F0" stroke="#D6D2C9" stroke-width="1.5" />
+    <text x="532" y="29" fill="#B83B5E">03 · WRITING</text>
+    <text x="532" y="53" font-size="15" fill="#5A5751">Task 1 &amp; 2 · 60 мин</text>
+
+    <rect x="768" y="0" width="240" height="68" fill="#161616" />
+    <text x="788" y="29" fill="#F6F4F0">04 · SPEAKING</text>
+    <text x="788" y="53" font-size="15" fill="#E47A96">Банк тем · 2026</text>
+  </g>
+</svg>

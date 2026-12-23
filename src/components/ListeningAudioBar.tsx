@@ -25,6 +25,17 @@ interface ListeningAudioBarProps {
   resetSignal: number;
   disabled?: boolean;
   allowSeek?: boolean;
+  /**
+   * Экзаменационный режим IELTS: запись звучит один раз — без паузы, без повторного
+   * прослушивания и без перемотки. Если воспроизведение остановилось само (сеть, система),
+   * его можно продолжить, а при наличии examAudioStartedAt позиция синхронизируется с
+   * реальным временем экзамена.
+   */
+  strictPlayback?: boolean;
+  /** Момент (ms epoch) первого запуска записи в экзамене — для синхронизации после перезагрузки */
+  examAudioStartedAt?: number | null;
+  /** Вызывается один раз при первом успешном запуске записи */
+  onPlaybackStart?: (startedAtMs: number) => void;
 }
 
 interface PlayerErrorState {
@@ -82,8 +93,12 @@ export function ListeningAudioBar({
   resetSignal,
   disabled = false,
   allowSeek = false,
+  strictPlayback = false,
+  examAudioStartedAt = null,
+  onPlaybackStart,
 }: ListeningAudioBarProps) {
   const isNativeAudio = Boolean(audioSrc);
+  const isStrict = strictPlayback && !allowSeek;
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -310,6 +325,9 @@ export function ListeningAudioBar({
 
   const handlePlayPause = async () => {
     if (!isReady || error || disabled) return;
+    // Строгий режим: пауза и повторное прослушивание запрещены (формат IELTS)
+    if (isStrict && (isPlaying || hasEnded)) return;
+
     if (isNativeAudio) {
       const el = audioRef.current;
       if (!el) return;
@@ -321,7 +339,19 @@ export function ListeningAudioBar({
             el.currentTime = 0;
             setHasEnded(false);
           }
+          if (isStrict && examAudioStartedAt) {
+            // Синхронизация с реальным временем экзамена (после перезагрузки страницы или сбоя)
+            const elapsedSec = (Date.now() - examAudioStartedAt) / 1000;
+            const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+            if (total > 0 && elapsedSec >= total - 0.5) {
+              setHasEnded(true);
+              setCurrentTime(total);
+              return;
+            }
+            if (elapsedSec > 0) el.currentTime = elapsedSec;
+          }
           await el.play();
+          if (!examAudioStartedAt && !hasStarted) onPlaybackStart?.(Date.now());
         }
       } catch {
         setError({ code: null, message: 'Не удалось запустить воспроизведение аудиозаписи.' });
@@ -336,11 +366,14 @@ export function ListeningAudioBar({
         p.pauseVideo();
       } else {
         p.playVideo();
+        if (!examAudioStartedAt && !hasStarted) onPlaybackStart?.(Date.now());
       }
     } catch {
       setError({ code: null, message: 'Не удалось запустить воспроизведение аудио.' });
     }
   };
+
+  const strictLocked = isStrict && (isPlaying || hasEnded);
 
   const handleVolumeChange = (nextVolume: number) => {
     const clamped = Math.max(0, Math.min(100, nextVolume));
@@ -575,7 +608,8 @@ export function ListeningAudioBar({
           <button
             type="button"
             onClick={() => void handlePlayPause()}
-            disabled={!isReady || Boolean(error) || disabled}
+            disabled={!isReady || Boolean(error) || disabled || strictLocked}
+            aria-disabled={strictLocked || undefined}
             className="apple-press inline-flex min-h-[40px] min-w-[136px] items-center justify-center gap-2 rounded-full bg-[#161616] px-5 py-2 text-xs sm:text-sm font-semibold text-[#F6F4F0] hover:bg-[#B83B5E] active:bg-[#9C2F4E] dark:bg-[#F4F1EC] dark:text-[#0E0E0F] dark:hover:bg-[#E47A96] dark:hover:text-[#0E0E0F] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0 select-none"
           >
             {!isReady && !error ? (
@@ -583,11 +617,18 @@ export function ListeningAudioBar({
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Загрузка</span>
               </>
+            ) : isPlaying && isStrict ? (
+              <>
+                <Headphones className="h-4 w-4" />
+                <span>Идёт запись</span>
+              </>
             ) : isPlaying ? (
               <>
                 <Pause className="h-4 w-4" />
                 <span>Пауза</span>
               </>
+            ) : hasEnded && isStrict ? (
+              <span>Запись завершена</span>
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current" />
@@ -650,6 +691,13 @@ export function ListeningAudioBar({
             />
           </div>
         </div>
+
+        {isStrict && !hasStarted && !error && (
+          <p className={`text-xs ${subtleTextClass}`}>
+            Как на реальном экзамене: запись звучит один раз — без паузы, перемотки и повторного прослушивания.
+            Заранее проверьте громкость.
+          </p>
+        )}
 
         {allowSeek && (
           <div
