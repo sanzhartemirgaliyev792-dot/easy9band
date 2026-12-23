@@ -233,7 +233,7 @@ export function EvaluationPanel({
           </h2>
           <p className="mt-2 text-base leading-relaxed text-slate-700 dark:text-zinc-200">
             Напишите ответ не короче {minWords} слов и нажмите «Проверить эссе». Система проведёт строгий аудит по
-            официальным критериям IELTS и перепишет текст на уровень Band 8.5 с сохранением ваших аргументов.
+            критериям IELTS и перепишет текст на уровень Band 8.5 с сохранением ваших аргументов.
           </p>
 
           {otherTaskResult && (
@@ -341,7 +341,7 @@ export function EvaluationPanel({
                 Overall Writing Band
               </h2>
               <p className="text-sm text-slate-600 dark:text-zinc-200">
-                По официальной формуле IELTS: Task 1 (1/3) + Task 2 (2/3)
+                По формуле IELTS: Task 1 (1/3) + Task 2 (2/3)
               </p>
             </div>
 

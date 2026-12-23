@@ -6,7 +6,7 @@
   },
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|mock/|robots\\.txt|sitemap\\.xml|favicon\\.ico|og-image\\.svg|google[a-z0-9]+\\.html).*)",
+      "source": "/((?!api/|assets/|mock/|robots\\.txt|sitemap\\.xml|favicon\\.ico|og-image\\.png|google[a-z0-9]+\\.html).*)",
       "destination": "/index.html"
     }
   ]

@@ -243,7 +243,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                   <div>
                     <p className="font-medium text-[#161616] dark:text-[#F4F1EC]">Калькулятор Overall Band</p>
                     <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
-                      Подберите баллы по секциям — пересчёт по официальному округлению IELTS (.25 → .5, .75 → +1.0)
+                      Подберите баллы по секциям — пересчёт по правилам округления IELTS (.25 → .5, .75 → +1.0)
                     </p>
                   </div>
                   <div className="flex items-baseline gap-2">
