@@ -20,9 +20,31 @@ export interface ActiveAttemptSummary {
   label: string;
 }
 
+export type QuestionCategory = 'TFNG / YNNG' | 'Gap-fill' | 'Matching' | 'Multiple Choice';
+
+export interface MistakeRecord {
+  id: string;
+  module: 'reading' | 'listening';
+  category: QuestionCategory;
+  questionNumber: number;
+  userAnswer: string;
+  correctAnswer: string;
+  sourceLabel: string;
+  timestamp: number;
+}
+
+export interface CategoryStat {
+  category: QuestionCategory;
+  wrong: number;
+  total: number;
+}
+
 const TARGET_KEY = 'easy9band_target_band_v1';
 const HISTORY_KEY = 'easy9band_progress_history_v1';
+const MISTAKES_KEY = 'easy9band_mistakes_v1';
+const CATEGORY_STATS_KEY = 'easy9band_category_stats_v1';
 const MAX_HISTORY = 40;
+const MAX_MISTAKES = 40;
 
 export const TARGET_BAND_OPTIONS = [6.5, 7.0, 7.5, 8.0, 8.5] as const;
 
@@ -107,8 +129,86 @@ export function getPreviousBandForModule(
 export function clearHistory(): void {
   try {
     localStorage.removeItem(HISTORY_KEY);
+    localStorage.removeItem(MISTAKES_KEY);
+    localStorage.removeItem(CATEGORY_STATS_KEY);
   } catch {
     // ignore
+  }
+}
+
+export function recordQuestionOutcomes(
+  module: 'reading' | 'listening',
+  sourceLabel: string,
+  outcomes: {
+    category: QuestionCategory;
+    questionNumber: number;
+    userAnswer: string;
+    correctAnswer: string;
+    correct: boolean;
+  }[],
+): void {
+  try {
+    const rawStats = localStorage.getItem(CATEGORY_STATS_KEY);
+    const statsMap: Record<string, { wrong: number; total: number }> = rawStats
+      ? (JSON.parse(rawStats) as Record<string, { wrong: number; total: number }>)
+      : {};
+
+    const newMistakes: MistakeRecord[] = [];
+    const now = Date.now();
+
+    for (const o of outcomes) {
+      const bucket = statsMap[o.category] ?? { wrong: 0, total: 0 };
+      bucket.total += 1;
+      if (!o.correct) {
+        bucket.wrong += 1;
+        newMistakes.push({
+          id: `${now}-${module}-${o.questionNumber}-${Math.random().toString(36).slice(2, 6)}`,
+          module,
+          category: o.category,
+          questionNumber: o.questionNumber,
+          userAnswer: o.userAnswer || '—',
+          correctAnswer: o.correctAnswer,
+          sourceLabel,
+          timestamp: now,
+        });
+      }
+      statsMap[o.category] = bucket;
+    }
+
+    localStorage.setItem(CATEGORY_STATS_KEY, JSON.stringify(statsMap));
+
+    if (newMistakes.length > 0) {
+      const existing = getMistakes();
+      const merged = [...newMistakes, ...existing].slice(0, MAX_MISTAKES);
+      localStorage.setItem(MISTAKES_KEY, JSON.stringify(merged));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getMistakes(): MistakeRecord[] {
+  try {
+    const raw = localStorage.getItem(MISTAKES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MistakeRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getMistakeCategoryStats(): CategoryStat[] {
+  try {
+    const raw = localStorage.getItem(CATEGORY_STATS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, { wrong: number; total: number }>;
+    return (Object.entries(parsed) as [QuestionCategory, { wrong: number; total: number }][])
+      .filter(([, v]) => v && v.total > 0 && v.wrong > 0)
+      .map(([category, v]) => ({ category, wrong: v.wrong, total: v.total }))
+      .sort((a, b) => b.wrong / b.total - a.wrong / a.total);
+  } catch {
+    return [];
   }
 }
 

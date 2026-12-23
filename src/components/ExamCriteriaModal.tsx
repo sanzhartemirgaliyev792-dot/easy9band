@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
+import { roundToHalfBand } from '../lib/scoring';
+import { formatBandValue } from '../lib/progress';
 import { SakuraPetalMark } from './ui/SakuraMotif';
 
 interface ExamCriteriaModalProps {
@@ -112,6 +114,26 @@ const CEFR_MAP = [
 
 export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
   const [tab, setTab] = useState<CriteriaTab>('overall');
+  const [calcBands, setCalcBands] = useState({
+    listening: 7.5,
+    reading: 7.0,
+    writing: 6.5,
+    speaking: 7.0,
+  });
+
+  const adjustCalc = (key: keyof typeof calcBands, delta: number) => {
+    setCalcBands((prev) => ({
+      ...prev,
+      [key]: Math.min(9, Math.max(4, Number((prev[key] + delta).toFixed(1)))),
+    }));
+  };
+
+  const calcMean = (calcBands.listening + calcBands.reading + calcBands.writing + calcBands.speaking) / 4;
+  const calcOverall = roundToHalfBand(calcMean);
+  const nextBand = calcOverall < 9 ? Number((calcOverall + 0.5).toFixed(1)) : null;
+  const neededSum = nextBand !== null ? Math.ceil((nextBand - 0.25) * 4 * 2) / 2 : null;
+  const currentSum = calcBands.listening + calcBands.reading + calcBands.writing + calcBands.speaking;
+  const neededDelta = neededSum !== null ? Math.max(0.5, Number((neededSum - currentSum).toFixed(1))) : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -216,14 +238,71 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                 ))}
               </div>
 
-              <div className="rounded-xl border border-[#161616]/10 bg-[#F6F4F0]/50 dark:border-[#F4F1EC]/10 dark:bg-[#1B1B1E]/60 p-4 space-y-2">
-                <p className="font-medium text-[#161616] dark:text-[#F4F1EC]">Правило округления Overall Band</p>
-                <p className="text-[#5A5751] dark:text-[#A39E93]">
-                  Итоговый балл — среднее арифметическое секций с округлением до ближайших 0.5: дробная часть{' '}
-                  <span className="font-mono-tabular text-[#161616] dark:text-[#F4F1EC]">.25</span> округляется вверх до{' '}
-                  <span className="font-mono-tabular text-[#161616] dark:text-[#F4F1EC]">.5</span>, а{' '}
-                  <span className="font-mono-tabular text-[#161616] dark:text-[#F4F1EC]">.75</span> — вверх до целого балла. В полном экзамене на сайте Overall считается по трём проверяемым секциям (Listening, Reading, Writing).
-                </p>
+              <div className="rounded-xl border border-[#161616]/10 bg-[#F6F4F0]/50 dark:border-[#F4F1EC]/10 dark:bg-[#1B1B1E]/60 p-4 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <p className="font-medium text-[#161616] dark:text-[#F4F1EC]">Калькулятор Overall Band</p>
+                    <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+                      Подберите баллы по секциям — пересчёт по официальному округлению IELTS (.25 → .5, .75 → +1.0)
+                    </p>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono-tabular text-xs text-[#5A5751] dark:text-[#A39E93]">
+                      среднее {calcMean.toFixed(3)} →
+                    </span>
+                    <span className="font-display font-mono-tabular text-2xl font-medium text-[#B83B5E] dark:text-[#E47A96]">
+                      {formatBandValue(calcOverall)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {(
+                    [
+                      ['listening', 'Listening'],
+                      ['reading', 'Reading'],
+                      ['writing', 'Writing'],
+                      ['speaking', 'Speaking'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div
+                      key={key}
+                      className="rounded-lg border border-[#161616]/10 bg-[#FCFBF8] dark:border-[#F4F1EC]/10 dark:bg-[#151517] px-3 py-2.5 space-y-2"
+                    >
+                      <span className="block text-xs text-[#5A5751] dark:text-[#A39E93]">{label}</span>
+                      <div className="flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => adjustCalc(key, -0.5)}
+                          disabled={calcBands[key] <= 4}
+                          aria-label={`Уменьшить ${label}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-[#161616]/12 text-[#161616] hover:bg-[#161616]/[0.05] disabled:opacity-35 dark:border-[#F4F1EC]/14 dark:text-[#F4F1EC] dark:hover:bg-[#F4F1EC]/[0.08] cursor-pointer"
+                        >
+                          <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                        <span className="font-mono-tabular text-base font-medium">
+                          {formatBandValue(calcBands[key])}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => adjustCalc(key, 0.5)}
+                          disabled={calcBands[key] >= 9}
+                          aria-label={`Увеличить ${label}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-[#161616]/12 text-[#161616] hover:bg-[#161616]/[0.05] disabled:opacity-35 dark:border-[#F4F1EC]/14 dark:text-[#F4F1EC] dark:hover:bg-[#F4F1EC]/[0.08] cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {nextBand !== null && neededDelta !== null && (
+                  <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+                    До <span className="font-mono-tabular font-medium text-[#161616] dark:text-[#F4F1EC]">Band {formatBandValue(nextBand)}</span> не хватает{' '}
+                    <span className="font-mono-tabular font-medium text-[#B83B5E] dark:text-[#E47A96]">+{formatBandValue(neededDelta)}</span> в сумме по любым секциям.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2.5">

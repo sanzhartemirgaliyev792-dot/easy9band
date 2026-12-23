@@ -13,6 +13,8 @@ import {
   formatBandValue,
   getActiveAttempt,
   getHistory,
+  getMistakeCategoryStats,
+  getMistakes,
   getSkillSummary,
   getTargetBand,
   setTargetBand,
@@ -95,6 +97,9 @@ export function HomeScreen({
   const [targetBand, setTargetBandState] = useState<number>(() => getTargetBand());
   const [history, setHistory] = useState(() => getHistory());
   const [summary, setSummary] = useState(() => getSkillSummary());
+  const [mistakes, setMistakes] = useState(() => getMistakes());
+  const [mistakeStats, setMistakeStats] = useState(() => getMistakeCategoryStats());
+  const [showMistakes, setShowMistakes] = useState(false);
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [criteriaModalOpen, setCriteriaModalOpen] = useState(false);
   const activeAttempt = getActiveAttempt();
@@ -107,6 +112,9 @@ export function HomeScreen({
   const handleClearHistory = () => {
     clearHistory();
     setHistory([]);
+    setMistakes([]);
+    setMistakeStats([]);
+    setShowMistakes(false);
     setSummary(getSkillSummary());
   };
 
@@ -369,7 +377,7 @@ export function HomeScreen({
                   </div>
                 </div>
 
-                {history.length > 0 && (
+                {(history.length > 0 || mistakeStats.length > 0) && (
                   <AppButton variant="ghost" size="sm" onClick={handleClearHistory}>
                     <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                     <span>Очистить</span>
@@ -441,6 +449,73 @@ export function HomeScreen({
                   );
                 })}
               </div>
+
+              {mistakeStats.length > 0 && (
+                <div className="border-t border-[#161616]/8 dark:border-[#F4F1EC]/8 px-5 sm:px-6 py-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-medium text-[#161616] dark:text-[#F4F1EC]">
+                        Книга ошибок · слабые места
+                      </span>
+                      <span className="text-[#5A5751] dark:text-[#8A8680]">
+                        — чаще всего ошибки в {mistakeStats[0].category} ({mistakeStats[0].wrong}/{mistakeStats[0].total})
+                      </span>
+                    </div>
+                    {mistakes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMistakes((v) => !v)}
+                        className="text-xs font-medium text-[#B83B5E] dark:text-[#E47A96] hover:underline cursor-pointer"
+                      >
+                        {showMistakes ? 'Скрыть список' : `Показать ошибки (${mistakes.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {mistakeStats.map((st) => (
+                      <span
+                        key={st.category}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#161616]/10 bg-[#F6F4F0]/70 dark:border-[#F4F1EC]/10 dark:bg-[#1B1B1E] px-2.5 py-1 text-xs"
+                      >
+                        <span className="text-[#161616] dark:text-[#F4F1EC]">{st.category}</span>
+                        <span className="font-mono-tabular text-[#B83B5E] dark:text-[#E47A96]">
+                          {st.wrong}/{st.total}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+
+                  {showMistakes && mistakes.length > 0 && (
+                    <div className="rounded-lg border border-[#161616]/8 dark:border-[#F4F1EC]/8 divide-y divide-[#161616]/6 dark:divide-[#F4F1EC]/6 max-h-60 overflow-y-auto">
+                      {mistakes.slice(0, 12).map((m) => (
+                        <div
+                          key={m.id}
+                          className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="font-mono-tabular text-[#5A5751] dark:text-[#8A8680]">
+                              Q{m.questionNumber}
+                            </span>
+                            <span className="text-[#161616] dark:text-[#F4F1EC]">{m.category}</span>
+                            <span className="text-[#5A5751] dark:text-[#8A8680] truncate">
+                              {m.sourceLabel}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono-tabular">
+                            <span className="text-[#5A5751] dark:text-[#8A8680] line-through">
+                              {m.userAnswer}
+                            </span>
+                            <span className="text-[#16A34A] dark:text-[#4CC38A] font-medium">
+                              {m.correctAnswer}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {history.length > 0 && (
                 <div className="border-t border-[#161616]/8 dark:border-[#F4F1EC]/8">

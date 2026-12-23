@@ -29,7 +29,12 @@ import {
   PageTransition,
   SurfaceCard,
 } from '../../components/ui/DesignSystem';
-import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
+import {
+  getPreviousBandForModule,
+  recordAttempt,
+  recordQuestionOutcomes,
+  type QuestionCategory,
+} from '../../lib/progress';
 import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
 import { useLiveProgressReporter } from '../../lib/useLiveProgress';
 import {
@@ -478,6 +483,31 @@ function MockReadingRun({
     });
     if (resultSentRef.current !== key) {
       resultSentRef.current = key;
+      const categoryByN = new Map<number, QuestionCategory>();
+      for (const part of variant.parts) {
+        for (const group of part.groups) {
+          const cat: QuestionCategory =
+            group.input === 'tfng'
+              ? 'TFNG / YNNG'
+              : group.input === 'text'
+                ? 'Gap-fill'
+                : group.input === 'letter'
+                  ? 'Matching'
+                  : 'Multiple Choice';
+          for (const q of group.questions) categoryByN.set(q.n, cat);
+        }
+      }
+      recordQuestionOutcomes(
+        'reading',
+        `Reading · ${gradeResult.title}`,
+        gradeResult.perQuestion.map((item) => ({
+          category: categoryByN.get(item.n) ?? 'Multiple Choice',
+          questionNumber: item.n,
+          userAnswer: item.userAnswer,
+          correctAnswer: item.correctAnswer,
+          correct: item.correct,
+        })),
+      );
       void sendSchoolResult(gradeResult);
     }
   }, [isExam, gradeResult, variant.id, endsAt, sendSchoolResult]);

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 export function SakuraPetalMark({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
     <svg
@@ -112,4 +114,67 @@ export function SakuraScatterScene({ className = '' }: { className?: string }) {
 
 export function SakuraBranchAccent({ className = '' }: { className?: string }) {
   return <SakuraScatterScene className={className} />;
+}
+
+const CELEBRATION_PETALS = [
+  { left: '8%', delay: '0ms', duration: '2100ms', scale: 1.0, rot: '-20deg' },
+  { left: '16%', delay: '140ms', duration: '2350ms', scale: 0.78, rot: '25deg' },
+  { left: '25%', delay: '60ms', duration: '2200ms', scale: 1.15, rot: '-35deg' },
+  { left: '34%', delay: '220ms', duration: '2450ms', scale: 0.85, rot: '18deg' },
+  { left: '44%', delay: '100ms', duration: '2150ms', scale: 0.92, rot: '-12deg' },
+  { left: '53%', delay: '260ms', duration: '2400ms', scale: 1.1, rot: '38deg' },
+  { left: '62%', delay: '80ms', duration: '2250ms', scale: 0.75, rot: '-28deg' },
+  { left: '71%', delay: '180ms', duration: '2300ms', scale: 1.05, rot: '14deg' },
+  { left: '80%', delay: '40ms', duration: '2100ms', scale: 0.88, rot: '-42deg' },
+  { left: '88%', delay: '200ms', duration: '2450ms', scale: 1.12, rot: '22deg' },
+  { left: '94%', delay: '120ms', duration: '2200ms', scale: 0.72, rot: '-18deg' },
+];
+
+/**
+ * Однократная волна лепестков сакуры при достижении целевого Band (2.6 с, без бесконечного цикла).
+ */
+export function SakuraCelebrationBurst({ active }: { active: boolean }) {
+  const [visible, setVisible] = useState(active);
+
+  useEffect(() => {
+    if (!active) {
+      setVisible(false);
+      return;
+    }
+    setVisible(true);
+    const t = window.setTimeout(() => setVisible(false), 2750);
+    return () => window.clearTimeout(t);
+  }, [active]);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-hidden select-none z-20"
+    >
+      {CELEBRATION_PETALS.map((p, i) => (
+        <svg
+          key={i}
+          viewBox="0 0 18 20"
+          className="sakura-burst-petal absolute -top-5 text-[#B83B5E] dark:text-[#E47A96]"
+          style={
+            {
+              left: p.left,
+              width: `${Math.round(14 * p.scale)}px`,
+              height: `${Math.round(16 * p.scale)}px`,
+              animationDelay: p.delay,
+              animationDuration: p.duration,
+              '--burst-rot': p.rot,
+            } as React.CSSProperties
+          }
+        >
+          <path
+            d="M9 1C13.8 1.8 17.2 6.2 16.6 10.8C16.1 14.6 12.2 17.2 9 19C5.8 17.2 1.9 14.6 1.4 10.8C0.8 6.2 4.2 1.8 7.8 1.1L9 3.4L10.2 1.1Z"
+            fill="currentColor"
+          />
+        </svg>
+      ))}
+    </div>
+  );
 }
