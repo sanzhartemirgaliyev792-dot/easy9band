@@ -14,6 +14,7 @@ import {
 import { BandConversionTable } from '../../components/BandConversionTable';
 import { FeedbackForm } from '../../components/FeedbackForm';
 import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import { ReadingReviewSplit } from './ReadingReviewSplit';
 import {
   SchoolPreStartFields,
   SchoolSaveStatusBanner,
@@ -732,7 +733,7 @@ function MockReadingRun({
     return (
       <div className={shell}>
         <AppHeader
-          maxWidthClass="max-w-5xl"
+          maxWidthClass="max-w-[1400px]"
           theme={theme}
           onToggleTheme={onToggleTheme}
           right={
@@ -747,33 +748,21 @@ function MockReadingRun({
           }
         />
 
-        <PageTransition transitionKey="mock-reading-results" className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+        <PageTransition transitionKey="mock-reading-results" className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6 sm:py-8 space-y-6">
           {gradeResult ? (
-            <>
-              <ResultHeroCard
-                title={`Результат Mock Reading · ${variant.title}`}
-                badgeText={totalHighlights > 0 ? `Выделений в тексте: ${totalHighlights}` : '40 вопросов'}
-                band={gradeResult.band}
-                previousBand={previousBand}
-                secondaryMetricLabel="Верных ответов"
-                secondaryMetricValue={`${gradeResult.score} / ${gradeResult.total}`}
-                bars={partBars}
-              />
-
-              <BandConversionTable
-                type="reading"
-                highlightRaw={gradeResult.score}
-                contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
-              />
-
-              <SchoolSaveStatusBanner
-                status={saveStatus}
-                error={saveError}
-                storageStatus={storageStatus}
-                sessionCode={participant.sessionCode.trim().toUpperCase()}
-                onRetry={() => void sendSchoolResult(gradeResult)}
-              />
-            </>
+            <ReadingReviewSplit
+              variant={variant}
+              gradeResult={gradeResult}
+              previousBand={previousBand}
+              totalHighlights={totalHighlights}
+              partBars={partBars}
+              isDark={isDark}
+              saveStatus={saveStatus}
+              saveError={saveError}
+              storageStatus={storageStatus}
+              sessionCode={participant.sessionCode.trim().toUpperCase()}
+              onRetrySave={() => void sendSchoolResult(gradeResult)}
+            />
           ) : submitting ? (
             <LoadingState label="Проверяем ответы на сервере и ищем подтверждения в текстах…" />
           ) : (
@@ -787,100 +776,12 @@ function MockReadingRun({
           )}
 
           {gradeResult && (
-            <SurfaceCard padded={false} className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.1] px-5 py-4 bg-slate-50/70 dark:bg-white/[0.03]">
-                <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
-                  Разбор ответов по текстам
-                </h2>
-                <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white dark:border-white/[0.12] dark:bg-[#09090B] p-1 text-sm">
-                  <button
-                    type="button"
-                    onClick={() => setReviewFilter('all')}
-                    className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                      reviewFilter === 'all'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white'
-                    }`}
-                  >
-                    Все ({gradeResult.total})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewFilter('wrong')}
-                    className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                      reviewFilter === 'wrong'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white'
-                    }`}
-                  >
-                    Ошибки ({gradeResult.total - gradeResult.score})
-                  </button>
-                </div>
-              </div>
-
-              <div className="divide-y divide-slate-200 dark:divide-white/[0.06]">
-                {gradeResult.perQuestion
-                  .filter((item) => (reviewFilter === 'wrong' ? !item.correct : true))
-                  .map((item) => (
-                    <div key={item.n} className="px-5 py-3.5 text-sm space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono-tabular font-semibold text-slate-800 dark:text-zinc-200 w-7">
-                            #{item.n}
-                          </span>
-                          {item.correct ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <XCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
-                          )}
-                          <span className="text-slate-600 dark:text-zinc-300">
-                            Ваш ответ:{' '}
-                            <strong
-                              className={
-                                item.correct
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-red-700 dark:text-red-400'
-                              }
-                            >
-                              {item.userAnswer || '—'}
-                            </strong>
-                          </span>
-                          {!item.correct && (
-                            <span className="text-slate-700 dark:text-zinc-300">
-                              · Правильно:{' '}
-                              <strong className="text-slate-900 dark:text-zinc-100">{item.correctAnswer}</strong>
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="rounded bg-slate-100 dark:bg-white/[0.06] px-2 py-0.5 font-medium text-slate-700 dark:text-zinc-300">
-                            Part {item.partIndex + 1}
-                          </span>
-                          {item.evidenceParagraph && (
-                            <span className="rounded bg-blue-50 dark:bg-blue-500/15 px-2 py-0.5 font-medium text-blue-700 dark:text-blue-300">
-                              {item.evidenceParagraph}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {item.evidenceSnippet && (
-                        <p className="pl-9 text-xs leading-relaxed text-slate-600 dark:text-zinc-400 italic">
-                          «{item.evidenceSnippet}»
-                        </p>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            </SurfaceCard>
-          )}
-
-          {gradeResult && (
-            <FeedbackForm
-              context="mock-reading"
-              contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
-            />
+            <div className="max-w-3xl">
+              <FeedbackForm
+                context="mock-reading"
+                contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
+              />
+            </div>
           )}
         </PageTransition>
       </div>
