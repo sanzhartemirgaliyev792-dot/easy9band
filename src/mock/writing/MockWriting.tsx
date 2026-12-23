@@ -3,6 +3,7 @@ import { Check, Clock, Loader2, Maximize2, X } from 'lucide-react';
 import { WRITING_VARIANTS } from './variants';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
+import { BandUpgradeTip } from '../../components/BandUpgradeTip';
 import { FeedbackForm } from '../../components/FeedbackForm';
 import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
 import {
@@ -538,6 +539,7 @@ function MockWritingRun({
             <li>• Текст сохраняется автоматически, при перезагрузке страницы таймер не сбрасывается</li>
             <li>• По окончании времени работа сдаётся автоматически и проверяется по строгим критериям IELTS</li>
           </ul>
+          <BandUpgradeTip filter="Writing" />
           <SchoolPreStartFields
             value={participant}
             onChange={(next) => {

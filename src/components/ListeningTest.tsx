@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { QuestionGroup, TaskSheetImage } from '../data/testTypes';
 import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
-import { recordAttempt } from '../lib/progress';
+import { recordAttempt, recordQuestionOutcomes, type QuestionCategory } from '../lib/progress';
 import {
   useActivityTracker,
   useBeforeUnload,
@@ -494,6 +494,29 @@ export function ListeningTest({
           ? `Mock Listening · ${variantTitle || variantId || 'Вариант'} (40 вопросов)`
           : 'Listening Тренировка (40 вопросов)',
       });
+      const categoryByN = new Map<number, QuestionCategory>();
+      for (const sec of sections) {
+        for (const group of sec.groups) {
+          const cat: QuestionCategory =
+            group.type === 'gap'
+              ? 'Gap-fill'
+              : group.type === 'match'
+                ? 'Matching'
+                : 'Multiple Choice';
+          for (const q of group.questions) categoryByN.set(q.n, cat);
+        }
+      }
+      recordQuestionOutcomes(
+        'listening',
+        isMock ? `Listening · ${variantTitle || variantId || 'Mock'}` : 'Listening',
+        payload.perQuestion.map((item) => ({
+          category: categoryByN.get(item.n) ?? 'Multiple Choice',
+          questionNumber: item.n,
+          userAnswer: item.userAnswer,
+          correctAnswer: item.correctLabel || item.correctAnswer,
+          correct: item.correct,
+        })),
+      );
       if (isMock) {
         void saveStandaloneMockResult(payload);
       }

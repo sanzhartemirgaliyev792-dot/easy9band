@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Award, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { formatBandValue, getTargetBand } from '../lib/progress';
+import { SakuraCelebrationBurst } from './ui/SakuraMotif';
 
 export interface ResultBreakdownBar {
   label: string;
@@ -120,8 +121,9 @@ export function ResultHeroCard({
   return (
     <section
       aria-live="polite"
-      className={`relative overflow-hidden border p-6 sm:p-10 transition-colors ${cardCls}`}
+      className={`relative overflow-hidden rounded-xl border p-6 sm:p-10 transition-colors ${cardCls}`}
     >
+      <SakuraCelebrationBurst active={!reduceMotion && targetGap <= 0} />
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
         <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold text-[#B83B5E] dark:text-[#E47A96]">
           <Award className="h-4 w-4" />

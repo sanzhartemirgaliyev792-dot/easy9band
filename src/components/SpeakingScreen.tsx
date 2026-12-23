@@ -22,6 +22,8 @@ import {
 import { pickUnseen } from '../lib/topicBag';
 import { useNowTick } from '../lib/useExamProtection';
 import { AppButton, PageTransition, SurfaceCard } from './ui/DesignSystem';
+import { BandUpgradeTip } from './BandUpgradeTip';
+import { SpeakingRecorder } from './SpeakingRecorder';
 
 type SpeakingPart = 'part1' | 'part2' | 'part3';
 
@@ -631,6 +633,13 @@ export function SpeakingScreen() {
           </SurfaceCard>
         )}
       </PageTransition>
+
+      <div className="space-y-4">
+        <SpeakingRecorder
+          topicLabel={activePart === 'part1' ? part1Topic.id : cueTopic.cueTitle}
+        />
+        <BandUpgradeTip filter="Speaking" />
+      </div>
     </main>
   );
 }
