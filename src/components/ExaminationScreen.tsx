@@ -214,7 +214,7 @@ export function ExaminationScreen({
   onToggleTheme?: () => void;
   developerToken?: string | null;
 }) {
-  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('dark');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
@@ -674,67 +674,67 @@ export function ExaminationScreen({
   /* ---------- 1. Экран ввода данных ученика ---------- */
   if (state.stage === 'setup') {
     return (
-      <div className="min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors flex items-center justify-center p-4 sm:p-8">
-        <SurfaceCard className="max-w-xl w-full space-y-6">
+      <div className="min-h-screen overflow-x-hidden studio-backdrop text-[var(--text-primary)] transition-colors flex items-center justify-center p-5 sm:p-8">
+        <SurfaceCard className="max-w-xl w-full space-y-7">
           <div className="space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#5A5751] dark:text-[#A39E93]">
-                  easy9band · Полный пробный экзамен
+                <p className="font-display text-[10px] font-semibold uppercase tracking-[0.26em] text-[#828691] dark:text-[#6B707B]">
+                  EASY9BAND · ПОЛНЫЙ ПРОБНЫЙ ЭКЗАМЕН
                 </p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[#161616] dark:text-[#F4F1EC]">
-                  Полный экзамен IELTS
+                <h1 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.08em] text-[#17181B] dark:text-[#ECEEEF]">
+                  ПОЛНЫЙ ЭКЗАМЕН IELTS
                 </h1>
               </div>
               <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
             </div>
-            <p className="text-sm sm:text-base text-[#5A5751] dark:text-[#A39E93] leading-relaxed">
+            <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
               Три секции подряд с экзаменационным таймером. Итоговый Overall Band Score и разбор ответов откроются сразу после сдачи Writing.
             </p>
           </div>
 
-          <div className="grid grid-cols-3 rounded-lg overflow-hidden border border-[#D6D2C9] dark:border-[#F4F1EC]/14 divide-x divide-[#D6D2C9] dark:divide-[#F4F1EC]/14 bg-[#F6F4F0] dark:bg-[#0E0E0F] text-left">
+          <div className="grid grid-cols-3 rounded-[3px] overflow-hidden border border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] divide-x divide-[#17181B]/10 dark:divide-[#ECEEEF]/[0.08] bg-[#F2F3F5] dark:bg-[#141518] text-left">
             <div className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
-                <Headphones className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+              <div className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
+                <Headphones className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>Listening</span>
               </div>
-              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">32–34 мин</p>
+              <p className="mt-1 font-mono-tabular text-xs text-[#5C606A] dark:text-[#8E929C]">32–34 мин</p>
             </div>
             <div className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
-                <BookOpen className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+              <div className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
+                <BookOpen className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>Reading</span>
               </div>
-              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">60 мин</p>
+              <p className="mt-1 font-mono-tabular text-xs text-[#5C606A] dark:text-[#8E929C]">60 мин</p>
             </div>
             <div className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#161616] dark:text-[#F4F1EC]">
-                <PenTool className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
+              <div className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
+                <PenTool className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span>Writing</span>
               </div>
-              <p className="mt-1 tabular-nums text-xs text-[#5A5751] dark:text-[#A39E93]">60 мин</p>
+              <p className="mt-1 font-mono-tabular text-xs text-[#5C606A] dark:text-[#8E929C]">60 мин</p>
             </div>
           </div>
 
           <div
             role="note"
-            className="rounded-lg border border-[#B83B5E]/30 bg-[#B83B5E]/[0.06] dark:border-[#E47A96]/30 dark:bg-[#E47A96]/[0.08] px-4 py-3 text-xs sm:text-sm text-[#161616] dark:text-[#F4F1EC] leading-relaxed"
+            className="rounded-[3px] border border-[#17181B]/12 bg-[#F2F3F5]/80 dark:border-[#ECEEEF]/10 dark:bg-[#141518] px-4 py-3 text-xs sm:text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed"
           >
-            <span className="font-medium text-[#B83B5E] dark:text-[#E47A96]">Важно: </span>
-            секция <span className="font-medium">Speaking не оценивается</span> в полном пробном экзамене — итоговый Overall Band рассчитывается по Listening, Reading и Writing. Потренировать Speaking можно отдельно на главной странице.
+            <span className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">Важно: </span>
+            секция <span className="font-medium text-[#17181B] dark:text-[#ECEEEF]">Speaking не оценивается</span> в полном пробном экзамене — итоговый Overall Band рассчитывается по Listening, Reading и Writing. Потренировать Speaking можно отдельно на главной странице.
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
               <label
                 htmlFor="exam-student-name"
-                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
+                className="block font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-[#828691] dark:text-[#8E929C] mb-1"
               >
-                Имя и фамилия ученика <span className="text-[#B83B5E] dark:text-[#E47A96]">*</span>
+                Имя и фамилия ученика <span className="text-[#17181B] dark:text-[#ECEEEF]">*</span>
               </label>
               <div className="relative">
-                <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
+                <User className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#828691] dark:text-[#656973]" />
                 <input
                   id="exam-student-name"
                   type="text"
@@ -744,18 +744,18 @@ export function ExaminationScreen({
                     if (nameError) setNameError(null);
                   }}
                   placeholder="Например: Алия Нурланова"
-                  className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 text-sm sm:text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
+                  className="studio-underline-input w-full pl-7 py-2.5 text-sm sm:text-base text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
                 />
               </div>
-              {nameError && <p className="mt-1.5 text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]">{nameError}</p>}
+              {nameError && <p className="mt-1.5 text-xs font-medium text-rose-500 dark:text-rose-400">{nameError}</p>}
             </div>
 
             <div>
               <label
                 htmlFor="exam-student-group"
-                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
+                className="block font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-[#828691] dark:text-[#8E929C] mb-1"
               >
-                Класс или группа <span className="text-[#5A5751] dark:text-[#A39E93] font-normal">(необязательно)</span>
+                Класс или группа <span className="font-normal opacity-75">(необязательно)</span>
               </label>
               <input
                 id="exam-student-group"
@@ -763,19 +763,19 @@ export function ExaminationScreen({
                 value={groupInput}
                 onChange={(e) => setGroupInput(e.target.value)}
                 placeholder="Например: 11A / Group B2"
-                className="w-full border border-[#D6D2C9] bg-[#F6F4F0] px-4 py-3 text-sm sm:text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
+                className="studio-underline-input w-full py-2.5 text-sm sm:text-base text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="exam-session-code"
-                className="block text-sm font-semibold text-[#161616] dark:text-[#F4F1EC] mb-1.5"
+                className="block font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-[#828691] dark:text-[#8E929C] mb-1"
               >
-                Код сессии <span className="text-[#5A5751] dark:text-[#A39E93] font-normal">(если сдаёте школьный пробник)</span>
+                Код сессии <span className="font-normal opacity-75">(если сдаёте школьный пробник)</span>
               </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
+                <KeyRound className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#828691] dark:text-[#656973]" />
                 <input
                   id="exam-session-code"
                   type="text"
@@ -785,18 +785,18 @@ export function ExaminationScreen({
                     if (sessionError) setSessionError(null);
                   }}
                   placeholder="Например: SCH-4821"
-                  className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 font-mono-tabular text-sm sm:text-base uppercase tracking-wider text-[#161616] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:placeholder:text-[#6E6A63] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
+                  className="studio-underline-input w-full pl-7 py-2.5 font-mono-tabular text-sm sm:text-base uppercase tracking-wider text-[#17181B] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
                 />
               </div>
               {sessionError && (
-                <p className="mt-1.5 text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]" role="alert">
+                <p className="mt-1.5 text-xs font-medium text-rose-500 dark:text-rose-400" role="alert">
                   {sessionError}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 pt-1">
+          <div className="flex flex-wrap gap-3 pt-2">
             <AppButton
               variant="primary"
               size="lg"
@@ -812,7 +812,7 @@ export function ExaminationScreen({
               ) : (
                 <>
                   <span>Начать полный экзамен</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </>
               )}
             </AppButton>
@@ -832,8 +832,8 @@ export function ExaminationScreen({
       state.sectionEndsAt ??
       Date.now() + getListeningWindowMs(state.listeningVariantId) + LISTENING_START_GRACE_SEC * 1000;
     return (
-      <div className="min-h-screen flex flex-col bg-white text-[#0F172A] dark:bg-[#09090B] dark:text-[#F4F4F5] transition-colors">
-        <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-h-screen flex flex-col bg-white text-[#0F172A] dark:bg-[#141518] dark:text-[#F4F4F5] transition-colors">
+        <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <BrandLogo />
             <span className="font-semibold text-slate-950 dark:text-white">
@@ -1095,7 +1095,7 @@ export function ExaminationScreen({
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-950 dark:bg-[#09090B] dark:text-[#F4F4F5] transition-colors p-3 sm:p-8">
+    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-950 dark:bg-[#141518] dark:text-[#F4F4F5] transition-colors p-3 sm:p-8">
       {/* Специальный печатный лист для PDF / window.print() */}
       {allCompleted && listeningGrade && readingGrade && writingBand !== null && overallBand !== null && t1Result && t2Result && (
         <section className="exam-print-only space-y-6 text-slate-900">
@@ -1331,7 +1331,7 @@ export function ExaminationScreen({
             </SurfaceCard>
 
             {/* Детальный разбор по 3 разделам */}
-            <section className="rounded-3xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-[#111114] overflow-hidden">
+            <section className="rounded-3xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-[#1D1F23] overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/[0.08] px-5 py-3.5">
                 <div className="flex flex-wrap gap-1.5">
                   {(

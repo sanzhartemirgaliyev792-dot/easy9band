@@ -45,12 +45,12 @@ export default function App() {
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      const saved = localStorage.getItem('easy9band_theme_v2');
+      const saved = localStorage.getItem('easy9band_theme_v3');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // ignore storage errors
     }
-    return 'light';
+    return 'dark';
   });
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -59,7 +59,7 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem('easy9band_theme_v2', theme);
+      localStorage.setItem('easy9band_theme_v3', theme);
     } catch {
       // ignore storage errors
     }
@@ -150,14 +150,14 @@ export default function App() {
 
   if (activeModule === 'speaking') {
     return (
-      <div className="min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] flex flex-col transition-colors">
+      <div className="min-h-screen overflow-x-hidden studio-backdrop text-[var(--text-primary)] flex flex-col transition-colors">
         <AppHeader
           maxWidthClass="max-w-5xl"
           theme={theme}
           onToggleTheme={toggleTheme}
           left={
             <AppButton variant="secondary" size="sm" onClick={goHome}>
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-3.5 w-3.5" />
               <span>Назад</span>
             </AppButton>
           }

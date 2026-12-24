@@ -109,7 +109,7 @@ export function ReadingReviewSplit({
           <button
             type="button"
             onClick={() => setShowTable((v) => !v)}
-            className="text-xs font-medium text-[#B83B5E] dark:text-[#E47A96] hover:underline cursor-pointer"
+            className="font-display text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF] underline underline-offset-4 cursor-pointer"
           >
             {showTable ? 'Скрыть таблицу перевода баллов' : 'Показать таблицу перевода баллов (из 40)'}
           </button>
@@ -133,24 +133,24 @@ export function ReadingReviewSplit({
 
         {/* Список вопросов по выбранному тексту */}
         <SurfaceCard padded={false} className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#161616]/10 dark:border-[#F4F1EC]/10 px-4 py-3.5 bg-[#F6F4F0]/70 dark:bg-[#1B1B1E]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] px-4 py-3.5 bg-[#F2F3F5]/80 dark:bg-[#141518]">
             <div>
-              <h2 className="font-display text-base font-bold text-[#161616] dark:text-[#F4F1EC]">
+              <h2 className="font-display text-sm font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
                 Разбор · Part {selectedPart + 1}
               </h2>
-              <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+              <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
                 Нажмите на вопрос, чтобы перейти к предложению в тексте справа
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-lg border border-[#161616]/12 bg-[#FCFBF8] dark:border-[#F4F1EC]/12 dark:bg-[#111114] p-1 text-xs">
+            <div className="inline-flex items-center gap-1 rounded-[3px] border border-[#17181B]/12 bg-white dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setFilter('all')}
-                className={`rounded-md px-2.5 py-1 font-medium cursor-pointer transition-colors ${
+                className={`rounded-[2px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
                   filter === 'all'
-                    ? 'bg-[#161616] text-[#F6F4F0] dark:bg-[#F4F1EC] dark:text-[#0E0E0F]'
-                    : 'text-[#5A5751] hover:text-[#161616] dark:text-[#A39E93] dark:hover:text-[#F4F1EC]'
+                    ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
+                    : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
                 }`}
               >
                 Все ({allPartItems.length})
@@ -158,10 +158,10 @@ export function ReadingReviewSplit({
               <button
                 type="button"
                 onClick={() => setFilter('wrong')}
-                className={`rounded-md px-2.5 py-1 font-medium cursor-pointer transition-colors ${
+                className={`rounded-[2px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
                   filter === 'wrong'
-                    ? 'bg-[#B83B5E] text-white dark:bg-[#E47A96] dark:text-[#0E0E0F]'
-                    : 'text-[#5A5751] hover:text-[#161616] dark:text-[#A39E93] dark:hover:text-[#F4F1EC]'
+                    ? 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
+                    : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
                 }`}
               >
                 Ошибки ({allPartItems.filter((i) => !i.correct).length})
@@ -169,9 +169,9 @@ export function ReadingReviewSplit({
             </div>
           </div>
 
-          <div className="divide-y divide-[#161616]/8 dark:divide-[#F4F1EC]/8 max-h-[640px] overflow-y-auto">
+          <div className="divide-y divide-[#17181B]/8 dark:divide-[#ECEEEF]/[0.06] max-h-[640px] overflow-y-auto">
             {partItems.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[#5A5751] dark:text-[#A39E93]">
+              <p className="px-4 py-8 text-center text-sm text-[#5C606A] dark:text-[#989CA6]">
                 В этой части нет ошибок — отличный результат!
               </p>
             ) : (
@@ -185,8 +185,8 @@ export function ReadingReviewSplit({
                     onClick={() => handleSelectQuestion(item)}
                     className={`w-full text-left px-4 py-3.5 space-y-1.5 transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#B83B5E]/[0.08] dark:bg-[#E47A96]/[0.12]'
-                        : 'hover:bg-[#F6F4F0]/70 dark:hover:bg-[#1B1B1E]'
+                        ? 'bg-[#17181B]/[0.06] dark:bg-[#ECEEEF]/[0.08]'
+                        : 'hover:bg-[#F2F3F5]/70 dark:hover:bg-[#25282E]/50'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -258,7 +258,7 @@ export function ReadingReviewSplit({
       <div className="lg:col-span-7 lg:sticky lg:top-20">
         <SurfaceCard padded={false} className="overflow-hidden">
           {/* Переключатель Part 1 / Part 2 / Part 3 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#161616]/10 dark:border-[#F4F1EC]/10 px-5 py-3.5 bg-[#F6F4F0]/70 dark:bg-[#1B1B1E]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] px-5 py-3.5 bg-[#F2F3F5]/80 dark:bg-[#141518]">
             <div className="flex items-center gap-1.5">
               {variant.parts.map((_, idx) => {
                 const pItems = gradeResult.perQuestion.filter((q) => q.partIndex === idx);
@@ -272,10 +272,10 @@ export function ReadingReviewSplit({
                       setSelectedPart(idx);
                       setActiveQ(null);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#161616] text-[#F6F4F0] dark:bg-[#F4F1EC] dark:text-[#0E0E0F]'
-                        : 'border border-[#161616]/12 bg-[#FCFBF8] text-[#5A5751] hover:text-[#161616] dark:border-[#F4F1EC]/12 dark:bg-[#151517] dark:text-[#A39E93] dark:hover:text-[#F4F1EC]'
+                        ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
+                        : 'border border-[#17181B]/12 bg-white text-[#5C606A] hover:text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
                     }`}
                   >
                     <span>Part {idx + 1}</span>
@@ -301,21 +301,21 @@ export function ReadingReviewSplit({
 
           {/* Сам текст статьи */}
           <div className="p-5 sm:p-7 max-h-[calc(100vh-11rem)] overflow-y-auto space-y-5">
-            <div className="space-y-1.5 pb-3 border-b border-[#161616]/8 dark:border-[#F4F1EC]/8">
-              <p className="font-mono-tabular text-xs text-[#B83B5E] dark:text-[#E47A96]">
+            <div className="space-y-1.5 pb-3 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08]">
+              <p className="font-mono-tabular text-[11px] uppercase tracking-[0.18em] text-[#828691] dark:text-[#787C87]">
                 Reading Passage {selectedPart + 1}
               </p>
-              <h3 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.025em] text-[#161616] dark:text-[#F4F1EC]">
+              <h3 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.02em] text-[#17181B] dark:text-[#ECEEEF]">
                 {currentPart.passage.title}
               </h3>
               {currentPart.passage.intro && (
-                <p className="text-sm text-[#5A5751] dark:text-[#A39E93]">
+                <p className="text-sm text-[#5C606A] dark:text-[#989CA6]">
                   {currentPart.passage.intro}
                 </p>
               )}
             </div>
 
-            <div className="space-y-4 text-[15px] leading-[1.75] text-[#161616] dark:text-[#E7E4DE]">
+            <div className="space-y-4 text-[15px] leading-[1.75] text-[#17181B] dark:text-[#DFE2E7]">
               {currentPart.passage.paragraphs.map((para, pIdx) => {
                 const paraKey = getParagraphKey(para.label, pIdx);
                 const paraEvidence = allPartItems.filter(
@@ -330,7 +330,7 @@ export function ReadingReviewSplit({
                     className="relative"
                   >
                     {para.label && (
-                      <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#EDEAE3] dark:bg-[#232327] font-mono-tabular text-xs font-bold text-[#161616] dark:text-[#F4F1EC] align-baseline">
+                      <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-[2px] bg-[#E7E9ED] dark:bg-[#25282E] font-mono-tabular text-xs font-bold text-[#17181B] dark:text-[#ECEEEF] align-baseline">
                         {para.label}
                       </span>
                     )}
@@ -377,8 +377,8 @@ export function ReadingReviewSplit({
                                 id={m.n !== matched[0].n ? `review-ev-q-${m.n}` : undefined}
                                 className={`mr-1 inline-flex items-center rounded px-1.5 py-0.2 font-mono-tabular text-[11px] font-bold align-baseline ${
                                   m.correct
-                                    ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#0E0E0F]'
-                                    : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#0E0E0F]'
+                                    ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#141518]'
+                                    : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
                                 }`}
                               >
                                 Q{m.n}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -47,14 +47,28 @@
         "description": "Платформа подготовки к IELTS Academic: Listening, Reading, Writing, тренажёр Speaking и полный пробный экзамен с оценкой по критериям IELTS."
       }
     </script>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('easy9band_theme_v3');
+          if (saved === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#F6F4F0] text-[#161616] antialiased selection:bg-[#B83B5E]/20 selection:text-[#8C2442] dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:selection:bg-[#E47A96]/30 dark:selection:text-[#FFD6E1]">
+  <body class="bg-[#F2F3F5] text-[#17181B] antialiased selection:bg-[#17181B]/15 selection:text-[#17181B] dark:bg-[#17181B] dark:text-[#ECEEEF] dark:selection:bg-[#ECEEEF]/20 dark:selection:text-[#FFFFFF]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

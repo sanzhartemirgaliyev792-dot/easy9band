@@ -150,7 +150,7 @@ export function MockReading({
   singlePartIndex?: number | null;
 }) {
   const isShortDrill = singlePartIndex !== null && singlePartIndex !== undefined;
-  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('dark');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
@@ -665,7 +665,7 @@ function MockReadingRun({
 
   const shell =
     'min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors';
-  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#111114]';
+  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#1D1F23]';
   const isDark = theme === 'dark';
 
   /* ---------- Стартовый экран (только для standalone Mock Reading) ---------- */
@@ -823,7 +823,7 @@ function MockReadingRun({
         className={`flex gap-3 rounded-xl border p-3.5 transition-colors ${
           isFlagged
             ? 'border-amber-400 bg-amber-50/40 dark:border-amber-500/60 dark:bg-amber-500/10'
-            : 'border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#111114]'
+            : 'border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#1D1F23]'
         }`}
       >
         <span className="font-mono-tabular text-sm font-semibold w-7 shrink-0 pt-0.5 text-slate-800 dark:text-zinc-200">
@@ -854,7 +854,7 @@ function MockReadingRun({
               onChange={(e) => setAnswer(q.n, e.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.16] dark:bg-[#09090B] dark:text-zinc-100"
+              className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.16] dark:bg-[#141518] dark:text-zinc-100"
             />
           )}
 
@@ -942,7 +942,7 @@ function MockReadingRun({
   return (
     <div className={`${shell} flex h-screen flex-col`}>
       {/* Верхняя панель */}
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-3 sm:px-5 py-2.5 sm:py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-3 sm:px-5 py-2.5 sm:py-3">
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-zinc-200">
           <BrandLogo className="hidden sm:inline" />
           <span className="hidden sm:inline text-slate-500 dark:text-zinc-300">· Reading</span>
@@ -969,7 +969,7 @@ function MockReadingRun({
           className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 font-mono-tabular text-sm sm:text-base font-semibold ${
             timerLow
               ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
-              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100'
+              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100'
           }`}
         >
           <Clock className="h-4 w-4" />
@@ -984,7 +984,7 @@ function MockReadingRun({
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 showDevAnswers
                   ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
               }`}
             >
               {showDevAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -1021,7 +1021,7 @@ function MockReadingRun({
       )}
 
       {/* Вкладки частей */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#09090B] px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#141518] px-4 py-2">
         <div className="flex gap-1">
           {variant.parts.map((p, i) => {
             const qs = p.groups.flatMap((g) => g.questions);
@@ -1104,7 +1104,7 @@ function MockReadingRun({
       {/* Текст + вопросы */}
       <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
         <section
-          className={`bg-white dark:bg-[#09090B] p-4 sm:p-8 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
+          className={`bg-white dark:bg-[#141518] p-4 sm:p-8 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
             mobilePane === 'passage' ? 'block' : 'hidden lg:block'
           }`}
         >
@@ -1146,7 +1146,7 @@ function MockReadingRun({
                 <p className="text-sm text-slate-700 dark:text-zinc-300">{g.instruction}</p>
               </div>
               {g.box && (
-                <div className="rounded-xl border border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#111114] p-3.5 text-sm text-slate-800 dark:text-zinc-200 space-y-1 shadow-2xs">
+                <div className="rounded-xl border border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#1D1F23] p-3.5 text-sm text-slate-800 dark:text-zinc-200 space-y-1 shadow-2xs">
                   {g.box.map((line) => (
                     <p key={line}>{line}</p>
                   ))}
@@ -1172,7 +1172,7 @@ function MockReadingRun({
       )}
 
       {/* Навигатор по вопросам */}
-      <footer className="border-t border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#09090B] px-3 sm:px-4 py-2.5 max-h-28 overflow-y-auto">
+      <footer className="border-t border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#141518] px-3 sm:px-4 py-2.5 max-h-28 overflow-y-auto">
         <div className="flex flex-wrap gap-1 justify-center sm:justify-start">
           {ALL_QUESTIONS.map((q) => {
             const isAnswered = !!answers[q.n]?.trim();
@@ -1185,7 +1185,7 @@ function MockReadingRun({
                 className={`h-7 w-7 rounded-md text-xs font-mono-tabular cursor-pointer transition-colors ${
                   isAnswered
                     ? 'bg-blue-600 text-white'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
+                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
                 } ${isFlagged ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
               >
                 {q.n}

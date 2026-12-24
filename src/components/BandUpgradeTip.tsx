@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { SakuraPetalMark } from './ui/SakuraMotif';
 
 interface BandUpgradeItem {
   context: 'Writing' | 'Speaking';
@@ -101,42 +100,41 @@ export function BandUpgradeTip({
 
   return (
     <div
-      className={`rounded-xl border border-[#161616]/10 bg-[#FCFBF8] dark:border-[#F4F1EC]/10 dark:bg-[#151517] px-4 py-3.5 text-left space-y-2 ${className}`}
+      className={`studio-panel rounded-[4px] border border-[#17181B]/10 bg-white dark:border-[#ECEEEF]/[0.07] dark:bg-[#1D1F23] px-5 py-4 text-left space-y-3 ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-xs text-[#5A5751] dark:text-[#A39E93]">
-          <SakuraPetalMark className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" />
-          <span>Перефраз Band 6 → Band 8+ · {item.context}</span>
-        </div>
+        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#828691] dark:text-[#8E929C]">
+          Перефраз Band 6 → Band 8+ · {item.context}
+        </span>
         <button
           type="button"
           onClick={() => setIndex((prev) => (prev + 1) % pool.length)}
           aria-label="Следующий пример"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#5A5751] hover:bg-[#161616]/[0.05] hover:text-[#161616] dark:text-[#A39E93] dark:hover:bg-[#F4F1EC]/[0.06] dark:hover:text-[#F4F1EC] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5C606A] hover:bg-[#17181B]/[0.05] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:bg-[#ECEEEF]/[0.06] dark:hover:text-[#ECEEEF] transition-colors cursor-pointer"
         >
-          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <RefreshCw className="h-3 w-3" strokeWidth={1.6} />
           <span>Ещё</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-        <div className="rounded-lg bg-[#F6F4F0] dark:bg-[#0E0E0F] px-3 py-2">
-          <span className="block font-mono-tabular text-[11px] text-[#5A5751] dark:text-[#8A8680] mb-0.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <div className="rounded-[3px] bg-[#F2F3F5] dark:bg-[#141518] px-3.5 py-2.5">
+          <span className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[#828691] dark:text-[#6B707B] mb-1">
             Band 6.0
           </span>
-          <span className="text-[#5A5751] dark:text-[#A39E93] line-through decoration-[#B83B5E]/40">
+          <span className="text-[#5C606A] dark:text-[#8E929C] line-through decoration-[#828691]/60">
             {item.basic}
           </span>
         </div>
-        <div className="rounded-lg border border-[#B83B5E]/25 bg-[#B83B5E]/[0.04] dark:border-[#E47A96]/25 dark:bg-[#E47A96]/[0.06] px-3 py-2">
-          <span className="block font-mono-tabular text-[11px] text-[#B83B5E] dark:text-[#E47A96] mb-0.5">
+        <div className="rounded-[3px] border border-[#17181B]/20 bg-[#17181B]/[0.03] dark:border-[#ECEEEF]/18 dark:bg-[#ECEEEF]/[0.04] px-3.5 py-2.5">
+          <span className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF] mb-1">
             Band 8.0+
           </span>
-          <span className="font-medium text-[#161616] dark:text-[#F4F1EC]">{item.upgraded}</span>
+          <span className="font-medium text-[#17181B] dark:text-[#ECEEEF]">{item.upgraded}</span>
         </div>
       </div>
 
-      <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">{item.note}</p>
+      <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">{item.note}</p>
     </div>
   );
 }

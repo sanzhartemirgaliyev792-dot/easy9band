@@ -491,14 +491,14 @@ export function ListeningAudioBar({
               : 'Готово к запуску';
 
   const containerClass = isDark
-    ? 'border-[#F4F1EC]/14 bg-[#151517] text-[#F4F1EC]'
-    : 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616]';
+    ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
+    : 'border-[#17181B]/12 bg-white text-[#17181B]';
 
-  const subtleTextClass = isDark ? 'text-[#A39E93]' : 'text-[#5A5751]';
-  const trackBgClass = isDark ? 'bg-[#F4F1EC]/12' : 'bg-[#E5E1D8]';
+  const subtleTextClass = isDark ? 'text-[#989CA6]' : 'text-[#5C606A]';
+  const trackBgClass = isDark ? 'bg-[#ECEEEF]/12' : 'bg-[#E7E9ED]';
   const controlBtnClass = isDark
-    ? 'border-[#F4F1EC]/18 bg-[#151517] text-[#F4F1EC] hover:border-[#F4F1EC]/50 hover:bg-[#1E1E21]'
-    : 'border-[#161616]/20 bg-[#FCFBF8] text-[#161616] hover:border-[#161616] hover:bg-white';
+    ? 'border-[#ECEEEF]/16 bg-[#1D1F23] text-[#ECEEEF] hover:border-[#ECEEEF]/45 hover:bg-[#25282E]'
+    : 'border-[#17181B]/18 bg-white text-[#17181B] hover:border-[#17181B] hover:bg-[#F2F3F5]';
 
   return (
     <section
@@ -578,8 +578,8 @@ export function ListeningAudioBar({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div
-              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center border ${
-                isDark ? 'border-[#F4F1EC]/16 bg-[#0E0E0F] text-[#E47A96]' : 'border-[#D6D2C9] bg-[#F6F4F0] text-[#B83B5E]'
+              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border ${
+                isDark ? 'border-[#ECEEEF]/14 bg-[#141518] text-[#ECEEEF]' : 'border-[#17181B]/12 bg-[#F2F3F5] text-[#17181B]'
               }`}
             >
               <Headphones className="h-4 w-4" />
@@ -601,8 +601,8 @@ export function ListeningAudioBar({
 
         {/* Bottom Row: Start/Play button · Read-only Progress Indicator · Volume */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 border px-4 py-3 ${
-            isDark ? 'border-[#F4F1EC]/14 bg-[#0E0E0F]' : 'border-[#D6D2C9] bg-[#F6F4F0]'
+          className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 rounded-[3px] border px-4 py-3 ${
+            isDark ? 'border-[#ECEEEF]/10 bg-[#141518]' : 'border-[#17181B]/10 bg-[#F2F3F5]'
           }`}
         >
           <button
@@ -610,7 +610,7 @@ export function ListeningAudioBar({
             onClick={() => void handlePlayPause()}
             disabled={!isReady || Boolean(error) || disabled || strictLocked}
             aria-disabled={strictLocked || undefined}
-            className="apple-press inline-flex min-h-[40px] min-w-[136px] items-center justify-center gap-2 rounded-full bg-[#161616] px-5 py-2 text-xs sm:text-sm font-semibold text-[#F6F4F0] hover:bg-[#B83B5E] active:bg-[#9C2F4E] dark:bg-[#F4F1EC] dark:text-[#0E0E0F] dark:hover:bg-[#E47A96] dark:hover:text-[#0E0E0F] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0 select-none"
+            className="apple-press studio-btn-shadow font-display inline-flex min-h-[40px] min-w-[144px] items-center justify-center gap-2 rounded-[3px] border border-[#17181B] bg-[#17181B] px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F2F3F5] hover:bg-[#2C2F36] dark:border-[#ECEEEF]/16 dark:bg-[#22242A] dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF] dark:hover:text-[#141518] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0 select-none"
           >
             {!isReady && !error ? (
               <>
@@ -660,7 +660,7 @@ export function ListeningAudioBar({
                 className={`relative h-[3px] flex-1 overflow-hidden select-none pointer-events-none ${trackBgClass}`}
               >
                 <div
-                  className="h-full bg-[#B83B5E] dark:bg-[#E47A96] transition-[width] duration-200"
+                  className="h-full bg-[#17181B] dark:bg-[#ECEEEF] transition-[width] duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -676,7 +676,7 @@ export function ListeningAudioBar({
               type="button"
               onClick={handleToggleMute}
               aria-label={isMuted || volume === 0 ? 'Включить звук' : 'Выключить звук'}
-              className={`apple-press flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer ${controlBtnClass}`}
+              className={`apple-press flex h-8 w-8 items-center justify-center rounded-[3px] border cursor-pointer ${controlBtnClass}`}
             >
               {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -687,7 +687,7 @@ export function ListeningAudioBar({
               value={isMuted ? 0 : volume}
               onChange={(e) => handleVolumeChange(Number(e.target.value))}
               aria-label="Громкость"
-              className="w-24 accent-[#B83B5E] dark:accent-[#E47A96] cursor-pointer"
+              className="w-24 accent-[#17181B] dark:accent-[#ECEEEF] cursor-pointer"
             />
           </div>
         </div>
@@ -769,7 +769,7 @@ export function ListeningAudioBar({
                   href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                  className="inline-flex items-center gap-1.5 rounded-[3px] bg-[#17181B] dark:bg-[#ECEEEF] px-3 py-1.5 text-xs font-medium text-[#F2F3F5] dark:text-[#141518]"
                 >
                   <span>Открыть на YouTube</span>
                   <ExternalLink className="h-3.5 w-3.5" />

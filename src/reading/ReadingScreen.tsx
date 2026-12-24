@@ -132,7 +132,7 @@ function QuestionRow({
     review === undefined
       ? flagged
         ? "border-amber-400 bg-amber-50/40 dark:border-amber-400/70 dark:bg-amber-500/10"
-        : "border-slate-200 bg-white dark:border-white/[0.12] dark:bg-[#111114]"
+        : "border-slate-200 bg-white dark:border-white/[0.12] dark:bg-[#1D1F23]"
       : review.correct
         ? "border-emerald-500/50 bg-emerald-50/30 dark:border-emerald-500/45 dark:bg-emerald-500/[0.06]"
         : "border-red-500/50 bg-red-50/30 dark:border-red-500/45 dark:bg-red-500/[0.06]";
@@ -202,7 +202,7 @@ function QuestionRow({
           </div>
 
           {review !== undefined && (
-            <div className="mt-3 rounded-lg border border-neutral-200 dark:border-white/[0.08] bg-neutral-50 dark:bg-[#09090B]/80 p-3 space-y-1.5 text-xs sm:text-[13px]">
+            <div className="mt-3 rounded-lg border border-neutral-200 dark:border-white/[0.08] bg-neutral-50 dark:bg-[#141518]/80 p-3 space-y-1.5 text-xs sm:text-[13px]">
               <div className="flex flex-wrap items-center gap-2">
                 {review.correct ? (
                   <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
@@ -493,7 +493,7 @@ export default function ReadingScreen() {
       )}
 
       {/* Mobile Tabs (< lg): Текст / Вопросы */}
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-100 p-1 lg:hidden dark:border-white/[0.08] dark:bg-[#111114]">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-100 p-1 lg:hidden dark:border-white/[0.08] dark:bg-[#1D1F23]">
         <button
           type="button"
           onClick={() => setMobilePane("passage")}
@@ -520,7 +520,7 @@ export default function ReadingScreen() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <article
-          className={`rounded-2xl border border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#111114] p-4 sm:p-7 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto ${
+          className={`rounded-2xl border border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#1D1F23] p-4 sm:p-7 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto ${
             mobilePane === "passage" ? "block" : "hidden lg:block"
           }`}
         >

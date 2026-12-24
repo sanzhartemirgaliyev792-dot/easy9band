@@ -20,13 +20,17 @@ export function ThemeToggleButton({
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className={`no-print apple-press inline-flex h-9 w-9 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B83B5E] dark:focus-visible:ring-[#E47A96] shrink-0 cursor-pointer ${
+      className={`no-print apple-press inline-flex h-9 w-9 items-center justify-center rounded-sm border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17181B] dark:focus-visible:ring-[#ECEEEF] shrink-0 cursor-pointer ${
         isDark
-          ? 'border-[#F4F1EC]/25 bg-transparent text-[#F4F1EC] hover:border-[#F4F1EC] hover:bg-[#F4F1EC]/[0.08]'
-          : 'border-[#161616]/25 bg-transparent text-[#161616] hover:border-[#161616] hover:bg-[#161616]/[0.05]'
+          ? 'border-[#ECEEEF]/16 bg-[#1D1F23] text-[#ECEEEF] hover:border-[#ECEEEF]/45 hover:bg-[#25282E]'
+          : 'border-[#17181B]/18 bg-white text-[#17181B] hover:border-[#17181B] hover:bg-[#E7E9ED]'
       } ${className}`}
     >
-      {isDark ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
+      {isDark ? (
+        <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+      ) : (
+        <Moon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+      )}
     </button>
   );
 }

@@ -652,7 +652,7 @@ export function ListeningTest({
   };
 
   const isDark = contrastMode === 'white-on-black';
-  const shellCls = isDark ? 'bg-[#09090B] text-[#F4F4F5]' : 'bg-white text-[#0F172A]';
+  const shellCls = isDark ? 'bg-[#141518] text-[#F4F4F5]' : 'bg-white text-[#0F172A]';
   const subtleTextCls = isDark ? 'text-zinc-200' : 'text-slate-600';
   const tabBarCls = isDark
     ? 'border-white/15 bg-white/[0.04]'
@@ -661,7 +661,7 @@ export function ListeningTest({
     ? 'border-white/16 bg-white/[0.05] text-zinc-100 hover:bg-white/[0.1]'
     : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100';
   const cardCls = isDark
-    ? 'border-white/14 bg-[#111114] text-zinc-100'
+    ? 'border-white/14 bg-[#1D1F23] text-zinc-100'
     : 'border-slate-200 bg-white text-slate-950';
 
   if (isMock && !isExam && !mockStarted && !submitted) {
@@ -831,7 +831,7 @@ export function ListeningTest({
                       ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
                       : 'border-amber-300 bg-amber-50 text-amber-800'
                     : isDark
-                      ? 'border-white/15 bg-[#111114] text-white'
+                      ? 'border-white/15 bg-[#1D1F23] text-white'
                       : 'border-slate-200 bg-white text-slate-950'
                 }`}
               >
@@ -902,12 +902,12 @@ export function ListeningTest({
             />
             {gradeResult.transcript && gradeResult.transcript.length > 0 && (
               <SurfaceCard padded={false} className="overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#161616]/10 dark:border-[#F4F1EC]/10 px-5 py-3.5 bg-[#F6F4F0]/70 dark:bg-[#1B1B1E]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/10 px-5 py-3.5 bg-[#F2F3F5]/70 dark:bg-[#191B1F]">
                   <div>
-                    <h3 className="font-display text-base font-bold text-[#161616] dark:text-[#F4F1EC]">
+                    <h3 className="font-display text-base font-bold text-[#17181B] dark:text-[#ECEEEF]">
                       Транскрипт записи · Part {sectionIndex + 1}
                     </h3>
-                    <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+                    <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
                       Подсвечены реплики, в которых прозвучали ответы на вопросы этой части
                     </p>
                   </div>
@@ -919,8 +919,8 @@ export function ListeningTest({
                         onClick={() => setSectionIndex(idx)}
                         className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                           sectionIndex === idx
-                            ? 'bg-[#161616] text-[#F6F4F0] dark:bg-[#F4F1EC] dark:text-[#0E0E0F]'
-                            : 'border border-[#161616]/12 text-[#5A5751] hover:text-[#161616] dark:border-[#F4F1EC]/12 dark:text-[#A39E93] dark:hover:text-[#F4F1EC]'
+                            ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
+                            : 'border border-[#17181B]/12 text-[#5C606A] hover:text-[#17181B] dark:border-[#ECEEEF]/12 dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
                         }`}
                       >
                         {tp.part}
@@ -952,17 +952,17 @@ export function ListeningTest({
                               key={m.n}
                               className={`mr-1.5 inline-flex items-center rounded px-1.5 py-0.5 font-mono-tabular text-[11px] font-bold ${
                                 m.correct
-                                  ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#0E0E0F]'
-                                  : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#0E0E0F]'
+                                  ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#141518]'
+                                  : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
                               }`}
                             >
                               Q{m.n}
                             </span>
                           ))}
-                        <span className="font-semibold text-[#5A5751] dark:text-[#A39E93] mr-1.5">
+                        <span className="font-semibold text-[#5C606A] dark:text-[#989CA6] mr-1.5">
                           {line.speaker}:
                         </span>
-                        <span className="text-[#161616] dark:text-[#F4F1EC]">{line.text}</span>
+                        <span className="text-[#17181B] dark:text-[#ECEEEF]">{line.text}</span>
                       </p>
                     );
                   })}
@@ -1172,7 +1172,7 @@ export function ListeningTest({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111114] text-zinc-100 shadow-2xl"
+            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1D1F23] text-zinc-100 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
               <span className="text-sm font-medium truncate">
