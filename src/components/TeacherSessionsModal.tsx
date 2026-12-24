@@ -854,25 +854,25 @@ export function TeacherSessionsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl border border-[#D6D2C9] bg-[#FCFBF8] text-[#161616] shadow-[0_24px_80px_-20px_rgba(22,22,22,0.28)] dark:border-[#F4F1EC]/16 dark:bg-[#151517] dark:text-[#F4F1EC] overflow-hidden my-auto max-h-[92vh] flex flex-col"
+        className="studio-panel w-full max-w-5xl rounded-[4px] border border-[#17181B]/12 bg-white text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] dark:text-[#ECEEEF] overflow-hidden my-auto max-h-[92vh] flex flex-col"
       >
         {/* Modal Header — clearly separates Account Logout vs Closing the Modal */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#D6D2C9] dark:border-[#F4F1EC]/14 px-6 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] px-6 py-4">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center border ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border ${
                 isDeveloper
                   ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                  : 'border-[#D6D2C9] bg-[#F6F4F0] text-[#B83B5E] dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#E47A96]'
+                  : 'border-[#17181B]/12 bg-[#F2F3F5] text-[#17181B] dark:border-[#ECEEEF]/12 dark:bg-[#141518] dark:text-[#ECEEEF]'
               }`}
             >
               {isDeveloper ? <ShieldCheck className="h-4 w-4" /> : <Users className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-bold tracking-[-0.02em] truncate">
+              <h2 className="font-display text-sm sm:text-base font-extrabold uppercase tracking-[0.12em] truncate">
                 {isDeveloper ? 'Портал разработчика' : 'Кабинет преподавателя'}
               </h2>
-              <p className="text-xs sm:text-sm text-[#5A5751] dark:text-[#A39E93] truncate">
+              <p className="text-xs text-[#5C606A] dark:text-[#989CA6] truncate">
                 {isDeveloper
                   ? 'Полный доступ ко всем сессиям, действиям, ответам Reading & Listening и перематываемому аудио'
                   : 'Коды классов, история сессий и выгрузка результатов в Excel'}
@@ -887,15 +887,15 @@ export function TeacherSessionsModal({
                   type="button"
                   onClick={handleLogout}
                   title="Выйти из кабинета (потребуется снова ввести ключ)"
-                  className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#161616]/20 bg-[#FCFBF8] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#161616] hover:border-[#B83B5E] hover:bg-[#B83B5E]/[0.07] hover:text-[#B83B5E] dark:border-[#F4F1EC]/20 dark:bg-[#151517] dark:text-[#F4F1EC] dark:hover:border-[#E47A96] dark:hover:bg-[#E47A96]/10 dark:hover:text-[#E47A96] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="apple-press font-display inline-flex items-center gap-1.5 rounded-[3px] border border-[#17181B]/18 bg-transparent px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#17181B] hover:border-[#17181B] hover:bg-[#17181B]/[0.05] dark:border-[#ECEEEF]/16 dark:text-[#ECEEEF] dark:hover:border-[#ECEEEF]/50 dark:hover:bg-[#ECEEEF]/[0.06] whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <LogOut className="h-4 w-4 shrink-0" />
-                  <span className="hidden sm:inline">Выйти из кабинета</span>
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Выйти</span>
                   <span className="sm:hidden">Выйти</span>
                 </button>
                 <span
                   aria-hidden="true"
-                  className="h-5 w-px bg-[#D6D2C9] dark:bg-[#F4F1EC]/14"
+                  className="h-5 w-px bg-[#17181B]/10 dark:bg-[#ECEEEF]/10"
                 />
               </>
             )}
@@ -905,10 +905,10 @@ export function TeacherSessionsModal({
               onClick={onClose}
               aria-label="Свернуть окно кабинета"
               title="Свернуть окно (вход сохранится)"
-              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#161616]/20 bg-[#FCFBF8] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#161616] hover:border-[#161616] hover:bg-white dark:border-[#F4F1EC]/20 dark:bg-[#151517] dark:text-[#F4F1EC] dark:hover:border-[#F4F1EC]/60 dark:hover:bg-[#1E1E21] whitespace-nowrap shrink-0 cursor-pointer"
+              className="apple-press font-display inline-flex items-center gap-1.5 rounded-[3px] border border-[#17181B]/18 bg-transparent px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#17181B] hover:border-[#17181B] dark:border-[#ECEEEF]/16 dark:text-[#ECEEEF] dark:hover:border-[#ECEEEF]/50 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <X className="h-4 w-4 shrink-0" />
-              <span className="hidden md:inline">Свернуть</span>
+              <X className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline">Закрыть</span>
             </button>
           </div>
         </div>
@@ -924,31 +924,36 @@ export function TeacherSessionsModal({
 
           {/* Auth Screen */}
           {!adminToken ? (
-            <form onSubmit={(e) => void handleLogin(e)} className="mx-auto max-w-md py-6 space-y-5">
-              <div className="flex items-center gap-2.5 text-[#161616] dark:text-[#F4F1EC]">
-                <Lock className="h-5 w-5 text-[#B83B5E] dark:text-[#E47A96]" />
-                <h3 className="font-display text-xl font-bold tracking-[-0.02em]">Вход для преподавателя</h3>
+            <form onSubmit={(e) => void handleLogin(e)} className="mx-auto max-w-md py-8 space-y-6">
+              <div className="flex items-center gap-2.5 text-[#17181B] dark:text-[#ECEEEF]">
+                <Lock className="h-4 w-4" strokeWidth={1.6} />
+                <h3 className="font-display text-lg font-extrabold uppercase tracking-[0.14em]">
+                  Вход для преподавателя
+                </h3>
               </div>
 
               {authStatus?.devMode && !authStatus.pinConfigured ? (
-                <div className="border border-[#B83B5E]/30 bg-[#B83B5E]/[0.05] px-4 py-3 text-sm text-[#161616] dark:border-[#E47A96]/30 dark:bg-[#E47A96]/10 dark:text-[#F4F1EC] space-y-1">
+                <div className="rounded-[3px] border border-[#17181B]/12 bg-[#F2F3F5] px-4 py-3 text-sm text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#141518] dark:text-[#ECEEEF] space-y-1">
                   <p className="font-semibold">Локальный режим (dev)</p>
-                  <p className="leading-relaxed text-[#5A5751] dark:text-[#A39E93]">
+                  <p className="leading-relaxed text-[#5C606A] dark:text-[#989CA6]">
                     Переменная <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задана — вход открыт для локальной отладки. Перед публикацией обязательно задайте PIN-код в настройках окружения.
                   </p>
                 </div>
               ) : (
-                <p className="text-sm sm:text-[15px] text-[#5A5751] dark:text-[#A39E93] leading-relaxed">
+                <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
                   Введите PIN-код организатора, чтобы создавать коды для классов и просматривать результаты учеников.
                 </p>
               )}
 
               <div>
-                <label htmlFor="teacher-pin-input" className="block text-sm font-semibold mb-1.5">
+                <label
+                  htmlFor="teacher-pin-input"
+                  className="block font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-[#828691] dark:text-[#8E929C] mb-1"
+                >
                   PIN-код организатора
                 </label>
                 <div className="relative">
-                  <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8A82]" />
+                  <KeyRound className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#828691] dark:text-[#656973]" />
                   <input
                     id="teacher-pin-input"
                     type="password"
@@ -956,13 +961,13 @@ export function TeacherSessionsModal({
                     onChange={(e) => setPinInput(e.target.value)}
                     placeholder="Введите PIN…"
                     autoFocus
-                    className="w-full border border-[#D6D2C9] bg-[#F6F4F0] pl-10 pr-4 py-3 text-base text-[#161616] placeholder:text-[#8E8A82] focus:border-[#B83B5E] focus:bg-white focus:outline-none dark:border-[#F4F1EC]/16 dark:bg-[#0E0E0F] dark:text-[#F4F1EC] dark:focus:border-[#E47A96] dark:focus:bg-[#151517] transition-colors"
+                    className="studio-underline-input w-full pl-7 py-2.5 text-base text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
                   />
                 </div>
               </div>
 
               {authError && (
-                <p className="text-sm font-medium text-[#B83B5E] dark:text-[#E47A96]" role="alert">
+                <p className="text-xs font-medium text-rose-500 dark:text-rose-400" role="alert">
                   {authError}
                 </p>
               )}
@@ -978,7 +983,7 @@ export function TeacherSessionsModal({
           ) : isDeveloper ? (
             <div className="space-y-5">
               {/* Developer Greeting Banner + Quick Portals */}
-              <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-50 via-white to-blue-50/50 p-4 sm:p-5 dark:border-amber-500/35 dark:from-amber-500/[0.12] dark:via-[#111114] dark:to-blue-500/[0.08] space-y-4">
+              <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-50 via-white to-blue-50/50 p-4 sm:p-5 dark:border-amber-500/35 dark:from-amber-500/[0.12] dark:via-[#1D1F23] dark:to-blue-500/[0.08] space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="space-y-1">
                     <div className="inline-flex items-center gap-2">
@@ -1029,7 +1034,7 @@ export function TeacherSessionsModal({
                             key={portal.id}
                             type="button"
                             onClick={() => onLaunchSection(portal.id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 hover:border-blue-500 hover:bg-blue-50 dark:border-white/[0.14] dark:bg-[#09090B]/80 dark:text-zinc-100 dark:hover:border-blue-400 dark:hover:bg-blue-500/15 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 hover:border-blue-500 hover:bg-blue-50 dark:border-white/[0.14] dark:bg-[#141518]/80 dark:text-zinc-100 dark:hover:border-blue-400 dark:hover:bg-blue-500/15 transition-colors cursor-pointer"
                           >
                             <Icon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                             <span>{portal.label}</span>
@@ -1042,7 +1047,7 @@ export function TeacherSessionsModal({
               </div>
 
               {/* Developer Portal Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#141518]">
                 {(
                   [
                     { id: 'events', label: `Действия (${siteEvents.length})`, icon: Activity },
@@ -1139,7 +1144,7 @@ export function TeacherSessionsModal({
                       description="Здесь в реальном времени собираются все старты тестов, сдачи результатов, проверки эссе ИИ, отзывы и изменения сессий."
                     />
                   ) : (
-                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141518]/60">
                       {filteredSiteEvents.map((ev) => (
                         <div key={ev.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
                           <div className="space-y-1 min-w-0">
@@ -1178,7 +1183,7 @@ export function TeacherSessionsModal({
               {/* DEV PORTAL 2: ALL LIVE PROGRESS ACROSS ENTIRE SITE */}
               {devTab === 'live' && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-zinc-400 font-mono-tabular rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#09090B]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-zinc-400 font-mono-tabular rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#141518]">
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                       Активны на всём сайте: {liveStats.active}
                     </span>
@@ -1415,7 +1420,7 @@ export function TeacherSessionsModal({
                       description="Отзывы учеников после прохождения тестов автоматически сохраняются и появляются здесь."
                     />
                   ) : (
-                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141518]/60">
                       {feedbacks.map((fb) => (
                         <div key={fb.id} className="px-4 py-3.5 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1446,7 +1451,7 @@ export function TeacherSessionsModal({
               {devTab === 'answers' && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+                    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#141518]">
                       <button
                         type="button"
                         onClick={() => setAnswersSection('listening')}
@@ -1492,7 +1497,7 @@ export function TeacherSessionsModal({
                             className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                               selectedListeningVariantId === v.id
                                 ? 'border-blue-600 bg-blue-600 text-white'
-                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#09090B] dark:text-zinc-300'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#141518] dark:text-zinc-300'
                             }`}
                           >
                             {v.title}
@@ -1547,7 +1552,7 @@ export function TeacherSessionsModal({
                             className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                               selectedReadingVariantId === v.id
                                 ? 'border-blue-600 bg-blue-600 text-white'
-                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#09090B] dark:text-zinc-300'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-white/[0.12] dark:bg-[#141518] dark:text-zinc-300'
                             }`}
                           >
                             {v.title}
@@ -1614,7 +1619,7 @@ export function TeacherSessionsModal({
                 <div className="space-y-6">
                   <form
                     onSubmit={(e) => void handleCreateSession(e)}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/[0.12] dark:bg-[#09090B] space-y-3"
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/[0.12] dark:bg-[#141518] space-y-3"
                   >
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       Создать новую школьную сессию
@@ -1626,7 +1631,7 @@ export function TeacherSessionsModal({
                           value={schoolName}
                           onChange={(e) => setSchoolName(e.target.value)}
                           placeholder="Школа или класс (например: НИШ ФМН · 11А)"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-3 flex gap-1.5">
@@ -1634,13 +1639,13 @@ export function TeacherSessionsModal({
                           type="text"
                           value={codeDraft}
                           onChange={(e) => setCodeDraft(e.target.value.toUpperCase())}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                         />
                         <button
                           type="button"
                           onClick={() => setCodeDraft(generateClientCode())}
                           aria-label="Сгенерировать код"
-                          className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-200 cursor-pointer"
+                          className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-200 cursor-pointer"
                         >
                           <RefreshCw className="h-4 w-4" />
                         </button>
@@ -1652,7 +1657,7 @@ export function TeacherSessionsModal({
                           value={maxEvalInput}
                           onChange={(e) => setMaxEvalInput(e.target.value)}
                           placeholder="Лимит эссе"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -1670,7 +1675,7 @@ export function TeacherSessionsModal({
                       description="Все результаты без кода доступны во вкладке «Все результаты»."
                     />
                   ) : (
-                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141518]/60">
                       {sortedSessions.map((s) => (
                         <div key={s.code} className="px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                           <div className="space-y-1 min-w-0">
@@ -1751,7 +1756,7 @@ export function TeacherSessionsModal({
             <>
               {/* Navigation Tabs + Single Refresh Control */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.08] pb-4">
-                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#09090B]">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.12] dark:bg-[#141518]">
                   <button
                     type="button"
                     onClick={() => setActiveTab('sessions')}
@@ -1820,7 +1825,7 @@ export function TeacherSessionsModal({
                   {/* Create New Session Form */}
                   <form
                     onSubmit={(e) => void handleCreateSession(e)}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/[0.12] dark:bg-[#09090B] space-y-3"
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/[0.12] dark:bg-[#141518] space-y-3"
                   >
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                       Создать новую школьную сессию
@@ -1839,7 +1844,7 @@ export function TeacherSessionsModal({
                           value={schoolName}
                           onChange={(e) => setSchoolName(e.target.value)}
                           placeholder="Например: НИШ ФМН · 11А"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                         />
                       </div>
 
@@ -1856,14 +1861,14 @@ export function TeacherSessionsModal({
                             type="text"
                             value={codeDraft}
                             onChange={(e) => setCodeDraft(e.target.value.toUpperCase())}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                           />
                           <button
                             type="button"
                             title="Сгенерировать новый код"
                             aria-label="Сгенерировать новый код"
                             onClick={() => setCodeDraft(generateClientCode())}
-                            className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                            className="rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-200 dark:hover:bg-white/[0.08] cursor-pointer"
                           >
                             <RefreshCw className="h-4 w-4" />
                           </button>
@@ -1884,7 +1889,7 @@ export function TeacherSessionsModal({
                           value={maxEvalInput}
                           onChange={(e) => setMaxEvalInput(e.target.value)}
                           placeholder="Без лимита"
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#111114] dark:text-white"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
                         />
                       </div>
 
@@ -1910,7 +1915,7 @@ export function TeacherSessionsModal({
                       description="Создайте школьную сессию выше — ученики смогут ввести её код перед стартом Mock или Examination. Прошлые результаты сохраняются во вкладке «История и результаты»."
                     />
                   ) : (
-                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#09090B]/60">
+                    <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141518]/60">
                       {sortedSessions.map((s) => (
                         <div
                           key={s.code}
@@ -2054,7 +2059,7 @@ export function TeacherSessionsModal({
                             onChange={(e) => setCodeSearchInput(e.target.value.toUpperCase())}
                             placeholder="Код: SCH-1462"
                             aria-label="Открыть наблюдение по коду сессии"
-                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
+                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#141518] dark:text-white"
                           />
                         </div>
                         <AppButton
@@ -2081,7 +2086,7 @@ export function TeacherSessionsModal({
                               className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:text-sm transition-colors cursor-pointer ${
                                 isSelected
                                   ? 'border-blue-600 bg-blue-50/70 text-slate-950 dark:border-blue-500 dark:bg-blue-500/12 dark:text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#09090B]/60 dark:text-zinc-200 dark:hover:bg-white/[0.04]'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#141518]/60 dark:text-zinc-200 dark:hover:bg-white/[0.04]'
                               }`}
                             >
                               <span className="font-mono-tabular font-bold text-blue-600 dark:text-blue-400">
@@ -2111,7 +2116,7 @@ export function TeacherSessionsModal({
                     />
                   ) : (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#09090B]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#141518]">
                         <div className="space-y-0.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="font-mono-tabular text-base font-bold text-blue-600 dark:text-blue-400">
@@ -2388,7 +2393,7 @@ export function TeacherSessionsModal({
                             onChange={(e) => setCodeSearchInput(e.target.value.toUpperCase())}
                             placeholder="Код: SCH-1462"
                             aria-label="Открыть результаты по коду сессии"
-                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#09090B] dark:text-white"
+                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#141518] dark:text-white"
                           />
                         </div>
                         <AppButton
@@ -2415,7 +2420,7 @@ export function TeacherSessionsModal({
                               className={`text-left rounded-xl border px-3.5 py-3 transition-colors cursor-pointer ${
                                 isSelected
                                   ? 'border-blue-600 bg-blue-50/70 dark:border-blue-500 dark:bg-blue-500/12'
-                                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#09090B]/60 dark:hover:border-white/[0.2] dark:hover:bg-white/[0.04]'
+                                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-white/[0.1] dark:bg-[#141518]/60 dark:hover:border-white/[0.2] dark:hover:bg-white/[0.04]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -2461,7 +2466,7 @@ export function TeacherSessionsModal({
                     />
                   ) : (
                     <div className="space-y-3 pt-1">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#09090B]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-white/[0.1] dark:bg-[#141518]">
                         <div className="space-y-0.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="font-mono-tabular text-base font-bold text-blue-600 dark:text-blue-400">

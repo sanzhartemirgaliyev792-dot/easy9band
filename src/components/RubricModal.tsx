@@ -54,7 +54,7 @@ export function RubricModal({ isOpen, onClose }: RubricModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-950 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100 p-6 sm:p-7 shadow-2xl"
+        className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-950 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100 p-6 sm:p-7 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/[0.1]">

@@ -107,27 +107,27 @@ export function SpeakingRecorder({ topicLabel }: { topicLabel: string }) {
   };
 
   return (
-    <div className="rounded-xl border border-[#161616]/10 bg-[#FCFBF8] dark:border-[#F4F1EC]/10 dark:bg-[#151517] p-4 sm:p-5 space-y-3">
+    <div className="studio-panel rounded-[4px] border border-[#17181B]/10 bg-white dark:border-[#ECEEEF]/[0.07] dark:bg-[#1D1F23] p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <Mic
               className={`h-4 w-4 ${
-                recording ? 'text-[#B83B5E] dark:text-[#E47A96]' : 'text-[#5A5751] dark:text-[#A39E93]'
+                recording ? 'text-rose-500 dark:text-rose-400' : 'text-[#5C606A] dark:text-[#989CA6]'
               }`}
-              strokeWidth={1.5}
+              strokeWidth={1.6}
             />
-            <span className="text-sm font-medium text-[#161616] dark:text-[#F4F1EC]">
+            <span className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#17181B] dark:text-[#ECEEEF]">
               Запись ответа на микрофон
             </span>
             {recording && (
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-medium text-[#B83B5E] dark:text-[#E47A96]">
-                <span className="h-2 w-2 rounded-full bg-[#B83B5E] dark:bg-[#E47A96]" />
+              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-rose-500 dark:text-rose-400">
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
                 {formatRecTime(elapsedSec)}
               </span>
             )}
           </div>
-          <p className="text-xs text-[#5A5751] dark:text-[#A39E93]">
+          <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
             Запишите свой монолог и переслушайте его локально — аудио не отправляется на сервер.
           </p>
         </div>
@@ -135,7 +135,7 @@ export function SpeakingRecorder({ topicLabel }: { topicLabel: string }) {
         <div className="flex items-center gap-2">
           {!recording ? (
             <AppButton variant="secondary" size="sm" onClick={() => void startRecording()}>
-              <Mic className="h-3.5 w-3.5 text-[#B83B5E] dark:text-[#E47A96]" strokeWidth={1.5} />
+              <Mic className="h-3.5 w-3.5" strokeWidth={1.6} />
               <span>{audioUrl ? 'Записать заново' : 'Начать запись'}</span>
             </AppButton>
           ) : (
@@ -148,7 +148,7 @@ export function SpeakingRecorder({ topicLabel }: { topicLabel: string }) {
       </div>
 
       {error && (
-        <p className="text-xs text-[#B83B5E] dark:text-[#E47A96]" role="alert">
+        <p className="text-xs text-rose-500 dark:text-rose-400" role="alert">
           {error}
         </p>
       )}
@@ -159,18 +159,18 @@ export function SpeakingRecorder({ topicLabel }: { topicLabel: string }) {
           <a
             href={audioUrl}
             download={`easy9band-speaking-${topicLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'answer'}.webm`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#161616]/15 px-3 text-xs font-medium text-[#161616] hover:bg-[#161616]/[0.04] dark:border-[#F4F1EC]/16 dark:text-[#F4F1EC] dark:hover:bg-[#F4F1EC]/[0.06] transition-colors"
+            className="font-display inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-[#17181B]/18 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#17181B] hover:bg-[#17181B]/[0.05] dark:border-[#ECEEEF]/16 dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF]/[0.06] transition-colors"
           >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
             <span>Скачать</span>
           </a>
           <button
             type="button"
             onClick={clearRecording}
             aria-label="Удалить запись"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-[#5A5751] hover:border-[#161616]/12 hover:text-[#161616] dark:text-[#A39E93] dark:hover:border-[#F4F1EC]/14 dark:hover:text-[#F4F1EC] transition-colors cursor-pointer"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[3px] border border-transparent text-[#5C606A] hover:border-[#17181B]/15 hover:text-[#17181B] dark:text-[#989CA6] dark:hover:border-[#ECEEEF]/15 dark:hover:text-[#ECEEEF] transition-colors cursor-pointer"
           >
-            <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+            <Trash2 className="h-4 w-4" strokeWidth={1.6} />
           </button>
         </div>
       )}

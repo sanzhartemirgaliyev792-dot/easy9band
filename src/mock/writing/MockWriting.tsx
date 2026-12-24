@@ -118,7 +118,7 @@ export function MockWriting({
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
 }) {
-  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('dark');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
@@ -515,7 +515,7 @@ function MockWritingRun({
 
   const shell =
     'min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors';
-  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#111114]';
+  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#1D1F23]';
 
   /* ---------- Стартовый экран (только для standalone Mock) ---------- */
   if (!isExam && !endsAt && !submitted) {
@@ -706,7 +706,7 @@ function MockWritingRun({
 
   return (
     <div className={`${shell} flex h-screen flex-col`}>
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#09090B] px-3 sm:px-5 py-2.5 sm:py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-3 sm:px-5 py-2.5 sm:py-3">
         <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-zinc-200">
           <BrandLogo className="hidden sm:inline" />
           <span className="hidden sm:inline font-medium text-slate-500 dark:text-zinc-300">· Writing</span>
@@ -727,7 +727,7 @@ function MockWritingRun({
           className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 font-mono-tabular text-sm sm:text-base font-semibold ${
             timerLow
               ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
-              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100'
+              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100'
           }`}
         >
           <Clock className="h-4 w-4" />
@@ -746,7 +746,7 @@ function MockWritingRun({
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#09090B] px-3 sm:px-4 py-2.5 sm:py-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#141518] px-3 sm:px-4 py-2.5 sm:py-3">
         {(['task1', 'task2'] as const).map((t) => {
           const active = t === activeTask;
           const count = t === 'task1' ? words1 : words2;
@@ -758,7 +758,7 @@ function MockWritingRun({
               className={`flex w-full items-center justify-center gap-2 sm:gap-3 rounded-xl border px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base font-semibold transition-colors cursor-pointer ${
                 active
                   ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
-                  : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
+                  : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
               }`}
             >
               <span>{t === 'task1' ? 'Task 1' : 'Task 2'}</span>
@@ -802,7 +802,7 @@ function MockWritingRun({
 
       <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
         <section
-          className={`bg-white dark:bg-[#09090B] p-4 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
+          className={`bg-white dark:bg-[#141518] p-4 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
             mobilePane === 'prompt' ? 'block' : 'hidden lg:block'
           }`}
         >
@@ -866,7 +866,7 @@ function MockWritingRun({
             }}
             spellCheck={false}
             placeholder="Пишите ответ здесь…"
-            className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-slate-300 bg-white p-4 text-base leading-[1.78] text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#111114] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-slate-300 bg-white p-4 text-base leading-[1.78] text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <p

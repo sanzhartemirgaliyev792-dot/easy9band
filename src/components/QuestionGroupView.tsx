@@ -40,7 +40,7 @@ function GapField({
     contrastMode === 'black-on-white'
       ? 'border-neutral-400 bg-white text-black focus:border-blue-600'
       : contrastMode === 'white-on-black'
-        ? 'border-white/20 bg-[#09090B] text-zinc-100 focus:border-blue-500'
+        ? 'border-white/20 bg-[#141518] text-zinc-100 focus:border-blue-500'
         : 'border-neutral-300 bg-white text-neutral-950 focus:border-blue-500 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-100';
 
   const textCls =
@@ -117,7 +117,7 @@ export function QuestionGroupView({
   const sectionCls = isLight
     ? 'border-neutral-300 bg-neutral-50 text-black'
     : isDark
-      ? 'border-white/12 bg-[#111114] text-zinc-100'
+      ? 'border-white/12 bg-[#1D1F23] text-zinc-100'
       : 'border-neutral-200 bg-neutral-50 dark:border-white/[0.07] dark:bg-white/[0.02]';
 
   const headingCls = isLight
@@ -135,7 +135,7 @@ export function QuestionGroupView({
   const matchBoxCls = isLight
     ? 'border-neutral-300 bg-white text-black'
     : isDark
-      ? 'border-white/12 bg-[#09090B]/80 text-zinc-200'
+      ? 'border-white/12 bg-[#141518]/80 text-zinc-200'
       : 'border-neutral-200 bg-white text-neutral-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300';
 
   const numCls = isLight
@@ -153,8 +153,8 @@ export function QuestionGroupView({
   const selectCls = isLight
     ? 'border-neutral-400 bg-white text-black focus:border-blue-600'
     : isDark
-      ? 'border-white/20 bg-[#09090B] text-zinc-100 focus:border-blue-500'
-      : 'border-neutral-300 bg-white text-neutral-950 focus:border-blue-500 dark:border-white/[0.12] dark:bg-[#111114] dark:text-zinc-100';
+      ? 'border-white/20 bg-[#141518] text-zinc-100 focus:border-blue-500'
+      : 'border-neutral-300 bg-white text-neutral-950 focus:border-blue-500 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100';
 
   return (
     <section className={`space-y-4 rounded-2xl border p-5 ${sectionCls}`}>
@@ -189,7 +189,7 @@ export function QuestionGroupView({
           const defaultFrame = isLight
             ? 'border-neutral-300 bg-white'
             : isDark
-              ? 'border-white/10 bg-[#09090B]/60'
+              ? 'border-white/10 bg-[#141518]/60'
               : 'border-neutral-200 bg-white dark:border-white/[0.07] dark:bg-transparent';
 
           const correctFrame = isLight

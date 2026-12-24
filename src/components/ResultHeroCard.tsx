@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Award, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { formatBandValue, getTargetBand } from '../lib/progress';
-import { SakuraCelebrationBurst } from './ui/SakuraMotif';
 
 export interface ResultBreakdownBar {
   label: string;
@@ -31,21 +30,21 @@ function getToneFromBand(band: number): {
 } {
   if (band >= 7.5) {
     return {
-      scoreText: 'text-[#1F6E43] dark:text-[#52B788]',
-      barFill: 'bg-[#1F6E43] dark:bg-[#52B788]',
+      scoreText: 'text-[#17181B] dark:text-[#ECEEEF]',
+      barFill: 'bg-[#17181B] dark:bg-[#ECEEEF]',
       statusLabel: 'Высокий результат',
     };
   }
   if (band >= 6.0) {
     return {
-      scoreText: 'text-[#B83B5E] dark:text-[#E47A96]',
-      barFill: 'bg-[#B83B5E] dark:bg-[#E47A96]',
+      scoreText: 'text-[#17181B] dark:text-[#ECEEEF]',
+      barFill: 'bg-[#5C606A] dark:bg-[#B8BCC6]',
       statusLabel: 'Уверенный уровень',
     };
   }
   return {
-    scoreText: 'text-[#9A5B13] dark:text-[#E9A23B]',
-    barFill: 'bg-[#9A5B13] dark:bg-[#E9A23B]',
+    scoreText: 'text-[#5C606A] dark:text-[#B8BCC6]',
+    barFill: 'bg-[#828691] dark:bg-[#787C87]',
     statusLabel: 'Есть зоны роста',
   };
 }
@@ -78,7 +77,6 @@ export function ResultHeroCard({
     const tick = (now: number) => {
       const elapsed = now - start;
       const t = Math.min(1, elapsed / duration);
-      // easeOutCubic
       const eased = 1 - Math.pow(1 - t, 3);
       setDisplayBand(band * eased);
       if (t < 1) {
@@ -96,22 +94,22 @@ export function ResultHeroCard({
   const isForcedLight = contrastMode === 'black-on-white';
 
   const cardCls = isForcedDark
-    ? 'border-[#F4F1EC]/14 bg-[#151517] text-[#F4F1EC]'
+    ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
     : isForcedLight
-      ? 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616]'
-      : 'border-[#D6D2C9] bg-[#FCFBF8] text-[#161616] dark:border-[#F4F1EC]/14 dark:bg-[#151517] dark:text-[#F4F1EC]';
+      ? 'border-[#17181B]/12 bg-white text-[#17181B]'
+      : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
 
   const secondaryCls = isForcedDark
-    ? 'text-[#A39E93]'
+    ? 'text-[#989CA6]'
     : isForcedLight
-      ? 'text-[#5A5751]'
-      : 'text-[#5A5751] dark:text-[#A39E93]';
+      ? 'text-[#5C606A]'
+      : 'text-[#5C606A] dark:text-[#989CA6]';
 
   const barBgCls = isForcedDark
-    ? 'bg-[#F4F1EC]/12'
+    ? 'bg-[#ECEEEF]/12'
     : isForcedLight
-      ? 'bg-[#E5E1D8]'
-      : 'bg-[#E5E1D8] dark:bg-[#F4F1EC]/12';
+      ? 'bg-[#E7E9ED]'
+      : 'bg-[#E7E9ED] dark:bg-[#ECEEEF]/12';
 
   const tone = getToneFromBand(band);
   const delta =
@@ -121,26 +119,25 @@ export function ResultHeroCard({
   return (
     <section
       aria-live="polite"
-      className={`relative overflow-hidden rounded-xl border p-6 sm:p-10 transition-colors ${cardCls}`}
+      className={`studio-panel relative overflow-hidden rounded-[4px] border p-6 sm:p-10 transition-colors ${cardCls}`}
     >
-      <SakuraCelebrationBurst active={!reduceMotion && targetGap <= 0} />
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
-        <div className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold text-[#B83B5E] dark:text-[#E47A96]">
-          <Award className="h-4 w-4" />
-          <span>{title}</span>
+        <div className={`flex flex-wrap items-center justify-center gap-2 font-display text-[11px] font-semibold uppercase tracking-[0.2em] ${secondaryCls}`}>
+          <Award className="h-3.5 w-3.5 text-[#17181B] dark:text-[#ECEEEF]" strokeWidth={1.6} />
+          <span className="text-[#17181B] dark:text-[#ECEEEF]">{title}</span>
           {badgeText && (
             <>
-              <span aria-hidden="true">·</span>
-              <span className={secondaryCls}>{badgeText}</span>
+              <span aria-hidden="true">/</span>
+              <span>{badgeText}</span>
             </>
           )}
         </div>
 
-        {/* Giant Animated Band Score (Half-Screen Visual Centerpiece) */}
+        {/* Giant Animated Band Score */}
         <div className="space-y-2">
           <div className="flex items-baseline justify-center gap-3">
             <span
-              className={`font-display font-bold tracking-[-0.04em] leading-none font-mono-tabular text-[4.5rem] sm:text-[6.25rem] ${tone.scoreText}`}
+              className={`font-display font-extrabold tracking-[-0.04em] leading-none font-mono-tabular text-[4.5rem] sm:text-[6.25rem] ${tone.scoreText}`}
             >
               {displayBand.toFixed(1)}
             </span>
@@ -150,7 +147,7 @@ export function ResultHeroCard({
           </div>
 
           {subtitle && (
-            <p className={`text-base sm:text-lg max-w-xl mx-auto leading-relaxed ${secondaryCls}`}>
+            <p className={`text-sm sm:text-base max-w-xl mx-auto leading-relaxed ${secondaryCls}`}>
               {subtitle}
             </p>
           )}
@@ -158,12 +155,12 @@ export function ResultHeroCard({
 
         {/* Goal & Previous Attempt Comparison Row */}
         <div
-          className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 text-sm sm:text-base ${secondaryCls}`}
+          className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 text-xs sm:text-sm ${secondaryCls}`}
         >
           {secondaryMetricLabel && secondaryMetricValue && (
             <span>
               {secondaryMetricLabel}:{' '}
-              <strong className="font-mono-tabular font-semibold text-slate-950 dark:text-white">
+              <strong className="font-mono-tabular font-semibold text-[#17181B] dark:text-[#ECEEEF]">
                 {secondaryMetricValue}
               </strong>
             </span>
@@ -176,7 +173,7 @@ export function ResultHeroCard({
                 достигнута
               </strong>
             ) : (
-              <strong className="font-semibold text-amber-600 dark:text-amber-300">
+              <strong className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">
                 осталось +{formatBandValue(targetGap)}
               </strong>
             )}
@@ -211,25 +208,27 @@ export function ResultHeroCard({
 
       {/* Criteria / Parts Progress Bars */}
       {bars.length > 0 && (
-        <div className="relative z-10 mt-8 pt-6 border-t border-[#D6D2C9] dark:border-[#F4F1EC]/14 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
+        <div className="relative z-10 mt-8 pt-6 border-t border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
           {bars.map((bar) => {
             const clampedPct = Math.max(0, Math.min(100, bar.percent));
             const barTone =
               typeof bar.toneBand === 'number' ? getToneFromBand(bar.toneBand) : tone;
             return (
               <div key={bar.label} className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2 text-sm sm:text-base">
-                  <span className="font-medium">{bar.label}</span>
+                <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
+                  <span className="font-display font-semibold uppercase tracking-[0.08em]">
+                    {bar.label}
+                  </span>
                   <span className="font-mono-tabular font-semibold">{bar.valueLabel}</span>
                 </div>
-                <div className={`h-[3px] w-full overflow-hidden ${barBgCls}`}>
+                <div className={`h-[2px] w-full overflow-hidden ${barBgCls}`}>
                   <div
                     className={`h-full transition-all duration-700 ease-out ${barTone.barFill}`}
                     style={{ width: `${clampedPct}%` }}
                   />
                 </div>
                 {bar.note && (
-                  <p className={`text-sm leading-relaxed ${secondaryCls}`}>{bar.note}</p>
+                  <p className={`text-xs sm:text-sm leading-relaxed ${secondaryCls}`}>{bar.note}</p>
                 )}
               </div>
             );

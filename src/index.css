@@ -3,18 +3,23 @@
 
 @layer base {
   :root {
-    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    --font-display: "Montserrat", "Cera Pro", system-ui, -apple-system, sans-serif;
+    --font-sans: "Manrope", "Montserrat", system-ui, -apple-system, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-    --surface-canvas: #f6f4f0;
-    --surface-card: #fcfbf8;
-    --surface-subtle: #edeae3;
-    --border-hairline: #d6d2c9;
-    --border-strong: #161616;
-    --text-primary: #161616;
-    --text-secondary: #5a5751;
-    --accent-primary: #b83b5e;
-    --accent-soft: #e7b5c2;
+
+    /* Light studio monochrome (secondary toggle mode) */
+    --surface-canvas: #f2f3f5;
+    --surface-card: #ffffff;
+    --surface-elevated: #ffffff;
+    --surface-subtle: #e7e9ed;
+    --surface-inset: #eceef1;
+    --border-hairline: rgba(23, 24, 27, 0.11);
+    --border-strong: #17181b;
+    --text-primary: #17181b;
+    --text-secondary: #5c606a;
+    --text-muted: #828691;
+    --accent-primary: #17181b;
+    --accent-soft: rgba(23, 24, 27, 0.08);
   }
 
   html {
@@ -29,25 +34,29 @@
 
   body {
     font-size: 1rem;
-    line-height: 1.55;
+    line-height: 1.6;
   }
 
+  /* Dark Obsidian Architectural Studio (Primary Theme — Reference Match) */
   html.dark {
-    --surface-canvas: #0e0e0f;
-    --surface-card: #151517;
-    --surface-subtle: #1d1d20;
-    --border-hairline: rgba(244, 241, 236, 0.14);
-    --border-strong: #f4f1ec;
-    --text-primary: #f4f1ec;
-    --text-secondary: #a19d95;
-    --accent-primary: #e47a96;
-    --accent-soft: rgba(228, 122, 150, 0.25);
+    --surface-canvas: #17181b;
+    --surface-card: #1d1f23;
+    --surface-elevated: #202227;
+    --surface-subtle: #25282e;
+    --surface-inset: #131417;
+    --border-hairline: rgba(236, 238, 239, 0.08);
+    --border-strong: #eceeef;
+    --text-primary: #eceeef;
+    --text-secondary: #989ca6;
+    --text-muted: #656973;
+    --accent-primary: #eceeef;
+    --accent-soft: rgba(236, 238, 239, 0.09);
     background-color: var(--surface-canvas);
     color: var(--text-primary);
   }
 
   html.dark body {
-    letter-spacing: 0.005em;
+    letter-spacing: 0.008em;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -60,62 +69,86 @@
   }
 
   .apple-press {
-    transition-property: transform, background-color, border-color, color, opacity;
-    transition-duration: 160ms;
+    transition-property: transform, background-color, border-color, color, opacity, box-shadow;
+    transition-duration: 180ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
 
   .apple-press:active:not(:disabled) {
-    transform: scale(0.965);
+    transform: scale(0.975);
   }
 }
 
-@keyframes sakura-drift {
-  0% {
-    transform: translate3d(0, -12px, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12% {
-    opacity: 0.65;
-  }
-  85% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translate3d(-44px, 210px, 0) rotate(58deg);
-    opacity: 0;
-  }
+/* Studio Matte Spotlight Backdrop (inspired by TURA obsidian studio lighting) */
+.studio-backdrop {
+  background-color: var(--surface-canvas);
+  background-image: radial-gradient(
+    ellipse 70% 50% at 45% 22%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(242, 243, 245, 0) 70%
+  );
 }
 
-.sakura-petal-drift {
-  animation: sakura-drift var(--petal-duration, 16s) linear infinite;
-  animation-delay: var(--petal-delay, 0s);
-  will-change: transform, opacity;
+html.dark .studio-backdrop {
+  background-color: #16171a;
+  background-image:
+    radial-gradient(ellipse 68% 48% at 44% 18%, rgba(56, 60, 69, 0.42) 0%, rgba(28, 30, 35, 0.12) 48%, rgba(20, 21, 24, 0) 78%),
+    radial-gradient(ellipse 55% 45% at 72% 76%, rgba(44, 47, 54, 0.24) 0%, rgba(20, 21, 24, 0) 70%);
 }
 
-@keyframes sakura-burst-fall {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.78;
-  }
-  80% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate3d(-64px, 320px, 0) rotate(var(--burst-rot, 36deg));
-    opacity: 0;
-  }
+/* Elevated Matte Dark Panel Shadow (matches slide .03 Contact Form card) */
+.studio-panel {
+  box-shadow:
+    0 18px 46px rgba(15, 18, 25, 0.07),
+    0 2px 8px rgba(15, 18, 25, 0.04);
 }
 
-.sakura-burst-petal {
-  animation-name: sakura-burst-fall;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  animation-fill-mode: forwards;
-  will-change: transform, opacity;
+html.dark .studio-panel {
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.56),
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Matte Studio Button Shadow (matches VIEW PROJECT / SEND MESSAGE buttons) */
+.studio-btn-shadow {
+  box-shadow: 0 8px 20px rgba(15, 18, 25, 0.12);
+}
+
+html.dark .studio-btn-shadow {
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Architectural Underline Input (matches Contact Form fields in slide .03) */
+.studio-underline-input {
+  background-color: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(23, 24, 27, 0.18);
+  border-radius: 0;
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+.studio-underline-input:focus {
+  outline: none;
+  border-bottom-color: #17181b;
+}
+
+html.dark .studio-underline-input {
+  border-bottom-color: rgba(236, 238, 239, 0.14);
+}
+
+html.dark .studio-underline-input:focus {
+  border-bottom-color: #eceeef;
+}
+
+/* Vertical edge scroll cue */
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
 }
 
 ::-webkit-scrollbar {
@@ -128,20 +161,20 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(22, 22, 22, 0.2);
+  background: rgba(23, 24, 27, 0.2);
   border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(22, 22, 22, 0.36);
+  background: rgba(23, 24, 27, 0.38);
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: rgba(244, 241, 236, 0.18);
+  background: rgba(236, 238, 239, 0.15);
 }
 
 html.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(244, 241, 236, 0.34);
+  background: rgba(236, 238, 239, 0.3);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -151,12 +184,6 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 
   .apple-press:active:not(:disabled) {
     transform: none;
-  }
-
-  .sakura-petal-drift,
-  .sakura-burst-petal {
-    animation: none;
-    opacity: 0;
   }
 }
 
@@ -174,7 +201,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   body,
   html.dark {
     background: #ffffff !important;
-    color: #161616 !important;
+    color: #17181b !important;
   }
 
   .no-print {

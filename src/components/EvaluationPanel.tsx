@@ -32,7 +32,7 @@ function EvaluationLoader() {
       {/* Active Examiner Progress Header */}
       <div className="space-y-4 pb-6 border-b border-slate-200 dark:border-white/[0.1]" id="evaluation-section" aria-live="polite" aria-busy="true">
         <div className="flex items-start gap-4">
-          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] border border-[#17181B]/15 bg-[#F2F3F5] text-[#17181B] dark:border-[#ECEEEF]/14 dark:bg-[#141518] dark:text-[#ECEEEF]">
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
 
@@ -67,8 +67,8 @@ function EvaluationLoader() {
           {LOADING_STATUSES.map((_, idx) => (
             <div
               key={idx}
-              className={`h-1.5 rounded-full transition-colors duration-300 ${
-                idx <= statusIndex ? 'bg-blue-600 dark:bg-blue-500' : 'bg-slate-200 dark:bg-white/[0.1]'
+              className={`h-[3px] transition-colors duration-300 ${
+                idx <= statusIndex ? 'bg-[#17181B] dark:bg-[#ECEEEF]' : 'bg-[#17181B]/12 dark:bg-[#ECEEEF]/12'
               }`}
             />
           ))}
@@ -85,7 +85,7 @@ function EvaluationLoader() {
         ].map((label) => (
           <div
             key={label}
-            className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.1] dark:bg-[#09090B]/70 p-4 space-y-3"
+            className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium text-slate-700 dark:text-zinc-200">{label}</span>
@@ -221,10 +221,10 @@ export function EvaluationPanel({
     return (
       <SurfaceCard className="flex flex-col justify-between">
         <div id="evaluation-section">
-          <div className="flex items-center gap-2.5 text-slate-600 dark:text-zinc-200 text-sm">
-            <BookOpenCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <div className="flex items-center gap-2.5 text-[#5C606A] dark:text-[#989CA6] font-display text-[11px] font-semibold uppercase tracking-[0.18em]">
+            <BookOpenCheck className="h-4 w-4 text-[#17181B] dark:text-[#ECEEEF]" />
             <span>Оценка экзаменатора IELTS</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">/</span>
             <span>Band 0.0–9.0</span>
           </div>
 
@@ -345,7 +345,7 @@ export function EvaluationPanel({
               </p>
             </div>
 
-            <div className="shrink-0 flex sm:flex-col items-baseline sm:items-end justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#09090B] px-5 py-3.5">
+            <div className="shrink-0 flex sm:flex-col items-baseline sm:items-end justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 dark:border-white/[0.12] dark:bg-[#141518] px-5 py-3.5">
               <span className="text-xs font-medium text-slate-600 dark:text-zinc-200">Overall</span>
               <div className="flex items-baseline gap-1.5">
                 <span className={`font-mono-tabular text-4xl font-semibold tracking-tight ${combinedTone.text}`}>
@@ -356,7 +356,7 @@ export function EvaluationPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 dark:divide-white/[0.1] dark:border-white/[0.1] dark:bg-[#09090B]/70 overflow-hidden">
+          <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 dark:divide-white/[0.1] dark:border-white/[0.1] dark:bg-[#141518]/70 overflow-hidden">
             {(
               [
                 { key: 'task1' as const, label: 'Task 1 · Отчёт (33%)', res: task1Result },
@@ -428,7 +428,7 @@ export function EvaluationPanel({
             return (
               <div
                 key={criterion.name}
-                className="rounded-xl border border-slate-200 bg-slate-50/80 dark:border-white/[0.1] dark:bg-[#09090B]/70 p-4 flex flex-col justify-between gap-3"
+                className="rounded-xl border border-slate-200 bg-slate-50/80 dark:border-white/[0.1] dark:bg-[#141518]/70 p-4 flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-baseline justify-between gap-2">

@@ -44,42 +44,42 @@ export function BandConversionTable({ type, highlightRaw, contrastMode }: BandCo
   const isDark = contrastMode === 'white-on-black';
 
   const wrapperCls = isLight
-    ? 'border-slate-200 bg-white text-slate-900'
+    ? 'border-[#17181B]/12 bg-white text-[#17181B]'
     : isDark
-      ? 'border-white/12 bg-[#111114] text-zinc-100'
-      : 'border-neutral-200 bg-white text-neutral-900 dark:border-white/[0.08] dark:bg-[#111114] dark:text-zinc-100';
+      ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
+      : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
 
   const cellIdleCls = isLight
-    ? 'border-slate-200 bg-slate-50 text-slate-700'
+    ? 'border-[#17181B]/10 bg-[#F2F3F5] text-[#5C606A]'
     : isDark
-      ? 'border-white/12 bg-white/[0.04] text-zinc-200'
-      : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-200';
+      ? 'border-[#ECEEEF]/[0.08] bg-[#141518] text-[#989CA6]'
+      : 'border-[#17181B]/10 bg-[#F2F3F5] text-[#5C606A] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] dark:text-[#989CA6]';
 
   const cellActiveCls = isLight
-    ? 'border-blue-600 bg-blue-50 text-blue-900 ring-1 ring-blue-500/30'
-    : 'border-blue-500 bg-blue-500/18 text-blue-200 ring-1 ring-blue-500/40';
+    ? 'border-[#17181B] bg-[#17181B] text-[#F2F3F5]'
+    : 'border-[#ECEEEF] bg-[#ECEEEF] text-[#141518]';
 
   return (
-    <div className={`rounded-xl border p-4 sm:p-5 space-y-3 ${wrapperCls}`}>
+    <div className={`studio-panel rounded-[4px] border p-5 space-y-3.5 ${wrapperCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wider">
+        <h3 className="font-display text-xs font-bold uppercase tracking-[0.16em]">
           Таблица перевода {type === 'reading' ? 'Academic Reading' : 'Listening'} (из 40)
         </h3>
         {typeof highlightRaw === 'number' && (
-          <span className="font-mono-tabular text-sm font-semibold text-blue-600 dark:text-blue-400">
+          <span className="font-mono-tabular text-xs font-semibold">
             Ваш результат: {highlightRaw}/40
           </span>
         )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 text-sm">
+      <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 text-xs">
         {rows.map((row) => {
           const active =
             typeof highlightRaw === 'number' && highlightRaw >= row.min && highlightRaw <= row.max;
           return (
             <div
               key={row.range}
-              className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 font-mono-tabular ${
+              className={`flex items-center justify-between rounded-[2px] border px-2.5 py-1.5 font-mono-tabular ${
                 active ? cellActiveCls : cellIdleCls
               }`}
             >
