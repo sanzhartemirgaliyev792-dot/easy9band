@@ -90,6 +90,7 @@ export interface SchoolSessionView {
   evaluationsUsed: number;
   createdAt: string;
   closedAt?: string;
+  ownerSecret?: string;
   resultsCount?: number;
   lastResultAt?: string;
 }
@@ -220,8 +221,32 @@ export async function validateSessionCode(code: string): Promise<{
   }
 }
 
+const TEACHER_OWNER_ID_KEY = 'easy9band_teacher_owner_id_v1';
+
+export function getOrCreateTeacherOwnerId(): string {
+  try {
+    const existing = localStorage.getItem(TEACHER_OWNER_ID_KEY);
+    if (existing && /^tch_[a-zA-Z0-9_-]{12,64}$/.test(existing)) {
+      return existing;
+    }
+    const bytes = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const next = `tch_${hex}`;
+    localStorage.setItem(TEACHER_OWNER_ID_KEY, next);
+    return next;
+  } catch {
+    return `tch_${Date.now().toString(16)}${Math.random().toString(16).slice(2, 18)}`;
+  }
+}
+
 export async function fetchTeacherAuthStatus(): Promise<{
   pinConfigured: boolean;
+  developerConfigured?: boolean;
   devMode: boolean;
   storageStatus: StorageStatus;
 }> {
@@ -229,30 +254,51 @@ export async function fetchTeacherAuthStatus(): Promise<{
   return parseJson(res);
 }
 
-export async function loginTeacherAdmin(pin: string): Promise<{
+export async function loginTeacherAdmin(
+  pin: string,
+  loginMode: 'teacher' | 'developer' = 'teacher',
+): Promise<{
   token: string;
   role: AuthRole;
+  ownerId?: string;
   devMode: boolean;
   storageStatus: StorageStatus;
 }> {
+  const ownerId = loginMode === 'teacher' ? getOrCreateTeacherOwnerId() : undefined;
   const res = await fetch('/api/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'login', pin }),
+    body: JSON.stringify({ action: 'login', pin, loginMode, ownerId }),
   });
-  return parseJson(res);
+  const data = await parseJson<{
+    token: string;
+    role: AuthRole;
+    ownerId?: string;
+    devMode: boolean;
+    storageStatus: StorageStatus;
+  }>(res);
+  if (data.role === 'teacher' && data.ownerId) {
+    try {
+      localStorage.setItem(TEACHER_OWNER_ID_KEY, data.ownerId);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return data;
 }
 
-export async function claimDeveloperKey(secret: string): Promise<{
-  token: string;
-  role: AuthRole;
-  devMode: boolean;
-  storageStatus: StorageStatus;
-}> {
+export async function attachTeacherSession(
+  token: string,
+  code: string,
+  ownerSecret: string,
+): Promise<{ session: SchoolSessionView; storageStatus: StorageStatus }> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'claim-developer-key', secret }),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action: 'attach', code, ownerSecret }),
   });
   return parseJson(res);
 }

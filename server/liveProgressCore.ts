@@ -4,13 +4,14 @@ import path from 'node:path';
 import { recordSiteActivity } from './activityLog.js';
 import {
   PUBLIC_SESSION_BUCKET,
+  canAuthAccessSessionCode,
   getKvConfig,
   getStorageStatus,
   isKnownSessionCode,
   kvCommand,
   kvPipeline,
   normalizeSessionCode,
-  verifyAdminAuth,
+  verifyAuthContext,
   type SchoolResultMode,
 } from './schoolCore.js';
 
@@ -382,8 +383,9 @@ export async function handleProgressGet(
   query: { sessionCode?: string | null },
   authHeader?: string | null,
 ): Promise<{ status: number; body: unknown }> {
-  if (!verifyAdminAuth(authHeader)) {
-    return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
+  const auth = verifyAuthContext(authHeader);
+  if (!auth) {
+    return { status: 401, body: { error: 'Требуется вход по коду доступа.' } };
   }
 
   const sessionCode = normalizeSessionCode(query.sessionCode);
@@ -393,6 +395,16 @@ export async function handleProgressGet(
       status: 200,
       body: { participants: [], serverNow: now, storageStatus: getStorageStatus() },
     };
+  }
+
+  if (auth.role === 'teacher') {
+    const allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    if (!allowed) {
+      return {
+        status: 403,
+        body: { error: 'Доступ запрещён: наблюдение доступно только по вашим сессиям.' },
+      };
+    }
   }
 
   const rawEntries = await readSessionProgressEntries(sessionCode);

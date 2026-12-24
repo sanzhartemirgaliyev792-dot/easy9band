@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  attachTeacherSession,
   clearDeveloperEvents,
   createTeacherSession,
   deleteTeacherResult,
@@ -190,12 +191,20 @@ export function TeacherSessionsModal({
 
   const [authStatus, setAuthStatus] = useState<{
     pinConfigured: boolean;
+    developerConfigured?: boolean;
     devMode: boolean;
     storageStatus: StorageStatus;
   } | null>(null);
+  const [loginMode, setLoginMode] = useState<'teacher' | 'developer'>('teacher');
   const [pinInput, setPinInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Cross-device attach session form (teacher mode)
+  const [attachCode, setAttachCode] = useState('');
+  const [attachSecret, setAttachSecret] = useState('');
+  const [attaching, setAttaching] = useState(false);
+  const [attachSuccess, setAttachSuccess] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'sessions' | 'live' | 'history'>('sessions');
   const [devTab, setDevTab] = useState<
@@ -233,7 +242,6 @@ export function TeacherSessionsModal({
 
   // Selected session code for strictly-scoped Results & History view (teacher mode)
   const [selectedSessionCode, setSelectedSessionCode] = useState<string>('');
-  const [codeSearchInput, setCodeSearchInput] = useState<string>('');
 
   // High-volume (200+) search & filter controls for Live and Results tables
   const [liveQuery, setLiveQuery] = useState('');
@@ -618,7 +626,7 @@ export function TeacherSessionsModal({
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const res = await loginTeacherAdmin(pinInput);
+      const res = await loginTeacherAdmin(pinInput, loginMode);
       onAuthChange(res.token, res.role);
       setStorageStatus(res.storageStatus);
       setPinInput('');
@@ -639,7 +647,9 @@ export function TeacherSessionsModal({
     setFeedbacks([]);
     setDevAnswers(null);
     setSelectedSessionCode('');
-    setCodeSearchInput('');
+    setAttachCode('');
+    setAttachSecret('');
+    setAttachSuccess(null);
     setPendingAction(null);
     setDataError(null);
   };
@@ -721,12 +731,30 @@ export function TeacherSessionsModal({
     }
   };
 
-  const handleLookupCode = (e: React.FormEvent) => {
+  const handleAttachSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = codeSearchInput.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-    if (!clean) return;
-    setSelectedSessionCode(clean);
-    setCodeSearchInput('');
+    if (!adminToken) return;
+    const cleanCode = attachCode.trim().toUpperCase();
+    const cleanSecret = attachSecret.trim().toUpperCase();
+    if (!cleanCode || !cleanSecret) {
+      setDataError('Введите код сессии (например, SCH-4821) и личный ключ доступа (KEY-...).');
+      return;
+    }
+    setAttaching(true);
+    setDataError(null);
+    setAttachSuccess(null);
+    try {
+      const res = await attachTeacherSession(adminToken, cleanCode, cleanSecret);
+      setAttachCode('');
+      setAttachSecret('');
+      setSelectedSessionCode(res.session.code);
+      setAttachSuccess(`Сессия ${res.session.code} (${res.session.schoolName}) привязана к этому устройству.`);
+      await loadSessionsList(adminToken);
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Не удалось привязать сессию.');
+    } finally {
+      setAttaching(false);
+    }
   };
 
   const openSessionResults = (code: string) => {
@@ -787,12 +815,8 @@ export function TeacherSessionsModal({
         } else {
           await loadSessionsList(adminToken);
           if (selectedSessionCode === targetCode) {
-            if (alsoDeleteSessionResults) {
-              setResults([]);
-              setSelectedSessionCode('');
-            } else {
-              await loadSessionResults(adminToken, targetCode);
-            }
+            setResults([]);
+            setSelectedSessionCode('');
           }
         }
       } else if (pendingAction.type === 'delete-result') {
@@ -925,23 +949,75 @@ export function TeacherSessionsModal({
           {/* Auth Screen */}
           {!adminToken ? (
             <form onSubmit={(e) => void handleLogin(e)} className="mx-auto max-w-md py-8 space-y-6">
+              {/* Role Switcher: Teacher vs Developer */}
+              <div
+                role="tablist"
+                aria-label="Выбор роли входа"
+                className="grid grid-cols-2 gap-1 rounded-[3px] border border-[#17181B]/12 bg-[#F2F3F5] p-1 dark:border-[#ECEEEF]/10 dark:bg-[#141518]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === 'teacher'}
+                  onClick={() => {
+                    setLoginMode('teacher');
+                    setPinInput('');
+                    setAuthError(null);
+                  }}
+                  className={`font-display rounded-[2px] py-2 text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer ${
+                    loginMode === 'teacher'
+                      ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
+                      : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#8E929C] dark:hover:text-[#ECEEEF]'
+                  }`}
+                >
+                  Учитель
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === 'developer'}
+                  onClick={() => {
+                    setLoginMode('developer');
+                    setPinInput('');
+                    setAuthError(null);
+                  }}
+                  className={`font-display rounded-[2px] py-2 text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer ${
+                    loginMode === 'developer'
+                      ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
+                      : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#8E929C] dark:hover:text-[#ECEEEF]'
+                  }`}
+                >
+                  Разработчик
+                </button>
+              </div>
+
               <div className="flex items-center gap-2.5 text-[#17181B] dark:text-[#ECEEEF]">
-                <Lock className="h-4 w-4" strokeWidth={1.6} />
+                {loginMode === 'developer' ? (
+                  <ShieldCheck className="h-4 w-4" strokeWidth={1.6} />
+                ) : (
+                  <Lock className="h-4 w-4" strokeWidth={1.6} />
+                )}
                 <h3 className="font-display text-lg font-extrabold uppercase tracking-[0.14em]">
-                  Вход для преподавателя
+                  {loginMode === 'developer' ? 'Вход для разработчика' : 'Вход для учителя'}
                 </h3>
               </div>
 
-              {authStatus?.devMode && !authStatus.pinConfigured ? (
-                <div className="rounded-[3px] border border-[#17181B]/12 bg-[#F2F3F5] px-4 py-3 text-sm text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#141518] dark:text-[#ECEEEF] space-y-1">
-                  <p className="font-semibold">Локальный режим (dev)</p>
-                  <p className="leading-relaxed text-[#5C606A] dark:text-[#989CA6]">
-                    Переменная <code className="font-mono text-xs">SESSION_ADMIN_PIN</code> не задана — вход открыт для локальной отладки. Перед публикацией обязательно задайте PIN-код в настройках окружения.
+              {loginMode === 'developer' ? (
+                authStatus && authStatus.developerConfigured === false ? (
+                  <div className="rounded-[3px] border border-amber-500/35 bg-amber-500/[0.08] px-4 py-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200 space-y-1">
+                    <p className="font-semibold">Ключ разработчика не настроен</p>
+                    <p className="leading-relaxed">
+                      Добавьте переменную <code className="font-mono text-xs">DEVELOPER_SECRET_KEY</code> в настройках Vercel (Settings → Environment Variables).
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
+                    Отдельный секретный ключ владельца платформы: полный доступ ко всем сессиям, результатам, ключам ответов и журналу действий.
                   </p>
-                </div>
+                )
               ) : (
                 <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
-                  Введите PIN-код организатора, чтобы создавать коды для классов и просматривать результаты учеников.
+                  Введите код доступа учителя, чтобы создавать свои школьные сессии, наблюдать за классом онлайн и просматривать результаты только своих сессий.
                 </p>
               )}
 
@@ -950,7 +1026,7 @@ export function TeacherSessionsModal({
                   htmlFor="teacher-pin-input"
                   className="block font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-[#828691] dark:text-[#8E929C] mb-1"
                 >
-                  PIN-код организатора
+                  {loginMode === 'developer' ? 'Секретный ключ разработчика' : 'Код доступа учителя'}
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-4 w-4 text-[#828691] dark:text-[#656973]" />
@@ -959,7 +1035,11 @@ export function TeacherSessionsModal({
                     type="password"
                     value={pinInput}
                     onChange={(e) => setPinInput(e.target.value)}
-                    placeholder="Введите PIN…"
+                    placeholder={
+                      loginMode === 'developer'
+                        ? 'Введите ключ разработчика…'
+                        : 'Введите код учителя…'
+                    }
                     autoFocus
                     className="studio-underline-input w-full pl-7 py-2.5 text-base text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
                   />
@@ -975,9 +1055,9 @@ export function TeacherSessionsModal({
               <AppButton type="submit" variant="primary" size="lg" disabled={authLoading} className="w-full">
                 {authLoading
                   ? 'Проверяем…'
-                  : authStatus?.devMode && !authStatus.pinConfigured && !pinInput.trim()
-                    ? 'Войти в dev-режиме'
-                    : 'Открыть кабинет'}
+                  : loginMode === 'developer'
+                    ? 'Войти как разработчик'
+                    : 'Войти как учитель'}
               </AppButton>
             </form>
           ) : isDeveloper ? (
@@ -1893,7 +1973,7 @@ export function TeacherSessionsModal({
                         />
                       </div>
 
-                      <div className="sm:col-span-2 flex items-end">
+                    <div className="sm:col-span-2 flex items-end">
                         <AppButton
                           type="submit"
                           variant="primary"
@@ -1908,11 +1988,65 @@ export function TeacherSessionsModal({
                     </div>
                   </form>
 
+                  {/* Attach Own Session From Another Device */}
+                  <form
+                    onSubmit={(e) => void handleAttachSession(e)}
+                    className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-white/[0.08] dark:bg-[#141518]/60 space-y-3"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-900 dark:text-zinc-200">
+                        Открыть свою сессию с другого устройства
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-zinc-400">
+                        Вы видите только свои сессии. Если вы создали сессию на другом компьютере, введите её код и личный ключ доступа (KEY-...).
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                      <div className="sm:col-span-4">
+                        <input
+                          type="text"
+                          value={attachCode}
+                          onChange={(e) => setAttachCode(e.target.value.toUpperCase())}
+                          placeholder="Код сессии (SCH-4821)"
+                          aria-label="Код вашей сессии"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-xs sm:text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-5">
+                        <input
+                          type="text"
+                          value={attachSecret}
+                          onChange={(e) => setAttachSecret(e.target.value.toUpperCase())}
+                          placeholder="Личный ключ (KEY-XXXX-XXXX)"
+                          aria-label="Личный ключ доступа к сессии"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono-tabular text-xs sm:text-sm text-slate-950 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <AppButton
+                          type="submit"
+                          variant="secondary"
+                          size="sm"
+                          disabled={attaching || !attachCode.trim() || !attachSecret.trim()}
+                          className="w-full h-full"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>{attaching ? 'Проверяем…' : 'Привязать'}</span>
+                        </AppButton>
+                      </div>
+                    </div>
+                    {attachSuccess && (
+                      <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        {attachSuccess}
+                      </p>
+                    )}
+                  </form>
+
                   {/* Sessions List */}
                   {sortedSessions.length === 0 ? (
                     <EmptyState
-                      title="Активных сессий пока нет"
-                      description="Создайте школьную сессию выше — ученики смогут ввести её код перед стартом Mock или Examination. Прошлые результаты сохраняются во вкладке «История и результаты»."
+                      title="У вас пока нет созданных сессий"
+                      description="Создайте школьную сессию выше — в вашем кабинете отображаются и доступны только ваши собственные сессии и их результаты."
                     />
                   ) : (
                     <div className="divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#141518]/60">
@@ -1977,6 +2111,33 @@ export function TeacherSessionsModal({
                                 Создана {formatShortDate(s.createdAt)}
                               </span>
                             </div>
+
+                            {s.ownerSecret && (
+                              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                                <span className="text-slate-500 dark:text-zinc-400">
+                                  Личный ключ учителя:
+                                </span>
+                                <span className="font-mono-tabular font-semibold text-slate-800 dark:text-zinc-200">
+                                  {s.ownerSecret}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void copyCode(s.ownerSecret!)}
+                                  title="Скопировать личный ключ (не передавайте ученикам)"
+                                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-zinc-300 cursor-pointer"
+                                >
+                                  {copiedCode === s.ownerSecret ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                  <span>{copiedCode === s.ownerSecret ? 'Скопировано' : 'Копировать ключ'}</span>
+                                </button>
+                                <span className="text-[11px] text-slate-500 dark:text-zinc-500">
+                                  (для входа с другого ПК; ученикам не давайте)
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2046,32 +2207,9 @@ export function TeacherSessionsModal({
                           Наблюдение за классом в реальном времени
                         </h3>
                         <p className="text-xs text-slate-600 dark:text-zinc-400">
-                          Показывает, какой раздел сейчас проходит каждый ученик и сколько времени осталось. Обновляется автоматически каждые 15 секунд.
+                          Показывает только ваши сессии: какой раздел сейчас проходит каждый ученик и сколько времени осталось. Обновляется каждые 15 секунд.
                         </p>
                       </div>
-
-                      <form onSubmit={handleLookupCode} className="flex items-center gap-2 shrink-0">
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                          <input
-                            type="text"
-                            value={codeSearchInput}
-                            onChange={(e) => setCodeSearchInput(e.target.value.toUpperCase())}
-                            placeholder="Код: SCH-1462"
-                            aria-label="Открыть наблюдение по коду сессии"
-                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#141518] dark:text-white"
-                          />
-                        </div>
-                        <AppButton
-                          type="submit"
-                          variant="secondary"
-                          size="sm"
-                          disabled={!codeSearchInput.trim()}
-                          className="whitespace-nowrap shrink-0"
-                        >
-                          Открыть код
-                        </AppButton>
-                      </form>
                     </div>
 
                     {sortedSessions.length > 0 && (
@@ -2377,35 +2515,12 @@ export function TeacherSessionsModal({
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                          Выберите код сессии
+                          Ваши сессии и результаты
                         </h3>
                         <p className="text-xs text-slate-600 dark:text-zinc-400">
-                          В таблице отображаются только результаты выбранного кода. Самостоятельные попытки учеников без кода сюда не попадают.
+                          Отображаются исключительно созданные или привязанные вами сессии. Результаты других учителей и попытки без кода недоступны.
                         </p>
                       </div>
-
-                      <form onSubmit={handleLookupCode} className="flex items-center gap-2 shrink-0">
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                          <input
-                            type="text"
-                            value={codeSearchInput}
-                            onChange={(e) => setCodeSearchInput(e.target.value.toUpperCase())}
-                            placeholder="Код: SCH-1462"
-                            aria-label="Открыть результаты по коду сессии"
-                            className="w-40 sm:w-44 rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 py-1.5 font-mono-tabular text-xs sm:text-sm text-slate-950 placeholder:font-sans placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-white/[0.14] dark:bg-[#141518] dark:text-white"
-                          />
-                        </div>
-                        <AppButton
-                          type="submit"
-                          variant="secondary"
-                          size="sm"
-                          disabled={!codeSearchInput.trim()}
-                          className="whitespace-nowrap shrink-0"
-                        >
-                          Открыть код
-                        </AppButton>
-                      </form>
                     </div>
 
                     {historyItems.length > 0 && (
