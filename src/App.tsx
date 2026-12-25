@@ -34,23 +34,26 @@ type AppModule =
   | 'examination'
   | 'practice';
 
+const THEME_STORAGE_KEY = 'easy9band_theme_v4';
+
 export default function App() {
   const [activeModule, setActiveModule] = useState<AppModule>(() =>
     hasActiveExamination() ? 'examination' : 'home',
   );
   const [shortReadingPart, setShortReadingPart] = useState<number>(0);
+  const [pendingSessionCode, setPendingSessionCode] = useState<string>('');
   // Kept strictly in React memory (never persisted to localStorage/sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminRole, setAdminRole] = useState<AuthRole | null>(null);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      const saved = localStorage.getItem('easy9band_theme_v3');
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // ignore storage errors
     }
-    return 'dark';
+    return 'light';
   });
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -59,13 +62,22 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem('easy9band_theme_v3', theme);
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // ignore storage errors
     }
   }, [theme]);
 
-  const goHome = () => setActiveModule('home');
+  const goHome = () => {
+    setPendingSessionCode('');
+    setActiveModule('home');
+  };
+
+  const handleStartExamination = (sessionCode?: string) => {
+    setPendingSessionCode(sessionCode ? sessionCode.trim().toUpperCase() : '');
+    setActiveModule('examination');
+  };
+
   const developerToken = adminRole === 'developer' ? adminToken : null;
 
   if (activeModule === 'examination') {
@@ -76,6 +88,7 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onExit={goHome}
           developerToken={developerToken}
+          initialSessionCode={pendingSessionCode}
         />
       </Suspense>
     );
@@ -177,7 +190,7 @@ export default function App() {
       onToggleTheme={toggleTheme}
       onStartModule={(mod: ModuleTarget) => setActiveModule(mod)}
       onStartSpeaking={() => setActiveModule('speaking')}
-      onStartExamination={() => setActiveModule('examination')}
+      onStartExamination={handleStartExamination}
       onStartPractice={() => setActiveModule('practice')}
       adminToken={adminToken}
       adminRole={adminRole}

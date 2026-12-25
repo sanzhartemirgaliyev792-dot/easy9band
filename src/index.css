@@ -3,23 +3,34 @@
 
 @layer base {
   :root {
-    --font-display: "Montserrat", "Cera Pro", system-ui, -apple-system, sans-serif;
-    --font-sans: "Manrope", "Montserrat", system-ui, -apple-system, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --font-editorial: "Spectral", Georgia, "Times New Roman", serif;
+    --font-display: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    /* Light studio monochrome (secondary toggle mode) */
-    --surface-canvas: #f2f3f5;
-    --surface-card: #ffffff;
-    --surface-elevated: #ffffff;
-    --surface-subtle: #e7e9ed;
-    --surface-inset: #eceef1;
-    --border-hairline: rgba(23, 24, 27, 0.11);
-    --border-strong: #17181b;
-    --text-primary: #17181b;
-    --text-secondary: #5c606a;
-    --text-muted: #828691;
-    --accent-primary: #17181b;
-    --accent-soft: rgba(23, 24, 27, 0.08);
+    /* Warm Academic Paper (Primary Light Theme) */
+    --surface-canvas: #f7f4ee;
+    --surface-card: #fdfbf7;
+    --surface-elevated: #fdfbf7;
+    --surface-subtle: #f2ede3;
+    --surface-inset: #efe9df;
+    --border-hairline: rgba(31, 27, 22, 0.10);
+    --border-strong: rgba(31, 27, 22, 0.18);
+    --text-primary: #1f1b16;
+    --text-secondary: #584f45;
+    --text-muted: #6c6357;
+    --accent-primary: #8f1d22;
+    --accent-hover: #741519;
+    --accent-on: #fdfbf7;
+    --accent-soft: rgba(143, 29, 34, 0.08);
+    --accent-border: rgba(143, 29, 34, 0.28);
+    --highlight-bg: rgba(212, 160, 52, 0.22);
+    --highlight-active-bg: rgba(143, 29, 34, 0.12);
+    --highlight-underline: rgba(143, 29, 34, 0.58);
+    --semantic-pos: #1f7a4a;
+    --semantic-pos-soft: rgba(31, 122, 74, 0.11);
+    --semantic-neg: #a62626;
+    --semantic-neg-soft: rgba(166, 38, 38, 0.10);
   }
 
   html {
@@ -30,36 +41,49 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     font-size: 1rem;
-    line-height: 1.6;
-  }
-
-  /* Dark Obsidian Architectural Studio (Primary Theme — Reference Match) */
-  html.dark {
-    --surface-canvas: #17181b;
-    --surface-card: #1d1f23;
-    --surface-elevated: #202227;
-    --surface-subtle: #25282e;
-    --surface-inset: #131417;
-    --border-hairline: rgba(236, 238, 239, 0.08);
-    --border-strong: #eceeef;
-    --text-primary: #eceeef;
-    --text-secondary: #989ca6;
-    --text-muted: #656973;
-    --accent-primary: #eceeef;
-    --accent-soft: rgba(236, 238, 239, 0.09);
+    line-height: 1.55;
     background-color: var(--surface-canvas);
     color: var(--text-primary);
   }
 
-  html.dark body {
-    letter-spacing: 0.008em;
+  /* Warm Evening Desk (Toggleable Dark Theme) */
+  html.dark {
+    --surface-canvas: #161513;
+    --surface-card: #1c1a18;
+    --surface-elevated: #22201d;
+    --surface-subtle: #191815;
+    --surface-inset: #262421;
+    --border-hairline: rgba(239, 233, 222, 0.09);
+    --border-strong: rgba(239, 233, 222, 0.17);
+    --text-primary: #efe9de;
+    --text-secondary: #ada69b;
+    --text-muted: #90897e;
+    --accent-primary: #df6c70;
+    --accent-hover: #ea8185;
+    --accent-on: #161513;
+    --accent-soft: rgba(223, 108, 112, 0.14);
+    --accent-border: rgba(223, 108, 112, 0.34);
+    --highlight-bg: rgba(220, 174, 78, 0.18);
+    --highlight-active-bg: rgba(223, 108, 112, 0.18);
+    --highlight-underline: rgba(223, 108, 112, 0.65);
+    --semantic-pos: #4cc38a;
+    --semantic-pos-soft: rgba(76, 195, 138, 0.13);
+    --semantic-neg: #e56a6f;
+    --semantic-neg-soft: rgba(229, 106, 111, 0.13);
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
   }
 
-  h1, h2, h3, h4, .font-display {
+  .font-editorial {
+    font-family: var(--font-editorial);
+  }
+
+  .font-display {
     font-family: var(--font-display);
   }
 
@@ -69,87 +93,151 @@
   }
 
   .apple-press {
-    transition-property: transform, background-color, border-color, color, opacity, box-shadow;
-    transition-duration: 180ms;
+    transition-property: transform, background-color, border-color, color, opacity;
+    transition-duration: 150ms;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
   }
 
   .apple-press:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.98);
   }
 }
 
-/* Studio Matte Spotlight Backdrop (inspired by TURA obsidian studio lighting) */
+/* Warm Paper & Evening Desk Backdrop (shared across inner screens) */
 .studio-backdrop {
   background-color: var(--surface-canvas);
-  background-image: radial-gradient(
-    ellipse 70% 50% at 45% 22%,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(242, 243, 245, 0) 70%
-  );
 }
 
 html.dark .studio-backdrop {
-  background-color: #16171a;
-  background-image:
-    radial-gradient(ellipse 68% 48% at 44% 18%, rgba(56, 60, 69, 0.42) 0%, rgba(28, 30, 35, 0.12) 48%, rgba(20, 21, 24, 0) 78%),
-    radial-gradient(ellipse 55% 45% at 72% 76%, rgba(44, 47, 54, 0.24) 0%, rgba(20, 21, 24, 0) 70%);
+  background-color: var(--surface-canvas);
 }
 
-/* Elevated Matte Dark Panel Shadow (matches slide .03 Contact Form card) */
+/* Paper Sheet Elevation */
 .studio-panel {
   box-shadow:
-    0 18px 46px rgba(15, 18, 25, 0.07),
-    0 2px 8px rgba(15, 18, 25, 0.04);
+    0 1px 3px rgba(31, 27, 22, 0.04),
+    0 10px 28px rgba(31, 27, 22, 0.05);
 }
 
 html.dark .studio-panel {
   box-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.56),
-    0 8px 24px rgba(0, 0, 0, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    0 16px 40px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(239, 233, 222, 0.05);
 }
 
-/* Matte Studio Button Shadow (matches VIEW PROJECT / SEND MESSAGE buttons) */
+.studio-window-shadow {
+  box-shadow:
+    0 2px 6px rgba(31, 27, 22, 0.05),
+    0 22px 52px rgba(31, 27, 22, 0.09);
+}
+
+html.dark .studio-window-shadow {
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(239, 233, 222, 0.08);
+}
+
 .studio-btn-shadow {
-  box-shadow: 0 8px 20px rgba(15, 18, 25, 0.12);
+  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.06);
 }
 
 html.dark .studio-btn-shadow {
-  box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.48),
-    0 2px 8px rgba(0, 0, 0, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-/* Architectural Underline Input (matches Contact Form fields in slide .03) */
+/* Clean Underline Input (preserves inner exam forms) */
 .studio-underline-input {
   background-color: transparent;
   border: 0;
-  border-bottom: 1px solid rgba(23, 24, 27, 0.18);
+  border-bottom: 1px solid rgba(31, 27, 22, 0.18);
   border-radius: 0;
-  transition: border-color 180ms ease, color 180ms ease;
+  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
 }
 
 .studio-underline-input:focus {
   outline: none;
-  border-bottom-color: #17181b;
+  border-bottom-color: var(--accent-primary);
 }
 
 html.dark .studio-underline-input {
-  border-bottom-color: rgba(236, 238, 239, 0.14);
+  border-bottom-color: rgba(239, 233, 222, 0.16);
 }
 
 html.dark .studio-underline-input:focus {
-  border-bottom-color: #eceeef;
+  border-bottom-color: var(--accent-primary);
 }
 
-/* Vertical edge scroll cue */
-.writing-vertical {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
+/* Hero Scene Blending Veil */
+.hero-scene-veil {
+  background:
+    linear-gradient(
+      90deg,
+      var(--surface-canvas) 0%,
+      var(--surface-canvas) 33%,
+      color-mix(in srgb, var(--surface-canvas) 78%, transparent) 44%,
+      color-mix(in srgb, var(--surface-canvas) 16%, transparent) 54%,
+      transparent 63%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-canvas) 14%, transparent) 0%,
+      transparent 10%,
+      transparent 88%,
+      color-mix(in srgb, var(--surface-canvas) 82%, transparent) 96%,
+      var(--surface-canvas) 100%
+    );
 }
+
+@media (max-width: 960px) {
+  .hero-scene-veil {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-canvas) 82%, transparent) 0%,
+      color-mix(in srgb, var(--surface-canvas) 68%, transparent) 46%,
+      var(--surface-canvas) 94%
+    );
+  }
+}
+
+/* Reading evidence highlighting */
+.evidence-span {
+  padding: 1px 2px;
+  border-radius: 3px;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.evidence-span.is-revealed {
+  background-color: var(--highlight-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.evidence-span.is-active {
+  background-color: var(--highlight-active-bg);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--highlight-underline);
+}
+
+/* Calm Hero Load Entrance */
+@keyframes heroFadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-enter {
+  opacity: 0;
+  animation: heroFadeRise 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-enter-2 { animation-delay: 50ms; }
+.hero-enter-3 { animation-delay: 100ms; }
+.hero-enter-4 { animation-delay: 150ms; }
 
 ::-webkit-scrollbar {
   width: 6px;
@@ -161,25 +249,31 @@ html.dark .studio-underline-input:focus {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(23, 24, 27, 0.2);
-  border-radius: 0;
+  background: rgba(31, 27, 22, 0.18);
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(23, 24, 27, 0.38);
+  background: rgba(31, 27, 22, 0.34);
 }
 
 html.dark ::-webkit-scrollbar-thumb {
-  background: rgba(236, 238, 239, 0.15);
+  background: rgba(239, 233, 222, 0.16);
 }
 
 html.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(236, 238, 239, 0.3);
+  background: rgba(239, 233, 222, 0.30);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .hero-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 
   .apple-press:active:not(:disabled) {
@@ -201,7 +295,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   body,
   html.dark {
     background: #ffffff !important;
-    color: #17181b !important;
+    color: #1f1b16 !important;
   }
 
   .no-print {

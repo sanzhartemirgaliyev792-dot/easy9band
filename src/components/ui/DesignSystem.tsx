@@ -4,35 +4,77 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ThemeToggleButton } from '../ThemeToggleButton';
 
 /**
- * Stacked 2×2 geometric monogram echoing the reference "TU / RA" mark:
- * E 9
- * B D
+ * Quiet academic mark: minimal exam sheet outline with a single carmine examiner tick
+ * paired with the clean sentence-case easy9band wordmark.
  */
 export function BrandLogo({
   className = '',
   showWordmark = true,
+  href,
+  onClick,
 }: {
   className?: string;
   showWordmark?: boolean;
+  href?: string;
+  onClick?: () => void;
 }) {
-  return (
-    <span className={`inline-flex items-center gap-3 whitespace-nowrap shrink-0 select-none ${className}`}>
+  const inner = (
+    <>
       <span
         aria-hidden="true"
-        className="font-display inline-grid grid-cols-2 gap-x-[3px] gap-y-[1px] text-[11px] font-extrabold leading-[0.95] tracking-[0.06em] text-[#17181B] dark:text-[#ECEEEF]"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE]"
       >
-        <span>E</span>
-        <span>9</span>
-        <span>B</span>
-        <span>D</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <rect
+            x="2.25"
+            y="2.25"
+            width="11.5"
+            height="11.5"
+            rx="2"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M5 6.2H11M5 9.2H8.4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M9.7 10.6L11.8 8.5"
+            stroke="var(--accent-primary)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
       </span>
       {showWordmark && (
-        <span className="font-display text-[11px] font-semibold uppercase tracking-[0.26em] text-[#5C606A] dark:text-[#8E929C] hidden sm:inline">
+        <span className="font-sans text-[16px] font-semibold tracking-[-0.01em] leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
           easy9band
         </span>
       )}
-    </span>
+    </>
   );
+
+  const sharedCls = `inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 select-none rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22] dark:focus-visible:ring-[#DF6C70] ${className}`;
+
+  if (href) {
+    return (
+      <a href={href} className={sharedCls} aria-label="easy9band — На главную">
+        {inner}
+      </a>
+    );
+  }
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={`${sharedCls} cursor-pointer`}>
+        {inner}
+      </button>
+    );
+  }
+
+  return <span className={sharedCls}>{inner}</span>;
 }
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -45,19 +87,19 @@ interface AppButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'studio-btn-shadow border border-[#17181B] bg-[#17181B] text-[#F2F3F5] hover:bg-[#2C2F36] hover:border-[#2C2F36] dark:border-[#ECEEEF]/16 dark:bg-[#22242A] dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF] dark:hover:text-[#141518] dark:hover:border-[#ECEEEF]',
+    'studio-btn-shadow border border-transparent bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-[#FFFFFF]',
   secondary:
-    'border border-[#17181B]/20 bg-transparent text-[#17181B] hover:border-[#17181B] hover:bg-[#17181B]/[0.05] dark:border-[#ECEEEF]/15 dark:bg-transparent dark:text-[#D5D8DE] dark:hover:border-[#ECEEEF]/50 dark:hover:text-[#FFFFFF] dark:hover:bg-[#ECEEEF]/[0.05]',
+    'border border-[#1F1B16]/18 bg-[#FDFBF7] text-[#1F1B16] hover:bg-[#EFE9DF] hover:border-[#1F1B16]/32 dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421] dark:hover:border-[#EFE9DE]/30',
   ghost:
-    'border border-transparent bg-transparent text-[#5C606A] hover:text-[#17181B] hover:bg-[#17181B]/[0.05] dark:text-[#8E929C] dark:hover:text-[#ECEEEF] dark:hover:bg-[#ECEEEF]/[0.06]',
+    'border border-transparent bg-transparent text-[#584F45] hover:text-[#1F1B16] hover:bg-[#EFE9DF] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] dark:hover:bg-[#262421]',
   danger:
-    'border border-[#9E3545] bg-[#9E3545] text-white hover:bg-[#842B39] dark:border-[#C95C6B]/60 dark:bg-[#C95C6B]/20 dark:text-[#F5B8C0] dark:hover:bg-[#C95C6B] dark:hover:text-[#141518]',
+    'border border-[#8F1D22] bg-[#8F1D22] text-[#FDFBF7] hover:bg-[#741519] dark:border-[#DF6C70]/50 dark:bg-[#DF6C70]/16 dark:text-[#F5B4B7] dark:hover:bg-[#DF6C70] dark:hover:text-[#161513]',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'min-h-[36px] px-4 py-1.5 text-[11px] uppercase tracking-[0.16em] rounded-[3px]',
-  md: 'min-h-[42px] px-5 py-2 text-[11px] uppercase tracking-[0.18em] rounded-[3px]',
-  lg: 'min-h-[48px] px-7 py-3 text-[11px] sm:text-xs uppercase tracking-[0.2em] rounded-[3px]',
+  sm: 'h-9 px-3.5 text-[13px] rounded-[8px]',
+  md: 'h-10 px-4 text-[14px] rounded-[8px]',
+  lg: 'h-11 px-5 text-[14px] rounded-[8px]',
 };
 
 export function AppButton({
@@ -71,7 +113,7 @@ export function AppButton({
   return (
     <button
       type={type}
-      className={`apple-press font-display inline-flex items-center justify-center gap-2.5 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17181B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F2F3F5] dark:focus-visible:ring-[#ECEEEF] dark:focus-visible:ring-offset-[#17181B] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer select-none ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`apple-press font-sans inline-flex items-center justify-center gap-2 font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F4EE] dark:focus-visible:ring-[#DF6C70] dark:focus-visible:ring-offset-[#161513] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer select-none ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...props}
     >
       {children}
@@ -94,14 +136,14 @@ export function SurfaceCard({
 }: SurfaceCardProps) {
   const surfaceCls =
     contrastMode === 'white-on-black'
-      ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
+      ? 'border-[#EFE9DE]/12 bg-[#1C1A18] text-[#EFE9DE]'
       : contrastMode === 'black-on-white'
-        ? 'border-[#17181B]/12 bg-white text-[#17181B]'
-        : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.07] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
+        ? 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16]'
+        : 'border-[#1F1B16]/12 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] dark:text-[#EFE9DE]';
 
   return (
     <div
-      className={`studio-panel rounded-[4px] border transition-colors ${padded ? 'p-5 sm:p-7' : ''} ${surfaceCls} ${className}`}
+      className={`studio-panel rounded-[10px] border transition-colors ${padded ? 'p-5 sm:p-7' : ''} ${surfaceCls} ${className}`}
     >
       {children}
     </div>
@@ -131,24 +173,24 @@ export function AppHeader({
   const isForcedLight = contrastMode === 'black-on-white';
 
   const headerCls = isForcedDark
-    ? 'border-[#ECEEEF]/[0.07] bg-[#16171A]/88 text-[#ECEEEF]'
+    ? 'border-[#EFE9DE]/10 bg-[#161513]/90 text-[#EFE9DE]'
     : isForcedLight
-      ? 'border-[#17181B]/10 bg-[#F2F3F5]/88 text-[#17181B]'
-      : 'border-[#17181B]/8 bg-[#F2F3F5]/88 text-[#17181B] dark:border-[#ECEEEF]/[0.07] dark:bg-[#16171A]/85 dark:text-[#ECEEEF]';
+      ? 'border-[#1F1B16]/10 bg-[#F7F4EE]/90 text-[#1F1B16]'
+      : 'border-[#1F1B16]/10 bg-[#F7F4EE]/90 text-[#1F1B16] dark:border-[#EFE9DE]/10 dark:bg-[#161513]/90 dark:text-[#EFE9DE]';
 
   return (
     <header className={`no-print sticky top-0 z-40 border-b backdrop-blur-md transition-colors ${headerCls}`}>
       <div
-        className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-4 sm:gap-8 px-5 sm:px-8 h-16`}
+        className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-4 sm:gap-6 px-5 sm:px-8 h-16`}
       >
-        <div className="flex items-center gap-4 shrink-0">
+        <div className="flex items-center gap-3.5 shrink-0">
           {left}
           <BrandLogo />
         </div>
 
-        {center && <div className="hidden md:flex items-center justify-center min-w-0">{center}</div>}
+        {center && <div className="hidden lg:flex items-center justify-center min-w-0">{center}</div>}
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {right}
           {theme !== undefined && onToggleTheme && (
             <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
@@ -170,18 +212,16 @@ export function LoadingState({
     <div className="mx-auto w-full max-w-4xl px-4 py-10" role="status" aria-live="polite">
       <SurfaceCard className="space-y-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[#17181B]/12 bg-[#ECEEF1] text-[#17181B] dark:border-[#ECEEEF]/12 dark:bg-[#141518] dark:text-[#ECEEEF]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#1F1B16]/12 bg-[#EFE9DF] text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#262421] dark:text-[#EFE9DE]">
             <Loader2 className="h-4 w-4 animate-spin" />
           </div>
-          <p className="font-display text-xs uppercase tracking-[0.16em] font-semibold text-[#17181B] dark:text-[#ECEEEF]">
-            {label}
-          </p>
+          <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{label}</p>
         </div>
         <div className="space-y-3">
           {Array.from({ length: rows }).map((_, i) => (
             <div
               key={i}
-              className="h-2.5 bg-[#17181B]/10 dark:bg-[#ECEEEF]/10 animate-pulse"
+              className="h-2.5 rounded-[3px] bg-[#1F1B16]/10 dark:bg-[#EFE9DE]/10"
               style={{ width: `${Math.max(55, 95 - i * 14)}%` }}
             />
           ))}
@@ -207,20 +247,20 @@ export function EmptyState({
   const Icon = tone === 'error' ? AlertCircle : Inbox;
   const iconCls =
     tone === 'error'
-      ? 'border-[#C95C6B]/40 bg-[#C95C6B]/10 text-[#C95C6B]'
-      : 'border-[#17181B]/14 bg-[#ECEEF1] text-[#5C606A] dark:border-[#ECEEEF]/12 dark:bg-[#141518] dark:text-[#989CA6]';
+      ? 'border-[#8F1D22]/30 bg-[#8F1D22]/10 text-[#8F1D22] dark:border-[#DF6C70]/40 dark:bg-[#DF6C70]/12 dark:text-[#DF6C70]'
+      : 'border-[#1F1B16]/14 bg-[#EFE9DF] text-[#584F45] dark:border-[#EFE9DE]/12 dark:bg-[#262421] dark:text-[#ADA69B]';
 
   return (
     <div className="mx-auto max-w-xl py-8 text-center space-y-3.5">
-      <div className={`mx-auto flex h-10 w-10 items-center justify-center rounded-[3px] border ${iconCls}`}>
-        <Icon className="h-4 w-4" strokeWidth={1.6} />
+      <div className={`mx-auto flex h-10 w-10 items-center justify-center rounded-[8px] border ${iconCls}`}>
+        <Icon className="h-4 w-4" strokeWidth={1.5} />
       </div>
       <div className="space-y-1.5">
-        <h2 className="font-display text-sm uppercase tracking-[0.14em] font-bold text-[#17181B] dark:text-[#ECEEEF]">
+        <h2 className="font-editorial text-xl font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
           {title}
         </h2>
         {description && (
-          <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">{description}</p>
+          <p className="text-sm text-[#584F45] dark:text-[#ADA69B] leading-relaxed">{description}</p>
         )}
       </div>
       {actionLabel && onAction && (
@@ -251,7 +291,7 @@ export function PageTransition({
       key={transitionKey}
       initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
       animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className={className}
     >
       {children}
