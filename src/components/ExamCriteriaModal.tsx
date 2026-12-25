@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import { roundToHalfBand } from '../lib/scoring';
 import { formatBandValue } from '../lib/progress';
@@ -113,6 +113,7 @@ const CEFR_MAP = [
 
 export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
   const [tab, setTab] = useState<CriteriaTab>('overall');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [calcBands, setCalcBands] = useState({
     listening: 7.5,
     reading: 7.0,
@@ -137,14 +138,43 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = 'hidden';
+
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    window.requestAnimationFrame(() => {
+      const closeBtn = dialogRef.current?.querySelector<HTMLElement>(focusableSelector);
+      closeBtn?.focus();
+    });
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const nodes = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector),
+        ).filter((el) => el.offsetParent !== null);
+        if (nodes.length === 0) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.({ preventScroll: true });
     };
   }, [isOpen, onClose]);
 
@@ -159,6 +189,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         className="studio-window-shadow isolate w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden rounded-[14px] border border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -214,7 +245,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 text-sm leading-relaxed">
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 font-reading text-sm leading-relaxed">
           {tab === 'overall' && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

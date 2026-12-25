@@ -132,25 +132,25 @@ export function ReadingReviewSplit({
         />
 
         {/* Список вопросов по выбранному тексту */}
-        <SurfaceCard padded={false} className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] px-4 py-3.5 bg-[#F2F3F5]/80 dark:bg-[#141518]">
+        <SurfaceCard padded={false} className="overflow-hidden font-reading">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-4 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
             <div>
-              <h2 className="font-display text-sm font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
+              <h2 className="text-sm font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
                 Разбор · Part {selectedPart + 1}
               </h2>
-              <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
+              <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                 Нажмите на вопрос, чтобы перейти к предложению в тексте справа
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-[3px] border border-[#17181B]/12 bg-white dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] p-1 text-xs">
+            <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setFilter('all')}
-                className={`rounded-[2px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
+                className={`rounded-[4px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
                   filter === 'all'
-                    ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
-                    : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
+                    ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                    : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
                 }`}
               >
                 Все ({allPartItems.length})
@@ -258,7 +258,7 @@ export function ReadingReviewSplit({
       <div className="lg:col-span-7 lg:sticky lg:top-20">
         <SurfaceCard padded={false} className="overflow-hidden">
           {/* Переключатель Part 1 / Part 2 / Part 3 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] px-5 py-3.5 bg-[#F2F3F5]/80 dark:bg-[#141518]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-5 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
             <div className="flex items-center gap-1.5">
               {variant.parts.map((_, idx) => {
                 const pItems = gradeResult.perQuestion.filter((q) => q.partIndex === idx);
@@ -272,10 +272,10 @@ export function ReadingReviewSplit({
                       setSelectedPart(idx);
                       setActiveQ(null);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
-                        : 'border border-[#17181B]/12 bg-white text-[#5C606A] hover:text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
+                        ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                        : 'border border-[#1F1B16]/12 bg-[#FDFBF7] text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
                     }`}
                   >
                     <span>Part {idx + 1}</span>
@@ -287,7 +287,7 @@ export function ReadingReviewSplit({
               })}
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] text-[#5A5751] dark:text-[#A39E93]">
+            <div className="flex items-center gap-3 text-[11px] text-[#584F45] dark:text-[#ADA69B]">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500/35 border border-emerald-500/60" />
                 Верно
@@ -299,100 +299,102 @@ export function ReadingReviewSplit({
             </div>
           </div>
 
-          {/* Сам текст статьи */}
-          <div className="p-5 sm:p-7 max-h-[calc(100vh-11rem)] overflow-y-auto space-y-5">
-            <div className="space-y-1.5 pb-3 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08]">
-              <p className="font-mono-tabular text-[11px] uppercase tracking-[0.18em] text-[#828691] dark:text-[#787C87]">
-                Reading Passage {selectedPart + 1}
-              </p>
-              <h3 className="font-display text-xl sm:text-2xl font-bold tracking-[-0.02em] text-[#17181B] dark:text-[#ECEEEF]">
-                {currentPart.passage.title}
-              </h3>
-              {currentPart.passage.intro && (
-                <p className="text-sm text-[#5C606A] dark:text-[#989CA6]">
-                  {currentPart.passage.intro}
+          {/* Сам текст статьи (Inter reading font + 66ch measure) */}
+          <div className="p-5 sm:p-8 max-h-[calc(100vh-11rem)] overflow-y-auto font-reading">
+            <div className="mx-auto max-w-[66ch] space-y-5">
+              <div className="space-y-1.5 pb-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
+                <p className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                  Reading Passage {selectedPart + 1}
                 </p>
-              )}
-            </div>
+                <h3 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#1F1B16] dark:text-[#EFE9DE]">
+                  {currentPart.passage.title}
+                </h3>
+                {currentPart.passage.intro && (
+                  <p className="text-sm text-[#584F45] dark:text-[#ADA69B]">
+                    {currentPart.passage.intro}
+                  </p>
+                )}
+              </div>
 
-            <div className="space-y-4 text-[15px] leading-[1.75] text-[#17181B] dark:text-[#DFE2E7]">
-              {currentPart.passage.paragraphs.map((para, pIdx) => {
-                const paraKey = getParagraphKey(para.label, pIdx);
-                const paraEvidence = allPartItems.filter(
-                  (item) => item.evidenceParagraph === paraKey && item.evidenceSnippet,
-                );
-                const sentences = para.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+              <div className="space-y-4 text-[16px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8]">
+                {currentPart.passage.paragraphs.map((para, pIdx) => {
+                  const paraKey = getParagraphKey(para.label, pIdx);
+                  const paraEvidence = allPartItems.filter(
+                    (item) => item.evidenceParagraph === paraKey && item.evidenceSnippet,
+                  );
+                  const sentences = para.text.split(/(?<=[.!?])\s+/).filter(Boolean);
 
-                return (
-                  <p
-                    key={pIdx}
-                    id={`review-para-${selectedPart}-${paraKey}`}
-                    className="relative"
-                  >
-                    {para.label && (
-                      <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-[2px] bg-[#E7E9ED] dark:bg-[#25282E] font-mono-tabular text-xs font-bold text-[#17181B] dark:text-[#ECEEEF] align-baseline">
-                        {para.label}
-                      </span>
-                    )}
+                  return (
+                    <p
+                      key={pIdx}
+                      id={`review-para-${selectedPart}-${paraKey}`}
+                      className="relative"
+                    >
+                      {para.label && (
+                        <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#EFE9DF] dark:bg-[#262421] font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70] align-baseline">
+                          {para.label}
+                        </span>
+                      )}
 
-                    {sentences.map((sentence, sIdx) => {
-                      const matched = paraEvidence.filter((item) => {
-                        const raw = (item.evidenceSnippet ?? '').replace(/…$/, '').trim();
-                        if (!raw) return false;
-                        return sentence.startsWith(raw) || raw.startsWith(sentence.slice(0, 60));
-                      });
+                      {sentences.map((sentence, sIdx) => {
+                        const matched = paraEvidence.filter((item) => {
+                          const raw = (item.evidenceSnippet ?? '').replace(/…$/, '').trim();
+                          if (!raw) return false;
+                          return sentence.startsWith(raw) || raw.startsWith(sentence.slice(0, 60));
+                        });
 
-                      if (matched.length === 0) {
+                        if (matched.length === 0) {
+                          return (
+                            <span key={sIdx}>
+                              {sentence}
+                              {sIdx < sentences.length - 1 ? ' ' : ''}
+                            </span>
+                          );
+                        }
+
+                        const hasWrong = matched.some((m) => !m.correct);
+                        const isSelected = matched.some((m) => m.n === activeQ);
+
+                        const highlightCls = hasWrong
+                          ? 'bg-rose-500/18 dark:bg-rose-500/22 text-[#1F1B16] dark:text-[#FFF1F3]'
+                          : 'bg-emerald-500/16 dark:bg-emerald-500/20 text-[#1F1B16] dark:text-[#ECFDF5]';
+
+                        const ringCls = isSelected
+                          ? hasWrong
+                            ? 'ring-2 ring-rose-500 dark:ring-rose-400'
+                            : 'ring-2 ring-emerald-500 dark:ring-emerald-400'
+                          : '';
+
                         return (
                           <span key={sIdx}>
-                            {sentence}
+                            <mark
+                              id={`review-ev-q-${matched[0].n}`}
+                              onClick={() => setActiveQ(matched[0].n)}
+                              className={`rounded-md px-1 py-0.5 transition-shadow cursor-pointer ${highlightCls} ${ringCls}`}
+                            >
+                              {matched.map((m) => (
+                                <span
+                                  key={m.n}
+                                  id={m.n !== matched[0].n ? `review-ev-q-${m.n}` : undefined}
+                                  className={`mr-1 inline-flex items-center rounded px-1.5 py-0.2 font-mono-tabular text-[11px] font-bold align-baseline ${
+                                    m.correct
+                                      ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#161513]'
+                                      : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#161513]'
+                                  }`}
+                                >
+                                  Q{m.n}
+                                </span>
+                              ))}
+                              {sentence}
+                            </mark>
                             {sIdx < sentences.length - 1 ? ' ' : ''}
                           </span>
                         );
-                      }
-
-                      const hasWrong = matched.some((m) => !m.correct);
-                      const isSelected = matched.some((m) => m.n === activeQ);
-
-                      const highlightCls = hasWrong
-                        ? 'bg-rose-500/18 dark:bg-rose-500/22 text-[#161616] dark:text-[#FFF1F3]'
-                        : 'bg-emerald-500/16 dark:bg-emerald-500/20 text-[#161616] dark:text-[#ECFDF5]';
-
-                      const ringCls = isSelected
-                        ? hasWrong
-                          ? 'ring-2 ring-rose-500 dark:ring-rose-400'
-                          : 'ring-2 ring-emerald-500 dark:ring-emerald-400'
-                        : '';
-
-                      return (
-                        <span key={sIdx}>
-                          <mark
-                            id={`review-ev-q-${matched[0].n}`}
-                            onClick={() => setActiveQ(matched[0].n)}
-                            className={`rounded-md px-1 py-0.5 transition-shadow cursor-pointer ${highlightCls} ${ringCls}`}
-                          >
-                            {matched.map((m) => (
-                              <span
-                                key={m.n}
-                                id={m.n !== matched[0].n ? `review-ev-q-${m.n}` : undefined}
-                                className={`mr-1 inline-flex items-center rounded px-1.5 py-0.2 font-mono-tabular text-[11px] font-bold align-baseline ${
-                                  m.correct
-                                    ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#141518]'
-                                    : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
-                                }`}
-                              >
-                                Q{m.n}
-                              </span>
-                            ))}
-                            {sentence}
-                          </mark>
-                          {sIdx < sentences.length - 1 ? ' ' : ''}
-                        </span>
-                      );
-                    })}
-                  </p>
-                );
-              })}
+                      })}
+                    </p>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </SurfaceCard>

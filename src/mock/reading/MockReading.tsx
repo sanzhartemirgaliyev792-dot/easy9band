@@ -150,7 +150,7 @@ export function MockReading({
   singlePartIndex?: number | null;
 }) {
   const isShortDrill = singlePartIndex !== null && singlePartIndex !== undefined;
-  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('dark');
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
@@ -665,7 +665,7 @@ function MockReadingRun({
 
   const shell =
     'min-h-screen overflow-x-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)] transition-colors';
-  const card = 'rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-white/[0.12] dark:bg-[#1D1F23]';
+  const card = 'rounded-xl border border-[#1F1B16]/12 bg-[#FDFBF7] shadow-xs dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18]';
   const isDark = theme === 'dark';
 
   /* ---------- Стартовый экран (только для standalone Mock Reading) ---------- */
@@ -820,18 +820,18 @@ function MockReadingRun({
       <div
         key={q.n}
         id={`q-${q.n}`}
-        className={`flex gap-3 rounded-xl border p-3.5 transition-colors ${
+        className={`flex gap-3 rounded-xl border p-3.5 transition-colors font-reading ${
           isFlagged
             ? 'border-amber-400 bg-amber-50/40 dark:border-amber-500/60 dark:bg-amber-500/10'
-            : 'border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#1D1F23]'
+            : 'border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18]'
         }`}
       >
-        <span className="font-mono-tabular text-sm font-semibold w-7 shrink-0 pt-0.5 text-slate-800 dark:text-zinc-200">
+        <span className="font-mono-tabular text-sm font-semibold w-7 shrink-0 pt-0.5 text-[#8F1D22] dark:text-[#DF6C70]">
           {q.n}
         </span>
         <div className="flex-1 space-y-2.5 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-base leading-relaxed text-slate-950 dark:text-zinc-100">{q.text}</p>
+            <p className="text-[15.5px] leading-[1.62] text-[#1F1B16] dark:text-[#EFE9DE]">{q.text}</p>
             <button
               type="button"
               onClick={() => toggleFlag(q.n)}
@@ -1104,49 +1104,53 @@ function MockReadingRun({
       {/* Текст + вопросы */}
       <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
         <section
-          className={`bg-white dark:bg-[#141518] p-4 sm:p-8 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
+          className={`bg-[#FDFBF7] dark:bg-[#181715] p-5 sm:p-8 lg:p-10 lg:overflow-y-auto lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 font-reading ${
             mobilePane === 'passage' ? 'block' : 'hidden lg:block'
           }`}
         >
-          <h2 className="font-display text-xl sm:text-2xl font-semibold text-slate-900 dark:text-zinc-100 mb-2">
-            {part.passage.title}
-          </h2>
-          {part.passage.intro && (
-            <p className="mb-5 text-sm italic text-slate-600 dark:text-zinc-400">{part.passage.intro}</p>
-          )}
-          <div className="space-y-4 font-serif text-[16px] sm:text-[17px] leading-[1.84] text-slate-900 dark:text-zinc-200">
-            {part.passage.paragraphs.map((p, i) => {
-              const pKey = `${partIdx}-${i}`;
-              const terms = highlights[pKey] ?? [];
-              return (
-                <p key={i} onMouseUp={() => handleParagraphMouseUp(pKey)}>
-                  {p.label && (
-                    <span className="mr-2 font-sans text-sm font-bold text-blue-700 dark:text-blue-400">
-                      {p.label}
-                    </span>
-                  )}
-                  {renderHighlightedText(p.text, terms, (term) =>
-                    removeHighlightTerm(pKey, term),
-                  )}
-                </p>
-              );
-            })}
+          <div className="mx-auto max-w-[66ch]">
+            <h2 className="text-[20px] sm:text-[22px] font-semibold leading-snug tracking-[-0.01em] text-[#1F1B16] dark:text-[#EFE9DE] mb-2">
+              {part.passage.title}
+            </h2>
+            {part.passage.intro && (
+              <p className="mb-5 text-[14.5px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
+                {part.passage.intro}
+              </p>
+            )}
+            <div className="space-y-4 text-[16px] sm:text-[16.5px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8]">
+              {part.passage.paragraphs.map((p, i) => {
+                const pKey = `${partIdx}-${i}`;
+                const terms = highlights[pKey] ?? [];
+                return (
+                  <p key={i} onMouseUp={() => handleParagraphMouseUp(pKey)}>
+                    {p.label && (
+                      <span className="mr-2 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                        {p.label}
+                      </span>
+                    )}
+                    {renderHighlightedText(p.text, terms, (term) =>
+                      removeHighlightTerm(pKey, term),
+                    )}
+                  </p>
+                );
+              })}
+            </div>
           </div>
         </section>
 
         <section
-          className={`bg-[#F8FAFC] dark:bg-[#0D0D10] p-4 sm:p-8 space-y-8 lg:overflow-y-auto ${
+          className={`bg-[#F7F4EE] dark:bg-[#141311] p-4 sm:p-8 space-y-8 lg:overflow-y-auto font-reading ${
             mobilePane === 'questions' ? 'block' : 'hidden lg:block'
           }`}
         >
           {part.groups.map((g, gi) => (
             <div key={gi} className="space-y-3.5">
               <div>
-                <h3 className="font-semibold text-slate-900 dark:text-zinc-100">{g.title}</h3>
-                <p className="text-sm text-slate-700 dark:text-zinc-300">{g.instruction}</p>
+                <h3 className="font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">{g.title}</h3>
+                <p className="text-sm leading-relaxed text-[#584F45] dark:text-[#ADA69B]">{g.instruction}</p>
               </div>
               {g.box && (
-                <div className="rounded-xl border border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#1D1F23] p-3.5 text-sm text-slate-800 dark:text-zinc-200 space-y-1 shadow-2xs">
+                <div className="rounded-xl border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] p-3.5 text-sm leading-relaxed text-[#1F1B16] dark:text-[#E8E2D8] space-y-1 shadow-2xs">
                   {g.box.map((line) => (
                     <p key={line}>{line}</p>
                   ))}

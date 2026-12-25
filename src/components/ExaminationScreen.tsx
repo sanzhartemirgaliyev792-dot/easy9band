@@ -231,6 +231,13 @@ export function ExaminationScreen({
   const [sessionCodeInput, setSessionCodeInput] = useState(
     () => initialSessionCode.trim().toUpperCase() || state.student.sessionCode,
   );
+
+  useEffect(() => {
+    const clean = initialSessionCode.trim().toUpperCase();
+    if (clean && state.stage === 'setup') {
+      setSessionCodeInput(clean);
+    }
+  }, [initialSessionCode, state.stage]);
   const [nameError, setNameError] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [validatingSession, setValidatingSession] = useState(false);

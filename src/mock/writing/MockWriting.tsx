@@ -800,55 +800,57 @@ function MockWritingRun({
         </button>
       </div>
 
-      <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
+      <main className="grid flex-1 min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden font-reading">
         <section
-          className={`bg-white dark:bg-[#141518] p-4 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-slate-200 dark:border-white/[0.08] ${
+          className={`bg-[#FDFBF7] dark:bg-[#181715] p-5 sm:p-8 space-y-4 lg:overflow-y-auto lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 ${
             mobilePane === 'prompt' ? 'block' : 'hidden lg:block'
           }`}
         >
-          <h2 className="font-display text-xl font-semibold text-slate-950 dark:text-white">
-            {activeTask === 'task1' ? 'Writing Task 1' : 'Writing Task 2'}
-          </h2>
-          <p className="whitespace-pre-line text-base sm:text-[17px] leading-[1.78] text-slate-950 dark:text-zinc-100">
-            {cfg.prompt}
-          </p>
-          {cfg.imageSrc && (
-            <div className="relative group w-full max-w-2xl">
-              <button
-                type="button"
-                onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
-                aria-label="Увеличить изображение задания"
-                className="block w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                <img src={cfg.imageSrc} alt={cfg.imageAlt ?? ''} className="w-full h-auto rounded-lg" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span>Открыть график / схему крупнее</span>
-              </button>
-            </div>
-          )}
-          <p className="text-sm text-slate-600 dark:text-zinc-400">
-            {activeTask === 'task1'
-              ? 'Write at least 150 words.'
-              : 'Give reasons for your answer and include any relevant examples from your own knowledge or experience. Write at least 250 words.'}
-          </p>
+          <div className="mx-auto max-w-[66ch] space-y-4">
+            <h2 className="text-xl font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+              {activeTask === 'task1' ? 'Writing Task 1' : 'Writing Task 2'}
+            </h2>
+            <p className="whitespace-pre-line text-[16px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8]">
+              {cfg.prompt}
+            </p>
+            {cfg.imageSrc && (
+              <div className="relative group w-full max-w-2xl">
+                <button
+                  type="button"
+                  onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
+                  aria-label="Увеличить изображение задания"
+                  className="block w-full overflow-hidden rounded-xl border border-[#1F1B16]/12 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22]"
+                >
+                  <img src={cfg.imageSrc} alt={cfg.imageAlt ?? ''} className="w-full h-auto rounded-lg" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomedImage({ src: cfg.imageSrc!, alt: cfg.imageAlt ?? '' })}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] cursor-pointer"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span>Открыть график / схему крупнее</span>
+                </button>
+              </div>
+            )}
+            <p className="text-sm text-[#584F45] dark:text-[#ADA69B]">
+              {activeTask === 'task1'
+                ? 'Write at least 150 words.'
+                : 'Give reasons for your answer and include any relevant examples from your own knowledge or experience. Write at least 250 words.'}
+            </p>
 
-          <button
-            type="button"
-            onClick={() => setMobilePane('editor')}
-            className="lg:hidden w-full rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
-          >
-            Перейти к написанию ответа
-          </button>
+            <button
+              type="button"
+              onClick={() => setMobilePane('editor')}
+              className="lg:hidden w-full rounded-xl bg-[#1F1B16] dark:bg-[#EFE9DE] px-4 py-2.5 text-xs font-medium text-[#FDFBF7] dark:text-[#161513] cursor-pointer"
+            >
+              Перейти к написанию ответа
+            </button>
+          </div>
         </section>
 
         <section
-          className={`flex-col bg-[#F8FAFC] dark:bg-[#0D0D10] p-4 sm:p-8 lg:overflow-hidden ${
+          className={`flex-col bg-[#F7F4EE] dark:bg-[#141311] p-4 sm:p-8 lg:overflow-hidden ${
             mobilePane === 'editor' ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -866,7 +868,7 @@ function MockWritingRun({
             }}
             spellCheck={false}
             placeholder="Пишите ответ здесь…"
-            className="min-h-[320px] flex-1 w-full resize-none rounded-xl border border-slate-300 bg-white p-4 text-base leading-[1.78] text-slate-950 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.14] dark:bg-[#1D1F23] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            className="font-reading min-h-[320px] flex-1 w-full resize-none rounded-xl border border-[#1F1B16]/16 bg-[#FDFBF7] p-5 text-[16px] leading-[1.78] text-[#1F1B16] placeholder:text-[#6C6357] focus:border-[#8F1D22] focus:outline-none dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#E8E2D8] dark:placeholder:text-[#90897E] dark:focus:border-[#DF6C70]"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <p

@@ -335,7 +335,7 @@ function ListeningArtifact() {
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 font-reading">
           {[
             {
               time: '18:19',
@@ -352,7 +352,7 @@ function ListeningArtifact() {
                 <>
                   <strong className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">Maya:</strong>{' '}
                   Right, until sediment drift distorted the readings — so they shifted the whole frame to the{' '}
-                  <mark className="evidence-span is-revealed is-active bg-transparent">
+                  <mark className="evidence-span is-revealed is-active">
                     sheltered estuary channel
                   </mark>
                   <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-[4px] font-mono-tabular text-[11px] font-medium text-[#8F1D22] bg-[#8F1D22]/10 dark:text-[#DF6C70] dark:bg-[#DF6C70]/15">
@@ -421,23 +421,47 @@ function ReadingArtifact() {
           </span>
         </div>
 
-        <div className="p-5 mb-4 rounded-[8px] border border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] text-sm leading-[1.7] text-[#584F45] dark:text-[#ADA69B]">
+        <div className="p-5 mb-4 rounded-[8px] border border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] font-reading text-[15px] leading-[1.72] text-[#1F1B16] dark:text-[#E8E2D8]">
           <span
+            role="button"
+            tabIndex={0}
             onClick={() => setSelected('a')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSelected('a');
+              }
+            }}
             className={`evidence-span is-revealed ${selected === 'a' ? 'is-active' : ''}`}
           >
             Artificial illumination in dense metropolitan corridors alters circadian timing across resident passerine species.
           </span>{' '}
           In a three-year acoustic census,{' '}
           <span
+            role="button"
+            tabIndex={0}
             onClick={() => setSelected('b')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSelected('b');
+              }
+            }}
             className={`evidence-span is-revealed ${selected === 'b' ? 'is-active' : ''}`}
           >
             biologists recorded dawn chorus onset forty-two minutes earlier beneath cool-spectrum streetlamps
           </span>{' '}
           than in adjacent unlit reserves.{' '}
           <span
+            role="button"
+            tabIndex={0}
             onClick={() => setSelected('c')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSelected('c');
+              }
+            }}
             className={`evidence-span is-revealed ${selected === 'c' ? 'is-active' : ''}`}
           >
             Traffic noise alone shifted pitch frequency upward but left waking hours unchanged.
@@ -531,7 +555,7 @@ function WritingArtifact() {
           </span>
         </div>
 
-        <div className="p-5 mb-4 rounded-[8px] border border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] text-sm leading-relaxed text-[#1F1B16] dark:text-[#EFE9DE]">
+        <div className="p-5 mb-4 rounded-[8px] border border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] font-reading text-[15px] leading-[1.72] text-[#1F1B16] dark:text-[#E8E2D8]">
           {v.text}
         </div>
 
@@ -719,10 +743,10 @@ function SpeakingArtifact() {
             </div>
           ) : (
             <>
-              <h4 className="font-editorial text-xl font-medium leading-snug text-[#1F1B16] dark:text-[#EFE9DE] mb-3">
+              <h4 className="font-reading text-[17px] font-semibold leading-snug text-[#1F1B16] dark:text-[#EFE9DE] mb-3">
                 Describe a quiet place where you like to study or concentrate
               </h4>
-              <ul className="list-disc pl-5 space-y-1 text-sm text-[#584F45] dark:text-[#ADA69B]">
+              <ul className="font-reading list-disc pl-5 space-y-1.5 text-[14.5px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
                 <li>where this place is located</li>
                 <li>how often you go there and what you do</li>
                 <li>what details make it easier to focus there</li>
@@ -908,6 +932,12 @@ export function HomeScreen({
 
   const handleJoinSessionSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (activeAttempt?.module === 'examination') {
+      setSessionCodeError(
+        'У вас уже есть незавершённый экзамен — завершите или продолжите его в верхней панели.',
+      );
+      return;
+    }
     const clean = sessionCodeDraft.trim().toUpperCase();
     if (!clean) {
       setSessionCodeError('Введите код сессии от преподавателя (например, SCH-4821)');
@@ -944,11 +974,15 @@ export function HomeScreen({
 
   const showDemoMode = !hasRealProgress && previewDemoLedger;
 
+  const demoValues = Object.values(DEMO_SCORES);
+  const demoAverageBand =
+    Math.round((demoValues.reduce((a, b) => a + b, 0) / demoValues.length) * 2) / 2;
+
   const realSkillBands = PROGRESS_MODULES.map((m) => summary[m.id].latestBand).filter(
     (b): b is number => b !== null,
   );
   const averageBand = showDemoMode
-    ? 7.5
+    ? demoAverageBand
     : realSkillBands.length > 0
       ? Math.round((realSkillBands.reduce((a, b) => a + b, 0) / realSkillBands.length) * 2) / 2
       : null;
@@ -1264,19 +1298,27 @@ export function HomeScreen({
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12">
-                  {/* Left: Authentic Academic Passage */}
-                  <article className="lg:col-span-7 p-5 sm:p-8 border-b lg:border-b-0 lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#FDFBF7] dark:bg-[#1C1A18]">
+                  {/* Left: Authentic Academic Passage (Inter reading font for effortless focus) */}
+                  <article className="lg:col-span-7 p-5 sm:p-8 border-b lg:border-b-0 lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#FDFBF7] dark:bg-[#1C1A18] font-reading">
                     <div className="flex items-center justify-between mb-3 font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                       <span>Paragraph C</span>
                       <span>Band 8.0 passage</span>
                     </div>
-                    <h2 className="font-editorial text-[22px] font-medium leading-snug text-[#1F1B16] dark:text-[#EFE9DE] mb-4">
+                    <h2 className="text-[19px] sm:text-[20px] font-semibold leading-snug tracking-[-0.01em] text-[#1F1B16] dark:text-[#EFE9DE] mb-4 max-w-[64ch]">
                       Acoustic engineering in Victorian reading rooms
                     </h2>
-                    <p className="text-sm leading-[1.72] text-[#584F45] dark:text-[#ADA69B] mb-3.5">
+                    <p className="text-[15px] leading-[1.74] text-[#2B2620] dark:text-[#DDD6CC] mb-3.5 max-w-[64ch]">
                       When municipal architects designed public reading halls in the late nineteenth century, silence was treated as a structural material rather than an afterthought.{' '}
                       <span
+                        role={heroAnswers['12'] ? 'button' : undefined}
+                        tabIndex={heroAnswers['12'] ? 0 : undefined}
                         onClick={() => heroAnswers['12'] && setFocusedHeroQ('12')}
+                        onKeyDown={(e) => {
+                          if (heroAnswers['12'] && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setFocusedHeroQ('12');
+                          }
+                        }}
                         className={`evidence-span ${heroAnswers['12'] ? 'is-revealed' : ''} ${
                           heroAnswers['12'] && focusedHeroQ === '12' ? 'is-active' : ''
                         }`}
@@ -1285,10 +1327,18 @@ export function HomeScreen({
                       </span>
                       , allowing two hundred readers to share one chamber without partitions.
                     </p>
-                    <p className="text-sm leading-[1.72] text-[#584F45] dark:text-[#ADA69B] mb-3.5">
+                    <p className="text-[15px] leading-[1.74] text-[#2B2620] dark:text-[#DDD6CC] mb-3.5 max-w-[64ch]">
                       Although contemporary critics assumed that heavy drapery was added mainly for ornament, surviving procurement ledgers tell a different story.{' '}
                       <span
+                        role={heroAnswers['13'] ? 'button' : undefined}
+                        tabIndex={heroAnswers['13'] ? 0 : undefined}
                         onClick={() => heroAnswers['13'] && setFocusedHeroQ('13')}
+                        onKeyDown={(e) => {
+                          if (heroAnswers['13'] && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setFocusedHeroQ('13');
+                          }
+                        }}
                         className={`evidence-span ${heroAnswers['13'] ? 'is-revealed' : ''} ${
                           heroAnswers['13'] && focusedHeroQ === '13' ? 'is-active' : ''
                         }`}
@@ -1297,9 +1347,17 @@ export function HomeScreen({
                       </span>
                       , whereas ventilation shafts were left completely unlined until the early 1920s.
                     </p>
-                    <p className="text-sm leading-[1.72] text-[#584F45] dark:text-[#ADA69B]">
+                    <p className="text-[15px] leading-[1.74] text-[#2B2620] dark:text-[#DDD6CC] max-w-[64ch]">
                       <span
+                        role={heroAnswers['14'] ? 'button' : undefined}
+                        tabIndex={heroAnswers['14'] ? 0 : undefined}
                         onClick={() => heroAnswers['14'] && setFocusedHeroQ('14')}
+                        onKeyDown={(e) => {
+                          if (heroAnswers['14'] && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setFocusedHeroQ('14');
+                          }
+                        }}
                         className={`evidence-span ${heroAnswers['14'] ? 'is-revealed' : ''} ${
                           heroAnswers['14'] && focusedHeroQ === '14' ? 'is-active' : ''
                         }`}
@@ -1345,7 +1403,7 @@ export function HomeScreen({
                                   <span className="font-mono-tabular text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70] shrink-0 pt-0.5">
                                     Q{qId}
                                   </span>
-                                  <span className="text-[13px] leading-snug text-[#1F1B16] dark:text-[#EFE9DE]">
+                                  <span className="font-reading text-[13.5px] leading-snug text-[#1F1B16] dark:text-[#EFE9DE]">
                                     {q.prompt}
                                   </span>
                                 </button>
