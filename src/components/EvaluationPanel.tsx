@@ -312,7 +312,7 @@ export function EvaluationPanel({
   }));
 
   return (
-    <section id="evaluation-section" aria-live="polite" className="space-y-6">
+    <section id="evaluation-section" aria-live="polite" className="space-y-6 font-reading">
       {/* Celebratory Animated Result Hero Card */}
       <ResultHeroCard
         title={taskType === 'task1' ? 'Результат Task 1 (Отчёт)' : 'Результат Task 2 (Эссе)'}
@@ -552,7 +552,7 @@ export function EvaluationPanel({
           </div>
         )}
 
-        <div className="mt-5 space-y-4 text-base leading-[1.78] text-slate-900 dark:text-zinc-100 max-w-[70ch]">
+        <div className="mt-5 space-y-4 font-reading text-[16px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8] max-w-[66ch]">
           {result.rewrittenEssay
             .split(/\n{2,}/)
             .map((para) => para.trim())

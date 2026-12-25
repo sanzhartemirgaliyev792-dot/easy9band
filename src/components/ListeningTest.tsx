@@ -901,13 +901,13 @@ export function ListeningTest({
               contrastMode={contrastMode}
             />
             {gradeResult.transcript && gradeResult.transcript.length > 0 && (
-              <SurfaceCard padded={false} className="overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/10 px-5 py-3.5 bg-[#F2F3F5]/70 dark:bg-[#191B1F]">
+              <SurfaceCard padded={false} className="overflow-hidden font-reading">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-5 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
                   <div>
-                    <h3 className="font-display text-base font-bold text-[#17181B] dark:text-[#ECEEEF]">
+                    <h3 className="text-base font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
                       Транскрипт записи · Part {sectionIndex + 1}
                     </h3>
-                    <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
+                    <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                       Подсвечены реплики, в которых прозвучали ответы на вопросы этой части
                     </p>
                   </div>
@@ -917,10 +917,10 @@ export function ListeningTest({
                         key={tp.part}
                         type="button"
                         onClick={() => setSectionIndex(idx)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                        className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                           sectionIndex === idx
-                            ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
-                            : 'border border-[#17181B]/12 text-[#5C606A] hover:text-[#17181B] dark:border-[#ECEEEF]/12 dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
+                            ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                            : 'border border-[#1F1B16]/12 text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
                         }`}
                       >
                         {tp.part}
@@ -928,7 +928,7 @@ export function ListeningTest({
                     ))}
                   </div>
                 </div>
-                <div className="p-5 max-h-[420px] overflow-y-auto space-y-2.5 text-sm leading-relaxed">
+                <div className="p-5 max-h-[420px] overflow-y-auto space-y-2.5 text-[15px] leading-[1.72] max-w-[68ch]">
                   {(gradeResult.transcript[sectionIndex]?.lines ?? []).map((line, i) => {
                     const matched = line.matchedQuestions
                       .map((n) => gradeResult.perQuestion.find((q) => q.n === n))
@@ -952,17 +952,17 @@ export function ListeningTest({
                               key={m.n}
                               className={`mr-1.5 inline-flex items-center rounded px-1.5 py-0.5 font-mono-tabular text-[11px] font-bold ${
                                 m.correct
-                                  ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#141518]'
-                                  : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
+                                  ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-[#161513]'
+                                  : 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#161513]'
                               }`}
                             >
                               Q{m.n}
                             </span>
                           ))}
-                        <span className="font-semibold text-[#5C606A] dark:text-[#989CA6] mr-1.5">
+                        <span className="font-semibold text-[#584F45] dark:text-[#ADA69B] mr-1.5">
                           {line.speaker}:
                         </span>
-                        <span className="text-[#17181B] dark:text-[#ECEEEF]">{line.text}</span>
+                        <span className="text-[#1F1B16] dark:text-[#E8E2D8]">{line.text}</span>
                       </p>
                     );
                   })}

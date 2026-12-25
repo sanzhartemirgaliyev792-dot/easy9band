@@ -520,27 +520,29 @@ export default function ReadingScreen() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <article
-          className={`rounded-2xl border border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#1D1F23] p-4 sm:p-7 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto ${
+          className={`rounded-xl border border-[#1F1B16]/12 dark:border-[#EFE9DE]/10 bg-[#FDFBF7] dark:bg-[#181715] p-5 sm:p-8 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto font-reading ${
             mobilePane === "passage" ? "block" : "hidden lg:block"
           }`}
         >
-          <h2 className="mb-4 font-display text-xl font-semibold text-neutral-950 dark:text-zinc-100">
-            {passage.title}
-          </h2>
-          <div className="space-y-4 font-serif text-[16px] sm:text-[16.5px] leading-[1.82] text-neutral-900 dark:text-zinc-200">
-            {passage.paragraphs.map((p) => (
-              <p key={p.label}>
-                <span className="mr-2 font-sans text-sm font-bold text-blue-700 dark:text-blue-400">
-                  {p.label}
-                </span>
-                {p.text}
-              </p>
-            ))}
+          <div className="mx-auto max-w-[66ch]">
+            <h2 className="mb-4 text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#1F1B16] dark:text-[#EFE9DE]">
+              {passage.title}
+            </h2>
+            <div className="space-y-4 text-[16px] sm:text-[16.5px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8]">
+              {passage.paragraphs.map((p) => (
+                <p key={p.label}>
+                  <span className="mr-2 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                    {p.label}
+                  </span>
+                  {p.text}
+                </p>
+              ))}
+            </div>
           </div>
         </article>
 
         <section
-          className={`space-y-6 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto lg:pr-1 ${
+          className={`space-y-6 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto lg:pr-1 font-reading ${
             mobilePane === "questions" ? "block" : "hidden lg:block"
           }`}
         >

@@ -208,13 +208,15 @@ export function ExaminationScreen({
   theme,
   onToggleTheme,
   developerToken = null,
+  initialSessionCode = '',
 }: {
   onExit: () => void;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
   developerToken?: string | null;
+  initialSessionCode?: string;
 }) {
-  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('dark');
+  const [localTheme, setLocalTheme] = useState<'light' | 'dark'>('light');
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
@@ -226,7 +228,16 @@ export function ExaminationScreen({
   });
   const [nameInput, setNameInput] = useState(state.student.fullName);
   const [groupInput, setGroupInput] = useState(state.student.group);
-  const [sessionCodeInput, setSessionCodeInput] = useState(state.student.sessionCode);
+  const [sessionCodeInput, setSessionCodeInput] = useState(
+    () => initialSessionCode.trim().toUpperCase() || state.student.sessionCode,
+  );
+
+  useEffect(() => {
+    const clean = initialSessionCode.trim().toUpperCase();
+    if (clean && state.stage === 'setup') {
+      setSessionCodeInput(clean);
+    }
+  }, [initialSessionCode, state.stage]);
   const [nameError, setNameError] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [validatingSession, setValidatingSession] = useState(false);

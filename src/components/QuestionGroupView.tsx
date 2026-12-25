@@ -157,7 +157,7 @@ export function QuestionGroupView({
       : 'border-neutral-300 bg-white text-neutral-950 focus:border-blue-500 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100';
 
   return (
-    <section className={`space-y-4 rounded-2xl border p-5 ${sectionCls}`}>
+    <section className={`space-y-4 rounded-xl border p-5 font-reading ${sectionCls}`}>
       <div>
         <h3 className={`font-display text-sm font-semibold ${headingCls}`}>
           Questions {first}–{last}

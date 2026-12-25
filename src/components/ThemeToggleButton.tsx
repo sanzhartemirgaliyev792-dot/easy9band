@@ -12,7 +12,7 @@ export function ThemeToggleButton({
   className = '',
 }: ThemeToggleButtonProps) {
   const isDark = theme === 'dark';
-  const label = isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+  const label = isDark ? 'Включить светлую бумажную тему' : 'Включить тёмную вечернюю тему';
 
   return (
     <button
@@ -20,16 +20,16 @@ export function ThemeToggleButton({
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className={`no-print apple-press inline-flex h-9 w-9 items-center justify-center rounded-sm border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17181B] dark:focus-visible:ring-[#ECEEEF] shrink-0 cursor-pointer ${
+      className={`no-print apple-press inline-flex h-9 w-9 items-center justify-center rounded-[8px] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22] dark:focus-visible:ring-[#DF6C70] shrink-0 cursor-pointer ${
         isDark
-          ? 'border-[#ECEEEF]/16 bg-[#1D1F23] text-[#ECEEEF] hover:border-[#ECEEEF]/45 hover:bg-[#25282E]'
-          : 'border-[#17181B]/18 bg-white text-[#17181B] hover:border-[#17181B] hover:bg-[#E7E9ED]'
+          ? 'border-[#EFE9DE]/12 bg-[#1C1A18] text-[#ADA69B] hover:border-[#EFE9DE]/24 hover:bg-[#262421] hover:text-[#EFE9DE]'
+          : 'border-[#1F1B16]/12 bg-[#FDFBF7] text-[#584F45] hover:border-[#1F1B16]/24 hover:bg-[#EFE9DF] hover:text-[#1F1B16]'
       } ${className}`}
     >
       {isDark ? (
-        <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+        <Sun className="h-4 w-4 shrink-0" strokeWidth={1.5} />
       ) : (
-        <Moon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+        <Moon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
       )}
     </button>
   );

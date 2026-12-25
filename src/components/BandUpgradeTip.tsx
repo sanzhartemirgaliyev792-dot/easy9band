@@ -100,41 +100,41 @@ export function BandUpgradeTip({
 
   return (
     <div
-      className={`studio-panel rounded-[4px] border border-[#17181B]/10 bg-white dark:border-[#ECEEEF]/[0.07] dark:bg-[#1D1F23] px-5 py-4 text-left space-y-3 ${className}`}
+      className={`studio-panel rounded-[10px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] px-5 py-4 text-left space-y-3 font-reading ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.2em] text-[#828691] dark:text-[#8E929C]">
+        <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
           Перефраз Band 6 → Band 8+ · {item.context}
         </span>
         <button
           type="button"
           onClick={() => setIndex((prev) => (prev + 1) % pool.length)}
           aria-label="Следующий пример"
-          className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5C606A] hover:bg-[#17181B]/[0.05] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:bg-[#ECEEEF]/[0.06] dark:hover:text-[#ECEEEF] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium text-[#584F45] hover:bg-[#EFE9DF] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:bg-[#262421] dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
         >
-          <RefreshCw className="h-3 w-3" strokeWidth={1.6} />
+          <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
           <span>Ещё</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-        <div className="rounded-[3px] bg-[#F2F3F5] dark:bg-[#141518] px-3.5 py-2.5">
-          <span className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[#828691] dark:text-[#6B707B] mb-1">
+        <div className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3.5 py-2.5">
+          <span className="block font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E] mb-1">
             Band 6.0
           </span>
-          <span className="text-[#5C606A] dark:text-[#8E929C] line-through decoration-[#828691]/60">
+          <span className="text-[#584F45] dark:text-[#ADA69B] line-through decoration-[#6C6357]/60">
             {item.basic}
           </span>
         </div>
-        <div className="rounded-[3px] border border-[#17181B]/20 bg-[#17181B]/[0.03] dark:border-[#ECEEEF]/18 dark:bg-[#ECEEEF]/[0.04] px-3.5 py-2.5">
-          <span className="block font-mono-tabular text-[10px] uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF] mb-1">
+        <div className="rounded-[8px] border border-[#8F1D22]/25 bg-[#8F1D22]/[0.06] dark:border-[#DF6C70]/30 dark:bg-[#DF6C70]/[0.10] px-3.5 py-2.5">
+          <span className="block font-mono-tabular text-[11px] text-[#8F1D22] dark:text-[#DF6C70] mb-1">
             Band 8.0+
           </span>
-          <span className="font-medium text-[#17181B] dark:text-[#ECEEEF]">{item.upgraded}</span>
+          <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{item.upgraded}</span>
         </div>
       </div>
 
-      <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">{item.note}</p>
+      <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">{item.note}</p>
     </div>
   );
 }

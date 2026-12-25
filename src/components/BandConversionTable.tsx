@@ -44,29 +44,31 @@ export function BandConversionTable({ type, highlightRaw, contrastMode }: BandCo
   const isDark = contrastMode === 'white-on-black';
 
   const wrapperCls = isLight
-    ? 'border-[#17181B]/12 bg-white text-[#17181B]'
+    ? 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16]'
     : isDark
-      ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
-      : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
+      ? 'border-[#EFE9DE]/14 bg-[#1C1A18] text-[#EFE9DE]'
+      : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#EFE9DE]';
 
   const cellIdleCls = isLight
-    ? 'border-[#17181B]/10 bg-[#F2F3F5] text-[#5C606A]'
+    ? 'border-[#1F1B16]/10 bg-[#F2EDE3] text-[#584F45]'
     : isDark
-      ? 'border-[#ECEEEF]/[0.08] bg-[#141518] text-[#989CA6]'
-      : 'border-[#17181B]/10 bg-[#F2F3F5] text-[#5C606A] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] dark:text-[#989CA6]';
+      ? 'border-[#EFE9DE]/10 bg-[#191815] text-[#ADA69B]'
+      : 'border-[#1F1B16]/10 bg-[#F2EDE3] text-[#584F45] dark:border-[#EFE9DE]/10 dark:bg-[#191815] dark:text-[#ADA69B]';
 
   const cellActiveCls = isLight
-    ? 'border-[#17181B] bg-[#17181B] text-[#F2F3F5]'
-    : 'border-[#ECEEEF] bg-[#ECEEEF] text-[#141518]';
+    ? 'border-[#8F1D22] bg-[#8F1D22] text-[#FDFBF7]'
+    : isDark
+      ? 'border-[#DF6C70] bg-[#DF6C70] text-[#161513]'
+      : 'border-[#8F1D22] bg-[#8F1D22] text-[#FDFBF7] dark:border-[#DF6C70] dark:bg-[#DF6C70] dark:text-[#161513]';
 
   return (
-    <div className={`studio-panel rounded-[4px] border p-5 space-y-3.5 ${wrapperCls}`}>
+    <div className={`studio-panel rounded-[10px] border p-5 space-y-3.5 ${wrapperCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-xs font-bold uppercase tracking-[0.16em]">
+        <h3 className="text-sm font-medium">
           Таблица перевода {type === 'reading' ? 'Academic Reading' : 'Listening'} (из 40)
         </h3>
         {typeof highlightRaw === 'number' && (
-          <span className="font-mono-tabular text-xs font-semibold">
+          <span className="font-mono-tabular text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]">
             Ваш результат: {highlightRaw}/40
           </span>
         )}
@@ -79,12 +81,12 @@ export function BandConversionTable({ type, highlightRaw, contrastMode }: BandCo
           return (
             <div
               key={row.range}
-              className={`flex items-center justify-between rounded-[2px] border px-2.5 py-1.5 font-mono-tabular ${
+              className={`flex items-center justify-between rounded-[6px] border px-2.5 py-1.5 font-mono-tabular ${
                 active ? cellActiveCls : cellIdleCls
               }`}
             >
               <span>{row.range}</span>
-              <span className="font-semibold">{row.band}</span>
+              <span className="font-medium">{row.band}</span>
             </div>
           );
         })}

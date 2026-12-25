@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import { roundToHalfBand } from '../lib/scoring';
 import { formatBandValue } from '../lib/progress';
@@ -113,6 +113,7 @@ const CEFR_MAP = [
 
 export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
   const [tab, setTab] = useState<CriteriaTab>('overall');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [calcBands, setCalcBands] = useState({
     listening: 7.5,
     reading: 7.0,
@@ -136,36 +137,71 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = 'hidden';
+
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    window.requestAnimationFrame(() => {
+      const closeBtn = dialogRef.current?.querySelector<HTMLElement>(focusableSelector);
+      closeBtn?.focus();
+    });
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const nodes = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector),
+        ).filter((el) => el.offsetParent !== null);
+        if (nodes.length === 0) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.({ preventScroll: true });
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#161513]/72 backdrop-blur-xs p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="exam-criteria-title"
       onClick={onClose}
     >
       <div
-        className="studio-panel w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden rounded-[4px] border border-[#17181B]/12 bg-white text-[#17181B] dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] dark:text-[#ECEEEF]"
+        ref={dialogRef}
+        className="studio-window-shadow isolate w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden rounded-[14px] border border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 border-b border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08]">
+        <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
           <div className="space-y-1">
-            <p className="font-display text-[10px] font-semibold uppercase tracking-[0.26em] text-[#828691] dark:text-[#6B707B]">
-              IELTS ACADEMIC
+            <p className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
+              IELTS Academic · шкала оценки
             </p>
             <h2
               id="exam-criteria-title"
-              className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-[0.1em]"
+              className="font-editorial text-2xl font-normal tracking-[-0.015em]"
             >
               Критерии и шкала экзамена
             </h2>
@@ -175,9 +211,9 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Закрыть окно критериев"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-transparent text-[#5C606A] hover:border-[#17181B]/15 hover:text-[#17181B] dark:text-[#8E929C] dark:hover:border-[#ECEEEF]/15 dark:hover:text-[#ECEEEF] transition-colors cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#1F1B16]/12 bg-[#FDFBF7] text-[#584F45] hover:bg-[#EFE9DF] hover:text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:bg-[#262421] dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
           >
-            <X className="h-4 w-4" strokeWidth={1.6} />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -185,7 +221,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
         <div
           role="tablist"
           aria-label="Разделы критериев IELTS"
-          className="flex items-center gap-1 overflow-x-auto px-6 py-2.5 border-b border-[#17181B]/8 dark:border-[#ECEEEF]/[0.07] bg-[#F2F3F5]/80 dark:bg-[#141518]"
+          className="flex items-center gap-1 overflow-x-auto px-6 py-2.5 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#F2EDE3] dark:bg-[#191815]"
         >
           {TABS.map((item) => {
             const active = tab === item.id;
@@ -196,10 +232,10 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                 type="button"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className={`font-display rounded-[3px] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] whitespace-nowrap transition-colors cursor-pointer ${
+                className={`rounded-[6px] px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
-                    : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#8E929C] dark:hover:text-[#ECEEEF]'
+                    ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                    : 'text-[#584F45] hover:text-[#1F1B16] hover:bg-[#EFE9DF] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] dark:hover:bg-[#262421]'
                 }`}
               >
                 {item.label}
@@ -209,7 +245,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 text-sm leading-relaxed">
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 font-reading text-sm leading-relaxed">
           {tab === 'overall' && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -221,34 +257,32 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                 ].map((s) => (
                   <div
                     key={s.name}
-                    className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-3.5 space-y-1"
+                    className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-3.5 space-y-1"
                   >
-                    <p className="font-display text-xs font-bold uppercase tracking-[0.12em] text-[#17181B] dark:text-[#ECEEEF]">
-                      {s.name}
-                    </p>
-                    <p className="font-mono-tabular text-xs font-medium text-[#17181B] dark:text-[#ECEEEF]">
+                    <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{s.name}</p>
+                    <p className="font-mono-tabular text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]">
                       {s.time}
                     </p>
-                    <p className="text-xs text-[#5C606A] dark:text-[#8E929C]">{s.detail}</p>
+                    <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">{s.detail}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5]/70 dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-5 space-y-4">
+              <div className="rounded-[10px] border border-[#1F1B16]/12 bg-[#F2EDE3]/80 dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-5 space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-[#17181B] dark:text-[#ECEEEF]">
+                    <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                       Калькулятор Overall Band
                     </p>
-                    <p className="mt-0.5 text-xs text-[#5C606A] dark:text-[#989CA6]">
+                    <p className="mt-0.5 text-xs text-[#584F45] dark:text-[#ADA69B]">
                       Пересчёт по правилам округления IELTS (.25 → .5, .75 → +1.0)
                     </p>
                   </div>
                   <div className="flex items-baseline gap-2">
-                    <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#6B707B]">
+                    <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                       среднее {calcMean.toFixed(3)} →
                     </span>
-                    <span className="font-display font-mono-tabular text-2xl font-extrabold text-[#17181B] dark:text-[#ECEEEF]">
+                    <span className="font-mono-tabular text-2xl font-medium text-[#8F1D22] dark:text-[#DF6C70]">
                       {formatBandValue(calcOverall)}
                     </span>
                   </div>
@@ -265,9 +299,9 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                   ).map(([key, label]) => (
                     <div
                       key={key}
-                      className="rounded-[3px] border border-[#17181B]/10 bg-white dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] px-3 py-2.5 space-y-2"
+                      className="rounded-[8px] border border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] px-3 py-2.5 space-y-2"
                     >
-                      <span className="block font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-[#828691] dark:text-[#8E929C]">
+                      <span className="block text-xs text-[#6C6357] dark:text-[#90897E]">
                         {label}
                       </span>
                       <div className="flex items-center justify-between gap-1">
@@ -276,11 +310,11 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                           onClick={() => adjustCalc(key, -0.5)}
                           disabled={calcBands[key] <= 4}
                           aria-label={`Уменьшить ${label}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#17181B]/15 text-[#17181B] hover:bg-[#17181B]/[0.06] disabled:opacity-30 dark:border-[#ECEEEF]/15 dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF]/10 cursor-pointer"
+                          className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-[#1F1B16]/15 text-[#1F1B16] hover:bg-[#EFE9DF] disabled:opacity-30 dark:border-[#EFE9DE]/15 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
                         >
-                          <Minus className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
-                        <span className="font-mono-tabular text-base font-semibold">
+                        <span className="font-mono-tabular text-base font-medium">
                           {formatBandValue(calcBands[key])}
                         </span>
                         <button
@@ -288,9 +322,9 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                           onClick={() => adjustCalc(key, 0.5)}
                           disabled={calcBands[key] >= 9}
                           aria-label={`Увеличить ${label}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#17181B]/15 text-[#17181B] hover:bg-[#17181B]/[0.06] disabled:opacity-30 dark:border-[#ECEEEF]/15 dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF]/10 cursor-pointer"
+                          className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-[#1F1B16]/15 text-[#1F1B16] hover:bg-[#EFE9DF] disabled:opacity-30 dark:border-[#EFE9DE]/15 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                       </div>
                     </div>
@@ -298,13 +332,13 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                 </div>
 
                 {nextBand !== null && neededDelta !== null && (
-                  <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
+                  <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                     До{' '}
-                    <span className="font-mono-tabular font-semibold text-[#17181B] dark:text-[#ECEEEF]">
+                    <span className="font-mono-tabular font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                       Band {formatBandValue(nextBand)}
                     </span>{' '}
                     не хватает{' '}
-                    <span className="font-mono-tabular font-semibold text-[#17181B] dark:text-[#ECEEEF]">
+                    <span className="font-mono-tabular font-medium text-[#8F1D22] dark:text-[#DF6C70]">
                       +{formatBandValue(neededDelta)}
                     </span>{' '}
                     в сумме по любым секциям.
@@ -313,24 +347,24 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
               </div>
 
               <div className="space-y-2.5">
-                <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF]">
+                <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                   Соответствие шкале CEFR
                 </p>
-                <div className="rounded-[3px] border border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] divide-y divide-[#17181B]/8 dark:divide-[#ECEEEF]/[0.06]">
+                <div className="border-t border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
                   {CEFR_MAP.map((row) => (
                     <div
                       key={row.band}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-2 py-3"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="font-mono-tabular font-semibold text-[#17181B] dark:text-[#ECEEEF] w-20">
+                        <span className="font-mono-tabular font-medium text-[#1F1B16] dark:text-[#EFE9DE] w-20">
                           {row.band}
                         </span>
-                        <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#6B707B] w-8">
+                        <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] w-8">
                           {row.cefr}
                         </span>
                       </div>
-                      <span className="text-[#5C606A] dark:text-[#989CA6] flex-1 sm:text-right">
+                      <span className="text-[#584F45] dark:text-[#ADA69B] flex-1 sm:text-right">
                         {row.label}
                       </span>
                     </div>
@@ -342,29 +376,29 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
 
           {tab === 'listening' && (
             <>
-              <div className="space-y-1.5 text-[#5C606A] dark:text-[#989CA6]">
+              <div className="space-y-1.5 text-[#584F45] dark:text-[#ADA69B]">
                 <p>
                   Четыре части по 10 вопросов (всего 40): бытовой диалог, монолог на общую тему, академическое обсуждение и университетская лекция.
                 </p>
                 <p>
                   В экзаменационном режиме запись звучит{' '}
-                  <span className="text-[#17181B] dark:text-[#ECEEEF] font-semibold">один раз</span>{' '}
+                  <span className="text-[#1F1B16] dark:text-[#EFE9DE] font-medium">один раз</span>{' '}
                   без паузы и перемотки; после окончания аудио даются 2 минуты на проверку ответов.
                 </p>
               </div>
 
               <div className="space-y-2.5">
-                <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF]">
+                <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                   Таблица перевода баллов (из 40)
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {LISTENING_SCALE.map(([range, band]) => (
                     <div
                       key={range}
-                      className="flex items-center justify-between rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] px-3 py-2 font-mono-tabular text-xs"
+                      className="flex items-center justify-between rounded-[6px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 py-2 font-mono-tabular text-xs"
                     >
-                      <span className="text-[#5C606A] dark:text-[#8E929C]">{range}</span>
-                      <span className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">{band}</span>
+                      <span className="text-[#584F45] dark:text-[#ADA69B]">{range}</span>
+                      <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{band}</span>
                     </div>
                   ))}
                 </div>
@@ -374,7 +408,7 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
 
           {tab === 'reading' && (
             <>
-              <div className="space-y-1.5 text-[#5C606A] dark:text-[#989CA6]">
+              <div className="space-y-1.5 text-[#584F45] dark:text-[#ADA69B]">
                 <p>
                   Три академических текста объёмом ~700–950 слов каждый (40 вопросов, 60 минут без дополнительного времени на перенос).
                 </p>
@@ -384,17 +418,17 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
               </div>
 
               <div className="space-y-2.5">
-                <p className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF]">
+                <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                   Таблица перевода Academic Reading (из 40)
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {READING_SCALE.map(([range, band]) => (
                     <div
                       key={range}
-                      className="flex items-center justify-between rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] px-3 py-2 font-mono-tabular text-xs"
+                      className="flex items-center justify-between rounded-[6px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 py-2 font-mono-tabular text-xs"
                     >
-                      <span className="text-[#5C606A] dark:text-[#8E929C]">{range}</span>
-                      <span className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">{band}</span>
+                      <span className="text-[#584F45] dark:text-[#ADA69B]">{range}</span>
+                      <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{band}</span>
                     </div>
                   ))}
                 </div>
@@ -405,44 +439,45 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
           {tab === 'writing' && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-4 space-y-1">
+                <div className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-4 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-display text-xs font-bold uppercase tracking-[0.12em]">
-                      Task 1 · Отчёт
-                    </span>
-                    <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#8E929C]">
+                    <span className="text-sm font-medium">Task 1 · Отчёт</span>
+                    <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                       вес 1/3 · ~20 мин
                     </span>
                   </div>
-                  <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
+                  <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                     Минимум 150 слов. График, таблица, карта или процесс — обязателен Overview и сравнение данных.
                   </p>
                 </div>
-                <div className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-4 space-y-1">
+                <div className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-4 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-display text-xs font-bold uppercase tracking-[0.12em]">
-                      Task 2 · Эссе
-                    </span>
-                    <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#8E929C]">
+                    <span className="text-sm font-medium">Task 2 · Эссе</span>
+                    <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                       вес 2/3 · ~40 мин
                     </span>
                   </div>
-                  <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">
+                  <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                     Минимум 250 слов. Аргументированное академическое эссе с ясной позицией и примерами.
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-[3px] border border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] divide-y divide-[#17181B]/8 dark:divide-[#ECEEEF]/[0.06]">
+              <div className="border-t border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
                 {WRITING_CRITERIA.map((c) => (
-                  <div key={c.code} className="p-4 space-y-1">
+                  <div key={c.code} className="py-4 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">{c.title}</span>
-                      <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#6B707B]">
+                      <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                        <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] mr-2">
+                          {c.code}
+                        </span>
+                        {c.title}
+                      </span>
+                      <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                         {c.weight}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-[#5C606A] dark:text-[#989CA6]">{c.detail}</p>
+                    <p className="text-xs sm:text-sm text-[#584F45] dark:text-[#ADA69B]">{c.detail}</p>
                   </div>
                 ))}
               </div>
@@ -459,31 +494,34 @@ export function ExamCriteriaModal({ isOpen, onClose }: ExamCriteriaModalProps) {
                 ].map((p) => (
                   <div
                     key={p.part}
-                    className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-3.5 space-y-1"
+                    className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-3.5 space-y-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-display text-xs font-bold uppercase tracking-[0.12em]">
-                        {p.part}
-                      </span>
-                      <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#8E929C]">
+                      <span className="text-sm font-medium">{p.part}</span>
+                      <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
                         {p.time}
                       </span>
                     </div>
-                    <p className="text-xs text-[#5C606A] dark:text-[#989CA6]">{p.desc}</p>
+                    <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">{p.desc}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-[3px] border border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] divide-y divide-[#17181B]/8 dark:divide-[#ECEEEF]/[0.06]">
+              <div className="border-t border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
                 {SPEAKING_CRITERIA.map((c) => (
-                  <div key={c.code} className="p-4 space-y-1">
+                  <div key={c.code} className="py-4 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">{c.title}</span>
-                      <span className="font-mono-tabular text-xs text-[#828691] dark:text-[#6B707B]">
+                      <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                        <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] mr-2">
+                          {c.code}
+                        </span>
+                        {c.title}
+                      </span>
+                      <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                         {c.weight}
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-[#5C606A] dark:text-[#989CA6]">{c.detail}</p>
+                    <p className="text-xs sm:text-sm text-[#584F45] dark:text-[#ADA69B]">{c.detail}</p>
                   </div>
                 ))}
               </div>

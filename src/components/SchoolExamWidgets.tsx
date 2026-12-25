@@ -25,59 +25,59 @@ export function SchoolPreStartFields({
   const needName = requireNameAlways || hasSessionCode;
 
   return (
-    <div className="space-y-5 rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5]/75 p-5 dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518]">
+    <div className="space-y-5 rounded-[10px] border border-[#1F1B16]/12 bg-[#F2EDE3]/80 p-5 dark:border-[#EFE9DE]/10 dark:bg-[#191815]">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-[11px] font-bold uppercase tracking-[0.16em] text-[#17181B] dark:text-[#ECEEEF]">
+        <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
           Данные участника и школьная сессия
         </p>
-        <span className="font-mono-tabular text-[11px] text-[#828691] dark:text-[#6B707B]">
+        <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
           {needName ? 'Имя обязательно' : 'Опционально'}
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-[#828691] dark:text-[#787C87] mb-1">
-            Имя и фамилия {needName ? <span className="text-[#17181B] dark:text-[#ECEEEF]">*</span> : ''}
+          <label className="block text-xs font-medium text-[#584F45] dark:text-[#ADA69B] mb-1">
+            Имя и фамилия {needName ? <span className="text-[#8F1D22] dark:text-[#DF6C70]">*</span> : ''}
           </label>
           <input
             type="text"
             value={value.studentName}
             onChange={(e) => onChange({ ...value, studentName: e.target.value })}
             placeholder="Например: Алия Нурланова"
-            className="studio-underline-input w-full py-2 text-sm text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
+            className="studio-underline-input w-full py-2 text-sm text-[#1F1B16] placeholder:text-[#6C6357] dark:text-[#EFE9DE] dark:placeholder:text-[#90897E]"
           />
         </div>
 
         <div>
-          <label className="block font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-[#828691] dark:text-[#787C87] mb-1">
+          <label className="block text-xs font-medium text-[#584F45] dark:text-[#ADA69B] mb-1">
             Класс / группа
           </label>
           <div className="relative">
-            <Users className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#828691] dark:text-[#656973]" />
+            <Users className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6C6357] dark:text-[#90897E]" />
             <input
               type="text"
               value={value.studentGroup}
               onChange={(e) => onChange({ ...value, studentGroup: e.target.value })}
               placeholder="Например: 11A"
-              className="studio-underline-input w-full pl-6 py-2 text-sm text-[#17181B] placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
+              className="studio-underline-input w-full pl-6 py-2 text-sm text-[#1F1B16] placeholder:text-[#6C6357] dark:text-[#EFE9DE] dark:placeholder:text-[#90897E]"
             />
           </div>
         </div>
       </div>
 
       <div>
-        <label className="block font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-[#828691] dark:text-[#787C87] mb-1">
+        <label className="block text-xs font-medium text-[#584F45] dark:text-[#ADA69B] mb-1">
           Код сессии (если сдаёте от школы / класса)
         </label>
         <div className="relative">
-          <KeyRound className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#828691] dark:text-[#656973]" />
+          <KeyRound className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6C6357] dark:text-[#90897E]" />
           <input
             type="text"
             value={value.sessionCode}
             onChange={(e) => onChange({ ...value, sessionCode: e.target.value.toUpperCase() })}
             placeholder="Например: SCH-4821"
-            className="studio-underline-input w-full pl-6 py-2 font-mono-tabular text-sm uppercase tracking-wider text-[#17181B] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#828691] dark:text-[#ECEEEF] dark:placeholder:text-[#656973]"
+            className="studio-underline-input w-full pl-6 py-2 font-mono-tabular text-sm uppercase tracking-wider text-[#1F1B16] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#6C6357] dark:text-[#EFE9DE] dark:placeholder:text-[#90897E]"
           />
         </div>
       </div>
@@ -113,7 +113,7 @@ export function SchoolSaveStatusBanner({
   return (
     <div className="space-y-2">
       {status === 'saving' && (
-        <div className="flex items-center gap-2 rounded-[3px] border border-[#17181B]/15 bg-[#F2F3F5] px-4 py-2.5 text-sm text-[#17181B] dark:border-[#ECEEEF]/15 dark:bg-[#1D1F23] dark:text-[#ECEEEF]">
+        <div className="flex items-center gap-2 rounded-[8px] border border-[#1F1B16]/15 bg-[#F2EDE3] px-4 py-2.5 text-sm text-[#1F1B16] dark:border-[#EFE9DE]/15 dark:bg-[#1C1A18] dark:text-[#EFE9DE]">
           <Loader2 className="h-4 w-4 animate-spin shrink-0" />
           <span>Сохраняем результат в журнал…</span>
         </div>

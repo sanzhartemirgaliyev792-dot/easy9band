@@ -164,18 +164,16 @@ export function SpeakingScreen() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-5 sm:px-8 py-8 sm:py-11 space-y-6">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-5 sm:px-8 py-8 sm:py-11 space-y-6 font-reading">
       {/* Top Toolbar */}
       <SurfaceCard className="space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2 font-display text-[10px] font-semibold uppercase tracking-[0.22em] text-[#828691] dark:text-[#8E929C]">
-              <Mic className="h-3.5 w-3.5 text-[#17181B] dark:text-[#ECEEEF]" strokeWidth={1.6} />
-              <span className="text-[#17181B] dark:text-[#ECEEEF]">IELTS Speaking</span>
-              <span aria-hidden="true">/</span>
-              <span>Part 1–3</span>
+            <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
+              <Mic className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>IELTS Speaking · Part 1–3</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.08em] text-[#17181B] dark:text-[#ECEEEF]">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-normal tracking-[-0.02em] text-[#1F1B16] dark:text-[#EFE9DE]">
               Тренажёр Speaking
             </h1>
           </div>
