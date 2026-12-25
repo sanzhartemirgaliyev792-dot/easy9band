@@ -246,15 +246,15 @@ export function PracticeHubScreen({
       />
 
       <PageTransition transitionKey="practice-hub" className="w-full flex-1">
-        <main className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-9">
+        <main className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-9 font-reading">
           <div className="space-y-2.5">
-            <p className="font-display text-[10px] font-semibold uppercase tracking-[0.28em] text-[#828691] dark:text-[#6B707B]">
-              MICRO-SESSIONS · 5–20 MIN
+            <p className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
+              Короткие сессии · 5–20 мин
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-[0.1em]">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-normal tracking-[-0.02em] text-[#1F1B16] dark:text-[#EFE9DE]">
               Тренировка
             </h1>
-            <p className="text-sm sm:text-base text-[#5C606A] dark:text-[#989CA6] max-w-2xl">
+            <p className="text-sm sm:text-base text-[#584F45] dark:text-[#ADA69B] max-w-2xl">
               Короткие сессии на 5–20 минут: один академический текст Reading, отработка отдельных абзацев Writing и словарь Band 8+ по методу интервального повторения.
             </p>
           </div>
@@ -263,7 +263,7 @@ export function PracticeHubScreen({
           <div
             role="tablist"
             aria-label="Режимы тренировки"
-            className="inline-flex flex-wrap items-center gap-1.5 rounded-[4px] border border-[#17181B]/10 bg-white dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] p-1.5"
+            className="inline-flex flex-wrap items-center gap-1 rounded-[8px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] p-1"
           >
             {[
               { id: 'reading' as const, label: 'Короткий Reading · 20 мин', icon: BookOpen },
@@ -279,13 +279,13 @@ export function PracticeHubScreen({
                   type="button"
                   aria-selected={active}
                   onClick={() => setTab(item.id)}
-                  className={`font-display inline-flex items-center gap-2 rounded-[3px] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 rounded-[6px] px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
-                      : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#8E929C] dark:hover:text-[#ECEEEF]'
+                      ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                      : 'text-[#584F45] hover:text-[#1F1B16] hover:bg-[#EFE9DF] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] dark:hover:bg-[#262421]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <Icon className="h-4 w-4" strokeWidth={1.5} />
                   <span>{item.label}</span>
                 </button>
               );

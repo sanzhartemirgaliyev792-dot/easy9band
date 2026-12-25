@@ -30,21 +30,21 @@ function getToneFromBand(band: number): {
 } {
   if (band >= 7.5) {
     return {
-      scoreText: 'text-[#17181B] dark:text-[#ECEEEF]',
-      barFill: 'bg-[#17181B] dark:bg-[#ECEEEF]',
+      scoreText: 'text-[#1F1B16] dark:text-[#EFE9DE]',
+      barFill: 'bg-[#1F1B16] dark:bg-[#EFE9DE]',
       statusLabel: 'Высокий результат',
     };
   }
   if (band >= 6.0) {
     return {
-      scoreText: 'text-[#17181B] dark:text-[#ECEEEF]',
-      barFill: 'bg-[#5C606A] dark:bg-[#B8BCC6]',
+      scoreText: 'text-[#1F1B16] dark:text-[#EFE9DE]',
+      barFill: 'bg-[#584F45] dark:bg-[#ADA69B]',
       statusLabel: 'Уверенный уровень',
     };
   }
   return {
-    scoreText: 'text-[#5C606A] dark:text-[#B8BCC6]',
-    barFill: 'bg-[#828691] dark:bg-[#787C87]',
+    scoreText: 'text-[#8F1D22] dark:text-[#DF6C70]',
+    barFill: 'bg-[#8F1D22] dark:bg-[#DF6C70]',
     statusLabel: 'Есть зоны роста',
   };
 }
@@ -72,7 +72,7 @@ export function ResultHeroCard({
 
     let frameId = 0;
     const start = performance.now();
-    const duration = 850;
+    const duration = 700;
 
     const tick = (now: number) => {
       const elapsed = now - start;
@@ -94,22 +94,22 @@ export function ResultHeroCard({
   const isForcedLight = contrastMode === 'black-on-white';
 
   const cardCls = isForcedDark
-    ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
+    ? 'border-[#EFE9DE]/14 bg-[#1C1A18] text-[#EFE9DE]'
     : isForcedLight
-      ? 'border-[#17181B]/12 bg-white text-[#17181B]'
-      : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.08] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
+      ? 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16]'
+      : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#EFE9DE]';
 
   const secondaryCls = isForcedDark
-    ? 'text-[#989CA6]'
+    ? 'text-[#ADA69B]'
     : isForcedLight
-      ? 'text-[#5C606A]'
-      : 'text-[#5C606A] dark:text-[#989CA6]';
+      ? 'text-[#584F45]'
+      : 'text-[#584F45] dark:text-[#ADA69B]';
 
   const barBgCls = isForcedDark
-    ? 'bg-[#ECEEEF]/12'
+    ? 'bg-[#262421]'
     : isForcedLight
-      ? 'bg-[#E7E9ED]'
-      : 'bg-[#E7E9ED] dark:bg-[#ECEEEF]/12';
+      ? 'bg-[#EFE9DF]'
+      : 'bg-[#EFE9DF] dark:bg-[#262421]';
 
   const tone = getToneFromBand(band);
   const delta =
@@ -119,29 +119,29 @@ export function ResultHeroCard({
   return (
     <section
       aria-live="polite"
-      className={`studio-panel relative overflow-hidden rounded-[4px] border p-6 sm:p-10 transition-colors ${cardCls}`}
+      className={`studio-panel relative overflow-hidden rounded-[10px] border p-6 sm:p-10 transition-colors font-reading ${cardCls}`}
     >
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
-        <div className={`flex flex-wrap items-center justify-center gap-2 font-display text-[11px] font-semibold uppercase tracking-[0.2em] ${secondaryCls}`}>
-          <Award className="h-3.5 w-3.5 text-[#17181B] dark:text-[#ECEEEF]" strokeWidth={1.6} />
-          <span className="text-[#17181B] dark:text-[#ECEEEF]">{title}</span>
+        <div className={`flex flex-wrap items-center justify-center gap-2 font-mono-tabular text-xs ${secondaryCls}`}>
+          <Award className="h-4 w-4 text-[#8F1D22] dark:text-[#DF6C70]" strokeWidth={1.5} />
+          <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{title}</span>
           {badgeText && (
             <>
-              <span aria-hidden="true">/</span>
+              <span aria-hidden="true">·</span>
               <span>{badgeText}</span>
             </>
           )}
         </div>
 
-        {/* Giant Animated Band Score */}
+        {/* Animated Band Score */}
         <div className="space-y-2">
           <div className="flex items-baseline justify-center gap-3">
             <span
-              className={`font-display font-extrabold tracking-[-0.04em] leading-none font-mono-tabular text-[4.5rem] sm:text-[6.25rem] ${tone.scoreText}`}
+              className={`font-mono-tabular font-medium tracking-[-0.03em] leading-none text-[4rem] sm:text-[5.5rem] ${tone.scoreText}`}
             >
               {displayBand.toFixed(1)}
             </span>
-            <span className={`font-mono-tabular text-xl sm:text-2xl font-medium ${secondaryCls}`}>
+            <span className={`font-mono-tabular text-xl sm:text-2xl font-normal ${secondaryCls}`}>
               / 9.0
             </span>
           </div>
@@ -160,7 +160,7 @@ export function ResultHeroCard({
           {secondaryMetricLabel && secondaryMetricValue && (
             <span>
               {secondaryMetricLabel}:{' '}
-              <strong className="font-mono-tabular font-semibold text-[#17181B] dark:text-[#ECEEEF]">
+              <strong className="font-mono-tabular font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                 {secondaryMetricValue}
               </strong>
             </span>
@@ -169,11 +169,11 @@ export function ResultHeroCard({
           <span>
             Цель {formatBandValue(targetBand)}:{' '}
             {targetGap <= 0 ? (
-              <strong className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <strong className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
                 достигнута
               </strong>
             ) : (
-              <strong className="font-semibold text-[#17181B] dark:text-[#ECEEEF]">
+              <strong className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
                 осталось +{formatBandValue(targetGap)}
               </strong>
             )}
@@ -184,15 +184,15 @@ export function ResultHeroCard({
               <span>Первая зафиксированная попытка</span>
             ) : delta > 0 ? (
               <>
-                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                <TrendingUp className="h-4 w-4 text-[#1F7A4A] dark:text-[#4CC38A]" />
+                <span className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
                   +{formatBandValue(delta)} к прошлой ({formatBandValue(previousBand!)})
                 </span>
               </>
             ) : delta < 0 ? (
               <>
-                <TrendingDown className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <span className="font-medium text-amber-700 dark:text-amber-300">
+                <TrendingDown className="h-4 w-4 text-[#8F1D22] dark:text-[#DF6C70]" />
+                <span className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
                   {formatBandValue(delta)} к прошлой ({formatBandValue(previousBand!)})
                 </span>
               </>
@@ -208,7 +208,7 @@ export function ResultHeroCard({
 
       {/* Criteria / Parts Progress Bars */}
       {bars.length > 0 && (
-        <div className="relative z-10 mt-8 pt-6 border-t border-[#17181B]/10 dark:border-[#ECEEEF]/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
+        <div className="relative z-10 mt-8 pt-6 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
           {bars.map((bar) => {
             const clampedPct = Math.max(0, Math.min(100, bar.percent));
             const barTone =
@@ -216,14 +216,12 @@ export function ResultHeroCard({
             return (
               <div key={bar.label} className="space-y-2">
                 <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
-                  <span className="font-display font-semibold uppercase tracking-[0.08em]">
-                    {bar.label}
-                  </span>
-                  <span className="font-mono-tabular font-semibold">{bar.valueLabel}</span>
+                  <span className="font-medium">{bar.label}</span>
+                  <span className="font-mono-tabular font-medium">{bar.valueLabel}</span>
                 </div>
-                <div className={`h-[2px] w-full overflow-hidden ${barBgCls}`}>
+                <div className={`h-2 w-full rounded-[3px] overflow-hidden ${barBgCls}`}>
                   <div
-                    className={`h-full transition-all duration-700 ease-out ${barTone.barFill}`}
+                    className={`h-full rounded-[3px] transition-[width] duration-500 ease-out ${barTone.barFill}`}
                     style={{ width: `${clampedPct}%` }}
                   />
                 </div>

@@ -706,16 +706,16 @@ function MockWritingRun({
 
   return (
     <div className={`${shell} flex h-screen flex-col`}>
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-3 sm:px-5 py-2.5 sm:py-3">
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-zinc-200">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-3 sm:px-5 py-2.5 sm:py-3">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[#584F45] dark:text-[#ADA69B]">
           <BrandLogo className="hidden sm:inline" />
-          <span className="hidden sm:inline font-medium text-slate-500 dark:text-zinc-300">· Writing</span>
+          <span className="hidden sm:inline text-[#6C6357] dark:text-[#90897E]">· Writing</span>
           <span
             aria-live="polite"
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-normal ${
               justSaved
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
-                : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-white/[0.1] dark:bg-white/[0.03] dark:text-zinc-400'
+                ? 'border-[#1F7A4A]/40 bg-[#1F7A4A]/10 text-[#1F7A4A] dark:text-[#4CC38A] font-medium'
+                : 'border-[#1F1B16]/12 bg-[#F2EDE3] text-[#6C6357] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] dark:text-[#90897E]'
             }`}
           >
             <Check className="h-3 w-3" />
@@ -724,10 +724,10 @@ function MockWritingRun({
         </div>
 
         <div
-          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 font-mono-tabular text-sm sm:text-base font-semibold ${
+          className={`inline-flex items-center gap-2 rounded-[8px] border px-3 py-1 font-mono-tabular text-sm sm:text-base font-medium ${
             timerLow
-              ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
-              : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100'
+              ? 'border-[#8F1D22]/40 bg-[#8F1D22]/10 text-[#8F1D22] dark:border-[#DF6C70]/45 dark:bg-[#DF6C70]/15 dark:text-[#DF6C70]'
+              : 'border-[#1F1B16]/14 bg-[#F2EDE3] text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#EFE9DE]'
           }`}
         >
           <Clock className="h-4 w-4" />
@@ -739,14 +739,14 @@ function MockWritingRun({
           <button
             type="button"
             onClick={handleSubmit}
-            className="rounded-lg bg-blue-600 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-blue-500 cursor-pointer whitespace-nowrap"
+            className="rounded-[8px] bg-[#1F1B16] px-3.5 sm:px-4 h-9 text-xs sm:text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white cursor-pointer whitespace-nowrap transition-colors"
           >
             Сдать работу
           </button>
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#141518] px-3 sm:px-4 py-2.5 sm:py-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 sm:px-4 py-2.5 sm:py-3">
         {(['task1', 'task2'] as const).map((t) => {
           const active = t === activeTask;
           const count = t === 'task1' ? words1 : words2;
@@ -755,16 +755,16 @@ function MockWritingRun({
               key={t}
               type="button"
               onClick={() => setActiveTask(t)}
-              className={`flex w-full items-center justify-center gap-2 sm:gap-3 rounded-xl border px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base font-semibold transition-colors cursor-pointer ${
+              className={`flex w-full items-center justify-center gap-2 sm:gap-3 rounded-[8px] border px-3 sm:px-4 py-2.5 text-sm sm:text-base font-medium transition-colors cursor-pointer ${
                 active
-                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
-                  : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-200 dark:hover:bg-white/[0.08]'
+                  ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                  : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#584F45] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:bg-[#262421]'
               }`}
             >
               <span>{t === 'task1' ? 'Task 1' : 'Task 2'}</span>
               <span
                 className={`font-mono-tabular text-xs font-medium ${
-                  active ? 'text-white/85' : 'text-slate-500 dark:text-zinc-400'
+                  active ? 'opacity-80' : 'text-[#6C6357] dark:text-[#90897E]'
                 }`}
               >
                 {count} слов

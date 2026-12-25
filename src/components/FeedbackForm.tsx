@@ -18,16 +18,16 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
   const isForcedLight = contrastMode === 'black-on-white';
 
   const cardClass = isForcedDark
-    ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
+    ? 'border-[#EFE9DE]/14 bg-[#1C1A18] text-[#EFE9DE]'
     : isForcedLight
-      ? 'border-[#17181B]/12 bg-white text-[#17181B]'
-      : 'border-[#17181B]/10 bg-white text-[#17181B] dark:border-[#ECEEEF]/[0.07] dark:bg-[#1D1F23] dark:text-[#ECEEEF]';
+      ? 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16]'
+      : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#EFE9DE]';
 
   const mutedTextClass = isForcedDark
-    ? 'text-[#989CA6]'
+    ? 'text-[#ADA69B]'
     : isForcedLight
-      ? 'text-[#5C606A]'
-      : 'text-[#5C606A] dark:text-[#989CA6]';
+      ? 'text-[#584F45]'
+      : 'text-[#584F45] dark:text-[#ADA69B]';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,9 +68,9 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
     return (
       <section
         aria-live="polite"
-        className={`no-print studio-panel rounded-[4px] border p-6 ${cardClass}`}
+        className={`no-print studio-panel rounded-[10px] border p-6 ${cardClass}`}
       >
-        <div className="flex items-center gap-2.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>Спасибо! Ваш отзыв сохранён и поможет улучшить тренажёр.</span>
         </div>
@@ -81,13 +81,11 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
   return (
     <section
       aria-label="Обратная связь по тесту"
-      className={`no-print studio-panel rounded-[4px] border p-6 sm:p-8 ${cardClass}`}
+      className={`no-print studio-panel rounded-[10px] border p-6 sm:p-7 ${cardClass}`}
     >
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
         <div className="space-y-1">
-          <h3 className="font-display text-sm sm:text-base font-extrabold uppercase tracking-[0.14em]">
-            Обратная связь
-          </h3>
+          <h3 className="text-base font-medium">Обратная связь</h3>
           <p className={`text-xs ${mutedTextClass}`}>
             Оценка от 1 до 5 и короткий комментарий, если что-то сработало не так.
           </p>
@@ -98,13 +96,15 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
             const active = rating === value;
             const btnStyle = active
               ? isForcedLight
-                ? 'border-[#17181B] bg-[#17181B] text-[#F2F3F5]'
-                : 'border-[#ECEEEF] bg-[#ECEEEF] text-[#141518]'
+                ? 'border-[#8F1D22] bg-[#8F1D22] text-[#FDFBF7]'
+                : isForcedDark
+                  ? 'border-[#DF6C70] bg-[#DF6C70] text-[#161513]'
+                  : 'border-[#8F1D22] bg-[#8F1D22] text-[#FDFBF7] dark:border-[#DF6C70] dark:bg-[#DF6C70] dark:text-[#161513]'
               : isForcedDark
-                ? 'border-[#ECEEEF]/14 bg-transparent text-[#D5D8DE] hover:border-[#ECEEEF]/45'
+                ? 'border-[#EFE9DE]/16 bg-[#191815] text-[#EFE9DE] hover:border-[#EFE9DE]/35'
                 : isForcedLight
-                  ? 'border-[#17181B]/18 bg-transparent text-[#17181B] hover:border-[#17181B]'
-                  : 'border-[#17181B]/18 bg-transparent text-[#17181B] hover:border-[#17181B] dark:border-[#ECEEEF]/14 dark:text-[#D5D8DE] dark:hover:border-[#ECEEEF]/45';
+                  ? 'border-[#1F1B16]/16 bg-[#F2EDE3] text-[#1F1B16] hover:border-[#1F1B16]/35'
+                  : 'border-[#1F1B16]/16 bg-[#F2EDE3] text-[#1F1B16] hover:border-[#1F1B16]/35 dark:border-[#EFE9DE]/16 dark:bg-[#191815] dark:text-[#EFE9DE] dark:hover:border-[#EFE9DE]/35';
             return (
               <button
                 key={value}
@@ -115,7 +115,7 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
                   setRating(value);
                   if (error) setError(null);
                 }}
-                className={`min-h-[38px] min-w-[44px] rounded-[3px] border px-3 py-1.5 font-mono-tabular text-sm font-semibold transition-colors cursor-pointer ${btnStyle}`}
+                className={`h-9 min-w-[42px] rounded-[6px] border px-3 font-mono-tabular text-sm font-medium transition-colors cursor-pointer ${btnStyle}`}
               >
                 {value}
               </button>
@@ -133,7 +133,7 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
         <div className="space-y-1.5">
           <label
             htmlFor={`feedback-comment-${context}`}
-            className={`block font-display text-[10px] font-semibold uppercase tracking-[0.18em] ${mutedTextClass}`}
+            className={`block text-xs font-medium ${mutedTextClass}`}
           >
             Комментарий
           </label>
@@ -144,14 +144,14 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Например: сложный вопрос, не открылся график или зависла проверка…"
-            className={`studio-underline-input w-full py-2.5 text-sm leading-relaxed placeholder:text-[#828691] dark:placeholder:text-[#656973] ${
-              isForcedDark ? 'text-[#ECEEEF]' : isForcedLight ? 'text-[#17181B]' : 'text-[#17181B] dark:text-[#ECEEEF]'
+            className={`studio-underline-input w-full py-2 text-sm leading-relaxed placeholder:text-[#6C6357] dark:placeholder:text-[#90897E] ${
+              isForcedDark ? 'text-[#EFE9DE]' : isForcedLight ? 'text-[#1F1B16]' : 'text-[#1F1B16] dark:text-[#EFE9DE]'
             }`}
           />
         </div>
 
         {error && (
-          <p className="text-xs font-medium text-rose-500 dark:text-rose-400" role="alert">
+          <p className="text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]" role="alert">
             {error}
           </p>
         )}
@@ -160,14 +160,14 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="studio-btn-shadow apple-press font-display inline-flex min-h-[42px] items-center gap-2.5 rounded-[3px] border border-[#17181B] bg-[#17181B] px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F2F3F5] hover:bg-[#2C2F36] dark:border-[#ECEEEF]/16 dark:bg-[#22242A] dark:text-[#ECEEEF] dark:hover:bg-[#ECEEEF] dark:hover:text-[#141518] disabled:opacity-50 cursor-pointer"
+            className="studio-btn-shadow apple-press inline-flex h-10 items-center gap-2 rounded-[8px] border border-transparent bg-[#1F1B16] px-4 text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white disabled:opacity-50 cursor-pointer"
           >
             {submitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <>
                 <span>Отправить отзыв</span>
-                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
               </>
             )}
           </button>
