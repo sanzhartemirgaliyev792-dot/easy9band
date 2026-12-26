@@ -94,49 +94,41 @@
   </text>
 
   <!-- Labelled Boxes A-H -->
-  <!-- A: First Aid Hut (behind Visitor Kiosk near Bike Racks) -->
   <g transform="translate(232, 396)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">A</text>
   </g>
 
-  <!-- B: Koala Pavilion (North side of Picnic Lawn before River Bend) -->
   <g transform="translate(588, 282)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">B</text>
   </g>
 
-  <!-- C: Distractor (South-West garden) -->
   <g transform="translate(132, 326)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">C</text>
   </g>
 
-  <!-- D: Reptile Dome (inside Pine Grove, left past northern tip of lake) -->
   <g transform="translate(136, 118)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">D</text>
   </g>
 
-  <!-- E: Café & Terrace (Western shore of Central Lake, opposite Wooden Bridge) -->
   <g transform="translate(216, 238)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">E</text>
   </g>
 
-  <!-- F: Bird Aviary (North Ridge across Wooden Bridge) -->
   <g transform="translate(646, 118)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">F</text>
   </g>
 
-  <!-- G: Distractor (North tip of Central Lake) -->
   <g transform="translate(408, 96)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">G</text>
   </g>
 
-  <!-- H: Souvenir Shop (Beside Exit Gate, south of Old Barn) -->
   <g transform="translate(756, 404)">
     <rect x="0" y="0" width="44" height="36" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
     <text x="22" y="24" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1d4ed8">H</text>

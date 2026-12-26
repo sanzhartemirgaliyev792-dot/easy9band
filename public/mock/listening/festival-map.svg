@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" height="520" role="img" aria-label="Portsmouth Dockside Maritime Festival Map">
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" height="520" role="img" aria-label="Portsmouth Dockside Maritime Festival Map">
   <rect width="880" height="520" fill="#ffffff" />
   <rect x="16" y="16" width="848" height="488" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
   <text x="36" y="46" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#0f172a">
@@ -43,35 +43,20 @@
   <text x="440" y="278" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#92400e">Signal Tower</text>
 
   <!-- Slots A-H -->
-  <!-- A: Far West end of Quayside Walk -->
   <rect x="58" y="210" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="96" y="241" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">A</text>
-
-  <!-- B: On West Jetty inside Harbour -->
   <rect x="316" y="96" width="76" height="46" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="354" y="125" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">B</text>
-
-  <!-- C: Between Quayside Walk and Ropewalk Street, West of Signal Tower -->
   <rect x="218" y="230" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="256" y="261" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">C</text>
-
-  <!-- D: North-East end of Quayside Walk -->
   <rect x="658" y="206" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="696" y="237" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">D</text>
-
-  <!-- E: East of Signal Tower -->
   <rect x="546" y="250" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="584" y="281" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">E</text>
-
-  <!-- F: South-West corner below Ropewalk Street -->
   <rect x="114" y="384" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="152" y="415" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">F</text>
-
-  <!-- G: West of Harbour Gate, below Ropewalk Street -->
   <rect x="270" y="384" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="308" y="415" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">G</text>
-
-  <!-- H: South-East corner below Ropewalk Street -->
   <rect x="684" y="384" width="76" height="50" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2.2" />
   <text x="722" y="415" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">H</text>
 </svg>

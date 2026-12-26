@@ -101,15 +101,15 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Callum',
-          text: 'Hi there. <breath> I moved to Oakridge last week and walked past your building yesterday evening. I would really like to join, mainly to use the twenty-five-metre pool and the fitness studio.',
+          text: "Hi there. I moved to Oakridge last week and walked past your building yesterday evening. I'd really like to join, mainly to use the twenty-five-metre pool and the fitness studio.",
         },
         {
           speaker: 'Receptionist',
-          text: 'You are very welcome! We have just refurbished the changing rooms as well. I can set up your application over the phone right now if you have a couple of minutes. Could I take your full name first?',
+          text: "You're very welcome! We've just refurbished the changing rooms as well. I can set up your application over the phone right now if you've got a couple of minutes. Could I take your full name first?",
         },
         {
           speaker: 'Callum',
-          text: 'Yes, of course. My first name is Callum, C-A-L-L-U-M, and my surname is Whitaker.',
+          text: "Yes, of course. My first name's Callum, and my surname is Whitaker.",
         },
         {
           speaker: 'Receptionist',
@@ -117,15 +117,15 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Callum',
-          text: 'People always put an extra T in, |yeah| <breath> Actually it is just one T, so W-H-I-T-A-K-E-R.',
+          text: "People always put an extra T in, yeah! Actually it's just a single T—so W-H-I-T-A-K-E-R.",
         },
         {
           speaker: 'Receptionist',
-          text: 'Single T, W-H-I-T-A-K-E-R. Got it. Now, what is your current home address for the registration form?',
+          text: "Got it, W-H-I-T-A-K-E-R. Now, what's your current home address for the registration form?",
         },
         {
           speaker: 'Callum',
-          text: 'Until Monday I was staying temporarily with my cousin at 12 Stanley Grove, <breath> but my own lease has started now at 48 Bramley Road.',
+          text: "My own lease just started at 48 Bramley Road. Until Monday I was staying temporarily with my cousin at 12 Stanley Grove.",
         },
         {
           speaker: 'Receptionist',
@@ -133,7 +133,7 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Callum',
-          text: '|Mhm| exactly like the apples—B-R-A-M-L-E-Y.',
+          text: "That's right, exactly like the apples—B-R-A-M-L-E-Y.",
         },
         {
           speaker: 'Receptionist',
@@ -141,11 +141,11 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Callum',
-          text: 'Let me check my tenancy email so I do not mix up the last letter... right, it is O-X-2, 7-L-P. Wait—let me read that again carefully. Yes, O-X-2, 7-L-P, P for Papa, not B.',
+          text: "Let me check my tenancy email so I don't mix up the last letter. Right, it's O-X-2, 7-L-P—P for Papa, not B.",
         },
         {
           speaker: 'Receptionist',
-          text: 'O-X-2, 7-L-P. Thank you, that shows straight up on our local map.',
+          text: 'Thanks, that shows straight up on our local map.',
         },
       ],
     },
@@ -162,23 +162,23 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Callum',
-          text: 'I teach at a secondary school near the station, so mornings are impossible during term time. <breath> I thought about Wednesday nights at first, though that clashes with my five-a-side football match. So Tuesday evenings would be ideal—say around seven o’clock.',
+          text: "I teach at a secondary school near the station, so mornings are impossible during term time. Tuesday evenings around seven o'clock would be ideal—I thought about Wednesdays at first, though that clashes with my five-a-side football match.",
         },
         {
           speaker: 'Receptionist',
-          text: 'Tuesday evenings are actually much quieter than Wednesdays, so you will have plenty of lane space. Now let us look at membership tiers. Our All-Hours Peak package is forty-five pounds a month, which covers weekdays after five and weekends.',
+          text: "Tuesdays are actually much quieter than Wednesdays, so you'll have plenty of lane space. Now let's look at membership tiers. Our All-Hours Peak package is forty-five pounds a month, covering weekday late afternoons and weekends.",
         },
         {
           speaker: 'Callum',
-          text: 'Right, forty-five pounds. Wait—if I want to swim on Tuesday evenings at seven, does that count as peak?',
+          text: 'Wait—if I swim on Tuesday evenings at seven, does that count as peak?',
         },
         {
           speaker: 'Receptionist',
-          text: 'Good catch—our evening peak window actually finishes at six-thirty, so any swim session starting after six-thirty qualifies for our Off-Peak plan! That brings the monthly fee down to thirty-eight pounds, provided you avoid the four-to-six-thirty rush and Saturday mornings.',
+          text: "Good catch—our evening peak window actually finishes at six-thirty, so anything starting after six-thirty qualifies for our Off-Peak plan! That brings the monthly fee down to thirty-eight pounds, as long as you avoid the four-to-six-thirty rush and Saturday mornings.",
         },
         {
           speaker: 'Callum',
-          text: 'Oh, brilliant! Seven o’clock on Tuesdays and late weekday gym visits fit easily into off-peak, then. Let us go with the thirty-eight-pound monthly off-peak option, please.',
+          text: "Oh, brilliant! Seven o'clock on Tuesdays and late weekday gym visits fit easily into off-peak. Let's go with that monthly option, please.",
         },
       ],
     },
@@ -207,27 +207,27 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Receptionist',
-          text: 'Before I finalise the form, there is a quick health screening section. Do you have any heart conditions, asthma, or joint injuries our gym team should be aware of?',
+          text: "Before I finalise the form, there's a quick health screening section. Any heart conditions, asthma, or joint injuries our gym team should know about?",
         },
         {
           speaker: 'Callum',
-          text: 'Nothing serious like asthma or blood pressure. Years ago I strained a muscle in my shoulder, though that healed completely. <breath> More recently—about eight months back—I sprained my left ankle playing football. It is fine for swimming, though I should probably go easy on heavy treadmill sprints at first.',
+          text: "Nothing serious like asthma or blood pressure. About eight months ago I sprained my left ankle playing football—it's fine for swimming, though I should go easy on heavy treadmill sprints at first. Years back I strained a shoulder muscle too, though that healed completely.",
         },
         {
           speaker: 'Receptionist',
-          text: 'I will note down previous ankle injury on your profile so the staff can suggest low-impact warm-ups. Because you mentioned the fitness studio, would you like our standard group orientation on Friday, or a short one-to-one induction?',
+          text: "I'll note that on your profile so the staff suggest low-impact warm-ups. Since you mentioned the fitness studio, would you like our standard group orientation on Friday, or a short one-to-one induction?",
         },
         {
           speaker: 'Callum',
-          text: 'Because of that ankle, a one-to-one session sounds much safer. Would that be with the duty lifeguard or a fitness instructor?',
+          text: 'Because of that ankle, a one-to-one session sounds much safer. Would that be with a duty lifeguard or someone from the gym?',
         },
         {
           speaker: 'Receptionist',
-          text: 'Lifeguards stay poolside at all times—we will book your thirty-minute equipment induction with a personal trainer. They can build a tailored programme around your ankle.',
+          text: "Lifeguards stay poolside at all times—we'll book your thirty-minute equipment induction with a personal trainer who can build a tailored programme around your ankle.",
         },
         {
           speaker: 'Callum',
-          text: 'A personal trainer—great, thank you.',
+          text: 'Great, thank you.',
         },
       ],
     },
@@ -244,27 +244,27 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Receptionist',
-          text: 'No, we phased out padlocks last autumn. All lockers now take a refundable pound coin—or a standard trolley token of the same size—and you get it straight back when you open the door.',
+          text: "No, we phased out padlocks last autumn. All lockers now take a refundable pound coin—or a standard trolley token of the same size—and you get it straight back when you open the door.",
         },
         {
           speaker: 'Callum',
-          text: 'Okay, I will keep a pound coin in my swim bag. Also, if I drive over after school, is parking free for members?',
+          text: "Okay, I'll keep one in my swim bag. Also, if I drive over after school, is parking free for members?",
         },
         {
           speaker: 'Receptionist',
-          text: 'It is, yes, up to a limit. Visitors pay three pounds per visit, whereas members get two hours of free parking—just scan your barcode at the barrier machine. Keep in mind that staying beyond two hours triggers the standard town-centre hourly charge.',
+          text: "It is, yes, up to a limit. Members get two hours of free parking—just scan your barcode at the barrier machine—whereas non-members pay three pounds per visit, and staying past two hours triggers the town-centre hourly rate.",
         },
         {
           speaker: 'Callum',
-          text: 'Two hours is plenty for a swim and shower. Where do I pick up my actual membership card on Tuesday?',
+          text: "That's plenty for a swim and shower. Where do I pick up my membership card on Tuesday?",
         },
         {
           speaker: 'Receptionist',
-          text: 'Usually we post cards out, which takes five working days, <breath> but since you want to start this coming Tuesday, we will print yours today and leave it waiting at main reception. Just show some photo ID when you walk through the glass doors—ignore the side café counter.',
+          text: "Usually we post cards out, which takes five working days, so since you're starting this Tuesday we'll print yours today and leave it waiting at main reception. Just show photo ID when you come through the glass doors—not at the side café counter.",
         },
         {
           speaker: 'Callum',
-          text: 'Main reception, got it. Thanks so much for sorting everything out so quickly!',
+          text: "Got it. Thanks so much for sorting everything out so quickly!",
         },
       ],
     },
@@ -303,11 +303,11 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       label: 'Part 2 monologue — Campus Open Day briefing (Q11–14)',
       speaker: V3_COORDINATOR,
       text:
-        'Good morning, everyone, and a very warm welcome to Riverside University’s autumn Open Day! My name is Graham Lewis, and I am coordinating today’s campus events. Before you head off to your subject talks, please let me share four important practical updates so your day runs smoothly. ' +
-        'First, please note a venue change for the Vice-Chancellor’s official welcome address at ten o’clock. You may have read in your digital programme that it was scheduled for the Main Auditorium. Fortunately, registration numbers matched our original projections, and the new sound system passed every test yesterday afternoon; however, scaffolding crews had to close the auditorium overnight because leaking tiles on the roof are currently being replaced. Therefore, the ten-o’clock welcome has been moved across the lawn to the Great Library Atrium. ' +
-        'Second, let me explain how to get around without wearing yourselves out, as Riverside stretches almost two kilometres from river to sports fields. Free electric shuttle buses operate throughout the day right outside the Main Gate. On normal term-time weekdays they run every fifteen minutes, and on Sundays every twenty minutes, but specially for today’s Open Day we have doubled the fleet so a shuttle leaves the Main Gate every ten minutes—just look for the blue route boards. ' +
-        'Third, if you are hoping to join one of our popular demonstrations inside the autonomous robotics laboratory this afternoon, there is a small booking rule. Unlike general lecture halls, numbers in the lab are strictly capped at sixteen visitors per half-hour slot. You do not need to show photo ID at the laboratory door, and flat walking shoes are already fine without special safety boots—all you need to do beforehand is write your name on the department sign-up sheet at the Engineering stall before noon. ' +
-        'Finally, if you picked up one of our yellow paper Open Day wristbands at the Welcome Tent, do keep it on your wrist all day. Printed subject booklets and course guides are already free to everyone at every stall regardless of whether you have a wristband, and buffet lunches in the dining hall remain charged at the normal student price. What your wristband entitles you to is unlimited free tea, coffee, and hot chocolate from any of our outdoor drinks kiosks whenever you fancy warming up.',
+        "Good morning, everyone, and a very warm welcome to Riverside University's autumn Open Day! My name's Graham Lewis, and I'm coordinating today's campus events. Before you head off to your subject talks, let me share four quick updates so your day runs smoothly. " +
+        "To start with, we've had to move the Vice-Chancellor's ten-o'clock welcome address across the lawn to the Great Library Atrium because scaffolding crews closed the Main Auditorium overnight to replace leaking tiles on the roof. Fortunately, registration numbers matched our original forecast, and the new projection screens were all fitted and tested yesterday afternoon, so it's purely the roof repair. " +
+        "Next, let me explain how to get around without wearing yourselves out, as Riverside stretches nearly two kilometres from river to sports fields. Free electric shuttle buses operate right outside the Main Gate. On normal term-time weekdays they run every fifteen minutes, though specially for today's Open Day we've doubled the fleet so a shuttle leaves every ten minutes—just look for the blue route boards. On quiet Sundays, by contrast, they drop back to every twenty minutes. " +
+        "If you're hoping to join a demonstration inside the autonomous robotics laboratory this afternoon, there's one small booking rule, as numbers are capped at sixteen visitors per slot. You don't need photo ID at the door, and ordinary flat walking shoes are fine without safety boots—just write your name on the department sign-up sheet at the Engineering stall before noon. " +
+        "Finally, if you picked up a yellow Open Day wristband at the Welcome Tent, keep it on all day: it entitles you to unlimited free tea, coffee, and hot chocolate from any outdoor drinks kiosk. Printed subject booklets are already free to everyone at every stall without a wristband, while hot buffet lunches in the dining hall remain charged at the normal student price.",
     },
     { id: 'v3-p2-mid-gap', kind: 'silence', seconds: 3, label: 'Mid-part transition', part: 'Part 2' },
     {
@@ -385,35 +385,31 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Patel',
-          text: 'Come in, Noah. Take a seat. I have read through your draft fieldwork chapter on daytime cooling in three inner-city parks—very methodical work overall. Before we dissect the graphs, remind me what made you pick those three specific parks in the first place?',
+          text: "Come in, Noah, take a seat. I've read through your draft fieldwork chapter on daytime cooling in three inner-city parks—very methodical overall. Remind me what made you pick those three specific parks in the first place?",
         },
         {
           speaker: 'Noah',
-          text: 'Well, at first I thought I ought to choose parks roughly equidistant from the geography building so I could cycle between them quickly. <breath> Actually, when I looked closer at council records, they were not equal distances at all, and pedestrian counts varied wildly too. What really sold me was how sharply they contrasted in tree canopy cover—one is practically open turf, one has scattered plane trees, and the third has dense mature oaks.',
+          text: "What really sold me was how sharply they contrasted in tree canopy cover—one's practically open turf, one has scattered plane trees, and the third has dense mature oaks. At first I'd wondered about choosing parks equidistant from the geography building, though council maps showed distances and visitor numbers varied wildly anyway.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'That makes complete experimental sense; having that clear structural gradient gives your comparisons real teeth. Now, in Section Two you flagged an anomaly with your portable temperature loggers during week two. Did rain get into the battery packs overnight?',
+          text: "That makes complete experimental sense; having a clear structural gradient gives your comparisons real teeth. Now, in Section Two you flagged an anomaly with your portable temperature loggers in week two. Did cold rain drain the batteries overnight?",
         },
         {
           speaker: 'Noah',
-          text: 'Surprisingly no—the waterproof housings stayed bone dry, and thankfully none of the park runners knocked the tripods over either. <breath> The headache was solar exposure around twelve-thirty: two of my loggers sat under patchy birch branches, so one caught direct sunbeams while the other sat in deep leaf shadow, skewing their midday readings by nearly two degrees.',
+          text: "Surprisingly no—the waterproof housings stayed bone dry, and thankfully no park runners bumped the tripods either. The headache was solar exposure around midday: two loggers sat under patchy birch branches, so one caught direct sunbeams while the other sat in deep leaf shadow, skewing readings by nearly two degrees.",
         },
         {
           speaker: 'Dr Patel',
-          text: '|Mhm| micro-shading always catches field researchers off guard on clear summer days. Still, look at Figure Four—that sudden jump in relative humidity at three p.m. across the central square was genuinely striking. Could a passing drizzle shower explain it?',
+          text: "Micro-shading always catches field researchers off guard on clear summer days. Still, look at Figure Four—that sudden three-p.m. jump in relative humidity across the central square was striking. Could passing afternoon drizzle explain it?",
         },
         {
           speaker: 'Noah',
-          text: 'That was my first hunch too, until I checked the airport met log—not a drop of rain fell within twenty miles. And hot tarmac radiates dry heat, which actually lowers relative humidity.',
+          text: "That was my first hunch too, until the airport met log showed zero rain within twenty miles. Then I realised the gardeners switch on that big ornamental fountain at half past two—standing downwind, cool mist drifted straight over my tripod. And hot paving actually radiates dry heat, which lowers relative humidity rather than raising it.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Wait—did the municipal gardeners switch on that large ornamental fountain in the middle of the square at half past two?',
-        },
-        {
-          speaker: 'Noah',
-          text: 'Yes! Once I stood downwind of the spray basin, the breeze carried cool mist straight over my tripod. Evaporation from the fountain explains the whole afternoon peak.',
+          text: 'Exactly—evaporation from the fountain accounts for the whole afternoon spike.',
         },
       ],
     },
@@ -426,27 +422,27 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Patel',
-          text: 'Make sure you note that fountain schedule explicitly in your site log—it turns a puzzling outlier into an insightful observation. Now, you wrote in your email that you were tempted to download commercial satellite thermal maps to overlay onto your park diagrams. Honestly, I would steer clear of them.',
+          text: "Make sure you note that fountain schedule explicitly in your site log—it turns a puzzling outlier into a neat observation. Now, you mentioned downloading commercial satellite thermal maps to overlay onto your park diagrams. Honestly, I'd steer clear of them: each thermal pixel on open-access Landsat tiles measures roughly thirty by thirty metres, and your smallest pocket park is barely forty metres wide, so one pixel blurs pavement, benches, and lawn together.",
         },
         {
           speaker: 'Noah',
-          text: 'Really? Is the university licence expired, or were there too many clouds during my July survey week?',
+          text: "Oh, I'd assumed maybe the university software licence had expired or July had too much cloud cover!",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Neither—we have full campus access and the July skies were spotless. The catch is spatial resolution. Each thermal pixel on open-access Landsat tiles measures roughly thirty by thirty metres, and your smallest pocket park is barely forty metres wide! One pixel blurs pavement, benches, and lawn together.',
+          text: "No, we've got full campus access and July skies were spotless—it's purely that coarse pixel resolution.",
         },
         {
           speaker: 'Noah',
-          text: 'Right, |yeah| that would completely smudge out the canopy differences I spent six weeks measuring on foot. Good thing I checked before building the maps. That leaves me deciding what to put front and centre in Friday’s ten-minute seminar slides.',
+          text: "Right, that'd completely smudge out the canopy differences I spent six weeks measuring on foot. That leaves me deciding what to highlight in Friday's ten-minute seminar.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'You have quite a bit of material—transcripts from the park maintenance staff, ten-year city climate tables, plus your paired transect logs.',
+          text: "You've got quite a bit—interviews with park gardeners, your paired transect logs, plus historic ten-year city climate tables.",
         },
         {
           speaker: 'Noah',
-          text: 'If I only get ten minutes, quoting the gardeners might feel anecdotal, and the ten-year averages are easy to stick on a reference handout. <breath> What listeners really remember is seeing hour-by-hour temperature gaps between shaded and unshaded footpaths side by side.',
+          text: "Quoting the gardeners might feel anecdotal in a short slot. What'll really stick with listeners is seeing the hour-by-hour temperature gaps between shaded and sunlit footpaths side by side—I can always leave the ten-year averages on a printed handout.",
         },
         {
           speaker: 'Dr Patel',
@@ -479,39 +475,39 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Patel',
-          text: 'Let us walk rapidly through the remaining edits for your written dissertation before submission next month. Starting with your literature review—you traced urban park design all the way back to nineteenth-century industrial London.',
+          text: "Let's walk rapidly through the remaining edits for your dissertation before submission next month. Starting with the literature review—you traced urban park design all the way back to nineteenth-century industrial London.",
         },
         {
           speaker: 'Noah',
-          text: 'Too far back? I worried eight pages on Victorian squares felt a bit bloated before getting to modern sensors.',
+          text: 'Too far back? I worried eight pages on Victorian squares felt bloated before getting to modern sensors.',
         },
         {
           speaker: 'Dr Patel',
-          text: 'Precisely. Keep one punchy paragraph on Victorian context, trim the rest of the historical background right down, and give those words to recent cooling studies instead. What about your equipment setup chapter?',
+          text: "Precisely. Keep one punchy paragraph on Victorian context, cut the rest right down, and give those words to recent cooling studies instead. What about your equipment setup chapter?",
         },
         {
           speaker: 'Noah',
-          text: 'I listed the logger model and battery voltage, though I realised last night I never explained how I cross-checked all six sensors in the lab cold-room before going outdoors.',
+          text: "I listed the logger model and battery voltage, though I realised last night I never explained how I cross-checked all six sensors in the lab cold-room before going outdoors.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Add a step-by-step paragraph explaining those calibration checks—examiners look straight for baseline accuracy before trusting field numbers. Do you think you need extra night-time measurements as well?',
+          text: "Definitely write out those baseline accuracy checks step by step so examiners trust your field readings. Do you think you need extra night-time measurements as well?",
         },
         {
           speaker: 'Noah',
-          text: 'My ethics permit only covered daylight park opening hours, so night data is off the table anyway.',
+          text: "My ethics permit only covered daylight park hours, so night data's off the table anyway.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Fair enough—leave night readings out and just clarify the calibration method. Now let us glance at your results graphs. The line plots look tidy, though readers cannot tell how widely individual readings scattered around each hourly mean.',
+          text: "Fair enough—skip night readings and tighten that lab-check procedure. Now glancing at your results graphs: the lines look tidy, though readers can't see how widely individual values spread around each hourly mean.",
         },
         {
           speaker: 'Noah',
-          text: 'Easy fix—I can regenerate the charts with vertical error bars showing standard deviation for each hour.',
+          text: "Easy fix—I'll regenerate the plots with vertical standard-deviation bars on every hour.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Yes, error-bar charts will make your statistical claims look far more rigorous.',
+          text: "Yes, that'll make your statistical claims look far more solid.",
         },
       ],
     },
@@ -524,31 +520,31 @@ export const VARIANT_3_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Patel',
-          text: 'Moving down to pages eighteen through twenty-three: you pasted four massive spreadsheets of raw hourly readings straight into the middle of the main discussion.',
+          text: 'Moving down to pages eighteen through twenty-three: you pasted four huge spreadsheets of raw hourly readings straight into the middle of your main discussion.',
         },
         {
           speaker: 'Noah',
-          text: 'I wanted to prove I had not cherry-picked values, <breath> though honestly it breaks up the prose terribly, doesn’t it? Should I delete the raw tables altogether?',
+          text: "I wanted to prove I hadn't cherry-picked values, though honestly it breaks up the prose terribly, doesn't it? Should I delete them?",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Definitely do not delete your primary evidence! Simply shift those long raw tables into an appendix at the back, and keep one crisp summary table inside the chapter. What about street traffic counts—do we need to go back and re-tally passing cars?',
+          text: "Definitely don't delete primary evidence! Shift those long spreadsheets to the back of the thesis and leave one crisp summary table inside the chapter. What about street traffic counts—worth going back to re-tally cars?",
         },
         {
           speaker: 'Noah',
-          text: 'Traffic volumes did not correlate at all with morning canopy temperatures, so recounting cars feels pointless.',
+          text: "Traffic volumes didn't correlate at all with morning canopy temperatures, so recounting cars feels pointless.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Agreed. That brings us to your conclusion. At present it wraps up in half a page by simply repeating your numbers. City planners reading your dissertation want concrete takeaways on tree species and bench spacing.',
+          text: "Agreed. That brings us to your conclusion. Right now it wraps up in half a page by repeating your numbers, whereas city planners reading it want concrete advice on tree species and bench spacing.",
         },
         {
           speaker: 'Noah',
-          text: 'Right, so instead of merely restating statistics, I will build out practical planning recommendations for council landscape architects.',
+          text: "Right, so instead of restating statistics, I'll flesh out practical design guidance for council landscape architects.",
         },
         {
           speaker: 'Dr Patel',
-          text: 'Expand those planning recommendations thoroughly and you will have a first-class thesis.',
+          text: "Do that thoroughly and you'll have a first-class thesis.",
         },
       ],
     },
@@ -749,39 +745,39 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Tom',
-          text: 'Oh, hi Hannah! <breath> I tasted some of your heritage tomatoes at a neighbour’s barbecue on Sunday and they told me you deliver weekly veg boxes straight to the door. Could I sign up?',
+          text: "Oh, hi Hannah! I tasted some of your heritage tomatoes at a neighbour's barbecue on Sunday and they told me you deliver weekly veg boxes straight to the door. Could I sign up?",
         },
         {
           speaker: 'Hannah',
-          text: 'We certainly do—that is lovely to hear! Let me open a new customer order sheet for you. First, could I take your full name, please?',
+          text: "We certainly do—that's lovely to hear! Let me open a new customer order sheet for you. Could I take your full name first?",
         },
         {
           speaker: 'Tom',
-          text: 'Sure, it is Tom Fletcher. That is F-L-E-T-C-H-E-R.',
+          text: "Sure, it's Tom Fletcher—that's F-L-E-T-C-H-E-R.",
         },
         {
           speaker: 'Hannah',
-          text: 'Tom Fletcher, F-L-E-T-C-H-E-R. Nice and straightforward. And where would we be delivering the box to?',
+          text: 'Tom Fletcher, nice and straightforward. And where would we be delivering the box to?',
         },
         {
           speaker: 'Tom',
-          text: 'I am at 19 Hawthorn Close—near the old mill pond on the north side of town.',
+          text: "I'm at 19 Hawthorn Close—near the old mill pond on the north side of town.",
         },
         {
           speaker: 'Hannah',
-          text: '19 Hawthorn Close. Quick check on the spelling: does your street sign have an E on the end of Hawthorn, or no E?',
+          text: '19 Hawthorn Close. Quick check on the spelling: does your street sign end with the letter E, or no E?',
         },
         {
           speaker: 'Tom',
-          text: 'Wait, let me picture the road sign at the corner... |yeah| no E at the end. It is H-A-W-T-H-O-R-N, Hawthorn Close.',
+          text: "Wait, let me picture the road sign at the corner—yeah, no E at the end. It's H-A-W-T-H-O-R-N.",
         },
         {
           speaker: 'Hannah',
-          text: 'H-A-W-T-H-O-R-N, lovely. And what is your postcode, Tom?',
+          text: "Lovely. And what's your postcode, Tom?",
         },
         {
           speaker: 'Tom',
-          text: 'It is B-A-1-2, 6-N-R.',
+          text: "It's B-A-1-2, 6-N-R.",
         },
         {
           speaker: 'Hannah',
@@ -789,11 +785,11 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Tom',
-          text: 'No, N for November—6-N-R, B-A-1-2 6-N-R.',
+          text: 'No, N for November—6-N-R, B-A-1-2, 6-N-R.',
         },
         {
           speaker: 'Hannah',
-          text: 'Thank goodness I checked—B-A-1-2 6-N-R is right on our main local route.',
+          text: "Thank goodness I checked—that's right on our main local route.",
         },
       ],
     },
@@ -806,19 +802,19 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Hannah',
-          text: 'Now, we pack three sizes of seasonal vegetable box each week. The small box has six varieties for solo cooks, the medium box carries nine seasonal crops ideal for couples or small families, and the large family crate weighs roughly ten kilos.',
+          text: 'Now, we pack three sizes of seasonal vegetable box each week: the small box with six varieties for solo cooks, the medium box carrying nine crops ideal for couples or small families, and the large family crate weighing roughly ten kilos.',
         },
         {
           speaker: 'Tom',
-          text: 'There are three of us in the house—my wife, myself, and our toddler. At first I wondered about the large crate, <breath> though ten kilos sounds like we might end up wasting greens if we eat out twice a week. Let us try the medium box to start with.',
+          text: "There're three of us—my wife, myself, and our toddler. Let's start with the medium box; ten kilos in the large crate sounds like we'd waste greens if we eat out twice a week.",
         },
         {
           speaker: 'Hannah',
-          text: 'You can always bump it up later on your account if needed, so medium is a very sensible place to begin. Normally the medium box is twenty-eight pounds a week including delivery, <breath> however because you live inside our zero-emission van zone under four miles from the farm, you get our local discount—bringing the weekly cost down to twenty-four pounds.',
+          text: "You can always bump it up later on your account if needed, so that's very sensible. Normally it's twenty-eight pounds a week including delivery, though because you're inside our zero-emission van zone under four miles from the farm, our local discount brings it down to twenty-four pounds.",
         },
         {
           speaker: 'Tom',
-          text: 'Twenty-four pounds including delivery? That is actually less than we spend at the supermarket! Sign me up for that.',
+          text: "Twenty-four pounds including delivery? That's actually less than we spend at the supermarket! Sign me up.",
         },
       ],
     },
@@ -847,15 +843,15 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Hannah',
-          text: 'Great! Let me check which van run covers B-A-1-2. Our vans go south toward the abbey on Wednesdays, <breath> and they do the north-side mill-pond loop—including Hawthorn Close—every Thursday between eight and eleven in the morning.',
+          text: 'Great! Let me check which van run covers B-A-1-2. Our vans do the north-side mill-pond loop—including Hawthorn Close—every Thursday between eight and eleven in the morning, and head south toward the abbey on Wednesdays.',
         },
         {
           speaker: 'Tom',
-          text: 'Thursday morning works brilliantly; I work from home on Thursdays anyway. Oh—can we request not to get a particular vegetable? Neither my wife nor I can stand mushrooms, no matter how fresh they are.',
+          text: "Thursday morning works brilliantly; I work from home then anyway. Oh—can we request not to get a particular vegetable? Neither my wife nor I can stand mushrooms, no matter how fresh they are.",
         },
         {
           speaker: 'Hannah',
-          text: 'No problem at all! Every customer gets two permanent dislike slots. I will mark down mushrooms as permanently excluded, and our packers will swap them out automatically for extra carrots or sweetcorn.',
+          text: "No problem at all! Every customer gets two permanent dislike slots. I'll mark those down as excluded, and our packers will swap them automatically for extra carrots or sweetcorn.",
         },
         {
           speaker: 'Tom',
@@ -863,11 +859,11 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Hannah',
-          text: 'We only bake sourdough on Saturday market mornings now, and our bees are resting until spring so honey is sold out. What we do have fresh every morning from our pasture hens is free-range eggs—half a dozen costs two pounds fifty.',
+          text: "We only bake sourdough on Saturday market mornings now, and our bees are resting until spring so honey's sold out. What we do have fresh every morning from our pasture hens is free-range eggs—half a dozen for two pounds fifty.",
         },
         {
           speaker: 'Tom',
-          text: 'Ooh, yes please! Add one box of fresh eggs every week—our little one eats them nearly every morning.',
+          text: "Ooh, yes please! Add a box every week—our little one eats them nearly every morning.",
         },
       ],
     },
@@ -880,23 +876,23 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Hannah',
-          text: 'One box of eggs added. Now, if you happen to be on a video call when our driver knocks on Thursday morning, where is the safest sheltered spot to leave your crate?',
+          text: "Added! Now, if you happen to be on a video call when our driver knocks on Thursday morning, where's the safest sheltered spot to leave your crate?",
         },
         {
           speaker: 'Tom',
-          text: 'Please tell the driver not to leave it by the back garden gate—our neighbour’s dog sometimes pokes his nose under there. <breath> Right at the front of the cottage we have a covered wooden porch—if they pop the crate inside the wooden porch behind the latch, it stays completely dry.',
+          text: "Right at the front of the cottage we've got a covered wooden porch—if they pop the crate inside behind the latch, it stays completely dry. Please ask them not to leave it by the back garden gate, because our neighbour's dog pokes his nose under there.",
         },
         {
           speaker: 'Hannah',
-          text: 'Inside the wooden porch, noted clearly on the driver sheet. Finally, how would you like to pay for your weekly orders? We accept monthly card billing or direct debit from your bank account—though we no longer take cash on the doorstep.',
+          text: "Noted clearly on the driver sheet. Finally, how would you like to pay for your weekly orders? We accept direct debit from your bank account or monthly card billing, though we no longer take cash on the doorstep.",
         },
         {
           speaker: 'Tom',
-          text: 'Direct debit is easiest so I never have to remember card expiry dates.',
+          text: "Direct debit's easiest so I never have to remember card expiry dates.",
         },
         {
           speaker: 'Hannah',
-          text: 'Direct debit it is. I will email your mandate link this afternoon, and your very first box arrives next Thursday!',
+          text: "Perfect—I'll email your mandate link this afternoon, and your first box arrives next Thursday!",
         },
       ],
     },
@@ -935,11 +931,11 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       label: 'Part 2 monologue — Garden briefing & rules (Q11–14)',
       speaker: V4_GUIDE,
       text:
-        'Good morning, ladies and gentlemen, and welcome to Kewfield Botanical Gardens! My name is Eleanor, one of the senior horticulturists here, and I am delighted to see so many sunshine visitors today. Before you wander onto the trails, please take note of four updates for your visit. ' +
-        'First, if you have walked past the grand ironwork arch of our nineteenth-century Victorian Palm House this morning, you will have noticed scaffolding surrounding the central dome. Fortunately, our heritage biomass heating pipes held steady all winter and the drainage channels kept floodwater well clear of the tree roots; however, severe January gales blew loose branches onto the skylight and cracked several high curved roof panes. For visitor safety, the Palm House interior remains closed while specialist glaziers complete repairs. ' +
-        'Second, a quick tip for flower enthusiasts: if the Alpine Rockery is high on your list, try to head up there before noon. Not because of bus crowds—actually most tour coaches arrive closer to lunchtime—and our mist sprayers operate automatically all day regardless of the clock. The real reason is botanical: dozens of our high-altitude mountain daisies and crocuses open fully in crisp morning light, yet fold their delicate petals shut once midday warmth builds up on the limestone slopes. ' +
-        'Third, photographers are warmly encouraged to bring handheld cameras across the Rose Terrace and Sculpture Meadow, though we ask for strict cooperation inside the tropical Butterfly House. Because narrow wooden walkways twist past nectar feeders, freestanding camera tripods are strictly prohibited inside the Butterfly House—they create tripping hazards and startle resting butterflies. Folding stools and tripods may be left free of charge with the attendant outside the curtain. ' +
-        'Finally, if you would like to hear stories behind our rarest specimens, do join our free afternoon guided tour. In spring those walks set off at one-forty-five, and last summer we ran a three-o’clock group, but this autumn our afternoon tour departs outside the Ticket Pavilion at two-fifteen sharp—lasting roughly fifty minutes.',
+        "Good morning, ladies and gentlemen, and welcome to Kewfield Botanical Gardens! My name's Eleanor, one of the senior horticulturists here, and I'm delighted to see so many visitors out in the sunshine today. Before you wander onto the trails, please take note of four updates. " +
+        "If you walked past the grand ironwork arch of our Victorian Palm House this morning, you'll have noticed scaffolding around the dome. Our heritage biomass heating pipes held steady all winter, though severe January gales blew loose branches onto the skylight and cracked several high curved roof panes, so the interior stays closed while specialist glaziers finish repairs—and thankfully our drainage channels kept floodwater well clear of the stone floor. " +
+        "Next, a quick tip for flower enthusiasts: if the Alpine Rockery is on your list, try to head up there before noon. Dozens of our high-altitude mountain daisies and crocuses open fully in crisp morning light, then fold their delicate petals shut once afternoon warmth builds on the limestone slopes. Most tour coaches don't actually arrive until lunchtime, and our overhead mist sprayers run automatically all day regardless of the clock. " +
+        "For photographers, handheld cameras are warmly encouraged across the Rose Terrace, though freestanding camera tripods are strictly banned inside the tropical Butterfly House—narrow wooden walkways twist past nectar feeders, and tripods create tripping hazards and startle resting butterflies. You're welcome to use tripods out across the Sculpture Meadow, or leave them free of charge with the attendant outside the butterfly curtain. " +
+        "Finally, if you'd like to hear stories behind our rarest specimens, join our free afternoon guided tour. In spring those walks set off at one-forty-five, and last summer we ran a three-o'clock group, but this autumn our tour departs outside the Ticket Pavilion at two-fifteen sharp—lasting roughly fifty minutes.",
     },
     { id: 'v4-p2-mid-gap', kind: 'silence', seconds: 3, label: 'Mid-part transition', part: 'Part 2' },
     {
@@ -1021,27 +1017,35 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Priya',
-          text: '|Yeah| actually—I expected most households to rely heavily on paid language apps or complain that one parent barely got time to speak their native tongue. Instead, parents spoke both languages naturally at home and barely touched screens. <breath> What genuinely surprised me was how many mothers and fathers still worried that hearing two languages early on would delay their child’s basic vocabulary, even though linguists disproved that myth decades ago.',
+          text: "Yeah, actually—what really caught me off guard was how many mothers and fathers still worried that hearing two languages early on would delay their child's vocabulary, even though linguists disproved that myth decades ago.",
         },
         {
           speaker: 'Liam',
-          text: 'Right, that anxiety kept popping up in my transcripts too—worth highlighting in our introduction! At least our nursery sessions went much more smoothly than expected. That picture-card story-retelling task worked brilliantly with the four-year-olds.',
+          text: "Right, that anxiety kept popping up in mine too! Didn't you also expect households to lean heavily on paid phone apps, or rarely mix both languages at home?",
         },
         {
           speaker: 'Priya',
-          text: 'It really did! Was it just because each session took less than five minutes?',
+          text: "I did, yeah, yet parents barely touched screens and switched comfortably between both languages at home. At least our nursery sessions went much more smoothly than expected—that picture-card story-retelling task worked brilliantly with the four-year-olds!",
         },
         {
           speaker: 'Liam',
-          text: 'Short timing helped keep them focused, <breath> though honestly the magic ingredient was the bright illustrated story cards—because the children did not see any printed letters, it wiped out early reading anxiety, so even shy kids chatted happily in both languages.',
+          text: "It did. Keeping each run under five minutes helped hold their focus, though the real secret was those bright illustrated story cards—without any printed text on the page, it wiped out reading pressure, so even shy kids chatted happily in both languages. And since we tested them individually, nobody was copying older partners either.",
         },
         {
           speaker: 'Priya',
-          text: 'True—compare that to our word-switching game during Tuesday’s pilot! Remember how three recordings turned out almost unusable?',
+          text: "Compare that to our word-switching game during Tuesday's pilot! Remember how three recordings turned out almost unusable?",
         },
         {
           speaker: 'Liam',
-          text: 'Don’t remind me! At first I blamed the tablet touchscreens freezing, or thought our battery packs were dying mid-game. When we played back the audio waveforms, though, the real culprit was loud lunchtime chatter echoing straight down the nursery corridor—it buried the exact start of each child’s voice so we lost all our millisecond response timings.',
+          text: "Don't remind me! Loud lunchtime chatter echoing down the nursery corridor buried the exact start of each child's voice, so we lost all our millisecond response timings.",
+        },
+        {
+          speaker: 'Priya',
+          text: "Oh, I'd thought the tablet touchscreens froze mid-session or the microphones ran out of battery!",
+        },
+        {
+          speaker: 'Liam',
+          text: 'Nope, tablets and mics behaved fine—purely corridor noise.',
         },
       ],
     },
@@ -1054,27 +1058,27 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Priya',
-          text: 'Speaking of sample design, did you read Dr Chen’s margin comments on our draft proposal?',
+          text: "Speaking of sample design, did you read Dr Chen's margin comments on our draft proposal?",
         },
         {
           speaker: 'Liam',
-          text: 'I did. She suggested doubling our sample size if grant money stretches, which makes sense statistically, and sticking with preschoolers rather than switching to older teenagers. <breath> Where I strongly disagreed, though, was her idea to drop our rural village nursery group just to save two hours of driving.',
+          text: "I did. She suggested doubling our sample size if grant money stretches, which makes sense statistically, and sticking with preschoolers rather than testing older teenagers. Where I strongly disagreed, though, was her idea to drop our rural village nursery group just to save two hours of driving.",
         },
         {
           speaker: 'Priya',
-          text: 'Same! If we cut the rural nurseries out, our entire dataset reflects only affluent city suburbs—we would lose all socio-economic balance. Let us politely defend keeping the rural cohort at tomorrow’s supervision.',
+          text: "Same! If we cut the rural nurseries out, our entire dataset reflects only affluent city suburbs—we'd lose all socio-economic balance. Let's politely defend keeping the rural cohort tomorrow.",
         },
         {
           speaker: 'Liam',
-          text: 'Deal. On a brighter note, have you plotted the scores from our shape-versus-colour card-sorting puzzle yet? I assumed bilingual and monolingual children would score identically, or maybe monolingual kids would remember slightly more animal nouns.',
+          text: "Deal. On a brighter note, have you plotted the scores from our shape-versus-colour card-sorting puzzle yet? I assumed monolingual kids might recall slightly more animal nouns.",
         },
         {
           speaker: 'Priya',
-          text: 'Actually, noun memory was dead level across both groups—and afternoon tiredness pulled everyone’s speed down equally. What jumped off the spreadsheet was rule switching: the moment we flipped the sorting rule from colour to shape halfway through the deck, the bilingual four-year-olds adapted markedly faster with half as many sticky mistakes.',
+          text: "Actually, noun memory was dead level across both groups. What jumped off the spreadsheet was rule switching: the moment we flipped the sorting rule from colour to shape halfway through the deck, the bilingual four-year-olds adapted noticeably faster with half as many sticky mistakes—even though afternoon tiredness slowed everyone down equally.",
         },
         {
           speaker: 'Liam',
-          text: 'Executive attention control right in action! Dr Chen is going to love that chart.',
+          text: "Executive attention control right in action! Dr Chen's going to love that chart.",
         },
       ],
     },
@@ -1103,31 +1107,31 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Priya',
-          text: 'Right, let us lock down the practical method for each remaining stage before our ethics form goes in on Friday. First, recruiting enough four-year-olds across both city and rural districts—do we go through the local speech therapy clinic for referrals?',
+          text: "Right, let's lock down the practical approach for each stage before our ethics form goes in on Friday. First, finding enough four-year-olds across city and rural districts—do we ask the speech therapy clinic for referrals?",
         },
         {
           speaker: 'Liam',
-          text: 'Wait—speech clinic families already suspect language difficulties, which would bias a general population sample! Instead, the education office publishes public municipal nursery lists, so we can email headteachers randomly across twelve nurseries.',
+          text: "Wait—speech clinic families already suspect language difficulties, which would bias a general sample! The council education office publishes open directories of local preschools, so we can email headteachers randomly across twelve nurseries.",
         },
         {
           speaker: 'Priya',
-          text: 'Smart—municipal nursery lists avoid selection bias completely. Second, fixing that corridor audio interference before we collect our main batch of recordings.',
+          text: "Smart, that avoids selection bias completely. Second, sorting out that corridor echo before our main recording batch.",
         },
         {
           speaker: 'Liam',
-          text: 'Rather than hauling heavy sound booths into school corridors, I spoke to the psychology lab technician yesterday—we can borrow six pairs of padded noise-cancelling headsets with directional boom mics free of charge.',
+          text: "Rather than hauling sound booths into school hallways, I checked with the psychology lab technician yesterday—we can borrow six pairs of padded headsets with noise-cancelling boom mics free of charge.",
         },
         {
           speaker: 'Priya',
-          text: 'Borrowing noise-cancelling headsets solves the corridor echo instantly. Now, once those recordings come back, how should we mark every spot where a child switches languages mid-sentence—should we slow playback speed manually and just underline words in black ink?',
+          text: "That solves the corridor chatter instantly. Now, once those recordings come back, how should we flag every spot where a child switches languages mid-sentence—slow the audio down manually and underline words in black ink?",
         },
         {
           speaker: 'Liam',
-          text: 'Black ink gets impossible to scan visually when a story switches tongues twelve times a minute! In ELAN we can colour-code transcripts by language—say blue for English and green for Spanish or Urdu—so switch frequency leaps straight off the page.',
+          text: "Black ink's impossible to scan when a story flips tongues twelve times a minute! In ELAN we can highlight English in blue and Spanish or Urdu in green so every switch leaps right off the page.",
         },
         {
           speaker: 'Priya',
-          text: 'Colour-coding transcripts by language will save us hours during data review.',
+          text: "That'll save us hours during analysis.",
         },
       ],
     },
@@ -1144,19 +1148,19 @@ export const VARIANT_4_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Priya',
-          text: '|Yeah| ticking “bilingual” on a gate form tells us very little. Let us send a brief five-minute parent follow-up form asking specifically about bedtime stories, grandparents, and weekend routines.',
+          text: 'Yeah, ticking "bilingual" on a gate form tells us very little. Let\'s email parents a short five-minute follow-up questionnaire asking about bedtime stories, grandparents, and weekend routines.',
         },
         {
           speaker: 'Liam',
-          text: 'Perfect—a short follow-up questionnaire covers exposure neatly. Finally, what should we do with our final dataset cleaning? Remember three children from Tuesday’s pilot had to leave halfway through for snack time, leaving half-empty score sheets.',
+          text: "Perfect. Finally, what should we do when cleaning the final dataset? Remember three children from Tuesday's pilot had to leave halfway through for snack time, leaving half-empty score sheets.",
         },
         {
           speaker: 'Priya',
-          text: 'Never guess missing scores or average them in! Our pre-registration protocol says we strictly exclude incomplete pilot trials from the statistical spreadsheet and simply note the reason in a footnote.',
+          text: "Never guess missing scores or average them in! Our pre-registration rules say we strictly drop any unfinished pilot sessions from the spreadsheet and note the reason in a footnote.",
         },
         {
           speaker: 'Liam',
-          text: 'Agreed—drop the incomplete pilot trials cleanly. Let us write up the checklist tonight.',
+          text: "Agreed. Let's write up the checklist tonight.",
         },
       ],
     },

@@ -101,7 +101,7 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Martin',
-          text: 'Hello Claire. <breath> My name is Martin—I am calling to update a corporate workshop booking we made back in August for next month.',
+          text: "Hello Claire. My name's Martin—I'm calling to update a corporate workshop booking we made back in August for next month.",
         },
         {
           speaker: 'Claire',
@@ -109,27 +109,27 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Martin',
-          text: 'Sure, it is Kowalski—spelt K-O-W-A-L-S-K-I.',
+          text: "Sure, it's Kowalski—spelt K-O-W-A-L-S-K-I.",
         },
         {
           speaker: 'Claire',
-          text: 'K-O-W-A-L-S-K-I. Got it. And which organisation is the booking under?',
+          text: "Got it. And which organisation is the booking under?",
         },
         {
           speaker: 'Martin',
-          text: 'We rebranded slightly from Westgate Logistics last spring, so this invoice should say Northbridge Partners—all one word for Northbridge, N-O-R-T-H-B-R-I-D-G-E.',
+          text: "This invoice should say Northbridge Partners—all one word for Northbridge, N-O-R-T-H-B-R-I-D-G-E. We rebranded from Westgate Logistics last spring.",
         },
         {
           speaker: 'Claire',
-          text: 'Northbridge Partners, let me check... yes, here it is! Could you confirm your six-character booking reference just for security before we alter any dates?',
+          text: "Northbridge Partners, let me check... yes, here it is! Could you confirm your booking reference for security before we alter any dates?",
         },
         {
           speaker: 'Martin',
-          text: 'Let me open the confirmation PDF on my laptop... right, last year’s booking was H-B-3-1-2, |yeah| <breath> and this autumn’s reference code is H-B-4-0-9.',
+          text: "Let me open the confirmation PDF on my laptop... right, last year's booking was H-B-3-1-2, and this autumn's reference code is H-B-4-0-9.",
         },
         {
           speaker: 'Claire',
-          text: 'H-B-4-0-9. Thank you—that matches our October schedule.',
+          text: 'Thank you—that matches our October schedule.',
         },
       ],
     },
@@ -146,11 +146,11 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Martin',
-          text: 'Our regional directors’ flight got pushed back by twenty-four hours, <breath> so instead of arriving on the sixteenth, we now need everyone checking in on Thursday the seventeenth of October for two nights.',
+          text: "Our regional directors' flight got pushed back by twenty-four hours, so we now need everyone checking in on Thursday the seventeenth of October for two nights instead.",
         },
         {
           speaker: 'Claire',
-          text: 'Let me check room availability for the seventeenth and eighteenth of October... yes, we have twenty-two sea-view rooms free on both nights. Good news on pricing as well: because October falls outside our summer peak, we can honour your negotiated corporate room rate.',
+          text: "Let me check availability for the seventeenth and eighteenth... yes, we've got twenty-two sea-view rooms free on both nights. Good news on pricing too: because October's outside our summer peak, we can honour your negotiated corporate rate.",
         },
         {
           speaker: 'Martin',
@@ -158,11 +158,11 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Claire',
-          text: 'No, hundred and thirty is our walk-in rate without breakfast. Your signed corporate agreement locks the rate at one hundred and fifteen pounds per night, including buffet breakfast and Wi-Fi.',
+          text: "No, that's our walk-in rate without breakfast. Your signed corporate agreement locks the rate at one hundred and fifteen pounds per night, including buffet breakfast and Wi-Fi.",
         },
         {
           speaker: 'Martin',
-          text: 'One hundred and fifteen pounds—even better, thank you.',
+          text: 'Even better, thank you.',
         },
       ],
     },
@@ -191,23 +191,23 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Claire',
-          text: 'Now let us check your daytime meeting room for Friday morning. Originally we placed your group in the Anchor Room on the ground floor, though moving to the seventeenth frees up our brighter upstairs suite overlooking the boats—the Compass Room. Would you prefer to move into the Compass Room?',
+          text: "Now let's check your daytime meeting room for Friday morning. Moving to the seventeenth frees up our brighter upstairs suite overlooking the boats—the Compass Room—whereas originally we'd placed your group downstairs in the Anchor Room. Would you like to upgrade?",
         },
         {
           speaker: 'Martin',
-          text: 'Oh, natural daylight makes a huge difference for a full-day strategy session. Yes, please move us to the Compass Room—C-O-M-P-A-S-S.',
+          text: "Oh, natural daylight makes a huge difference for a full-day strategy session. Yes, please move us upstairs—that's C-O-M-P-A-S-S, right?",
         },
         {
           speaker: 'Claire',
-          text: 'Done. And how should our porters arrange the tables? For twenty-two people, theatre rows work for lectures, or we can set up one long boardroom table, or a U-shape.',
+          text: 'Done. And how should our porters arrange the tables? For twenty-two people we can set up one long boardroom table, theatre rows for lectures, or a U-shape.',
         },
         {
           speaker: 'Martin',
-          text: 'We tried U-shape in Manchester and folks felt too spread out, while theatre seating kills group discussion. Let us go with boardroom style so everyone can spread laptops and papers around one table.',
+          text: "Let's go with boardroom style so everyone can spread laptops and papers around one table. We tried U-shape in Manchester and folks felt too spread out, while theatre seating kills discussion.",
         },
         {
           speaker: 'Claire',
-          text: 'Boardroom layout noted. The Compass Room already comes with a wall screen, flipcharts, and dual speakers. Do you need any extra audio-visual equipment?',
+          text: 'Noted. The suite already comes with a wall screen, flipcharts, and dual speakers. Do you need any extra audio-visual equipment?',
         },
         {
           speaker: 'Martin',
@@ -215,7 +215,7 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Claire',
-          text: 'A wireless microphone—no extra charge, I will reserve one with fresh batteries.',
+          text: "No extra charge, I'll reserve one with fresh batteries.",
         },
       ],
     },
@@ -228,27 +228,27 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Claire',
-          text: 'Turning to catering: morning coffee comes with warm pastries as standard. For the three-o’clock afternoon break, delegates often get sleepy after heavy chocolate biscuits—would you like to swap biscuits for an afternoon snack upgrade?',
+          text: "Turning to catering: morning coffee comes with warm pastries as standard. For the three-o'clock break, delegates often get sleepy after heavy chocolate biscuits—would you like an afternoon snack upgrade?",
         },
         {
           speaker: 'Martin',
-          text: 'Definitely! We have several gluten-free and dairy-free colleagues, so pastries or cakes are tricky. Do you do fresh fruit skewers?',
+          text: "Definitely! We've got several gluten-free and dairy-free colleagues, so pastries or cakes are tricky. Do you do fresh fruit skewers?",
         },
         {
           speaker: 'Claire',
-          text: 'We do! Our kitchen prepares chilled pineapple, melon, and berry fruit skewers—naturally gluten-free and very refreshing. I will add fruit skewers for Friday afternoon.',
+          text: "We do! Our kitchen prepares chilled pineapple, melon, and berry fruit skewers—naturally gluten-free and really refreshing. I'll add those for Friday afternoon.",
         },
         {
           speaker: 'Martin',
-          text: 'Last question: our delegates are arriving together by hired coach from the rail station at noon on Thursday. Can the coach pull up straight outside the main glass lobby?',
+          text: 'Last question: our delegates arrive together by hired coach from the rail station at noon on Thursday. Can the coach pull up outside the main glass lobby?',
         },
         {
           speaker: 'Claire',
-          text: 'Actually, council roadworks have narrowed the front promenade right by the main lobby this month, so large coaches cannot turn round there. Ask your driver to turn down Pier Lane and pull into our wide coach bay outside the east entrance—our porters will meet them there with luggage trolleys.',
+          text: "Actually, council roadworks have narrowed the front promenade this month, so large coaches can't turn round there. Ask your driver to turn down Pier Lane into our wide coach bay outside the east entrance—our porters will meet them there with trolleys.",
         },
         {
           speaker: 'Martin',
-          text: 'Outside the east entrance, got it! Thanks for all your help, Claire.',
+          text: "Brilliant, I'll let the driver know. Thanks for all your help, Claire.",
         },
       ],
     },
@@ -287,11 +287,11 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       label: 'Part 2 monologue — Maritime festival orientation (Q11–14)',
       speaker: V5_ORGANISER,
       text:
-        'Ahoy there, everyone, and a very warm welcome to this year’s Portsmouth Maritime Festival! I am Captain Neil Dawson, festival director, and whether you sailed here or took the morning train, we are thrilled to have you on the quayside today. Let me run through four important programme announcements before the brass band strikes up. ' +
-        'First, our centrepiece Tall Ship Gathering looks extra special this weekend. Although the harbour channel remains the exact same depth as last summer and coastal aviation restrictions prevented any vintage seaplanes from landing in the bay this year, we have arranged something visitors have never experienced here before: for the very first time, three historic nineteenth-century wooden vessels will keep their lantern-lit rigging open for guided evening tours right until ten p.m. ' +
-        'Second, families with curious youngsters will not want to miss our traditional sailors’ rope-knotting workshop running every hour on the hour. There is no £3 materials fee this year thanks to our port sponsor, and you do not need to reserve a slot on the festival smartphone app—simply walk right up. However, because heavy hemp ropes and brass marlinespikes require careful supervision, children under twelve taking part must attend together with an adult throughout the session. ' +
-        'Third, let us keep one weather eye on the horizon. Forecast showers may drift in off the Solent around two o’clock. Should heavy rain develop this afternoon, the live sea-shanty choirs will still perform every scheduled song, simply relocating indoors from the quayside into the dry, acoustic-friendly Covered Rope Shed. Please note that the Old Customs Hall is hosting an invitation-only exhibition, and the Harbour Gate marquee is reserved strictly for first aid. ' +
-        'Finally, a quick safety rule before stepping onto the gangplanks of our heritage sailing ships. Small digital cameras and metal reusable water bottles are warmly welcomed on board—just hold them securely on steep ladders—but large wheeled pushchairs are strictly banned on all historic timber decks because narrow companionways must stay unobstructed in an emergency. Free buggy parking is supervised right beside the gangplank.',
+        "Ahoy there, everyone, and a very warm welcome to this year's Portsmouth Maritime Festival! I'm Captain Neil Dawson, festival director, and whether you sailed here or took the morning train, we're thrilled to have you on the quayside today. Let me run through four quick programme announcements before the brass band strikes up. " +
+        "Our centrepiece Tall Ship Gathering looks extra special this weekend. Although the harbour channel stays the exact same depth as last summer, we've arranged something visitors have never experienced here before: for the very first time, three historic nineteenth-century wooden vessels are keeping their lantern-lit rigging open for guided evening tours right until ten p.m. Sadly, coastal aviation restrictions prevented any vintage seaplanes from landing in the bay this year. " +
+        "Families with curious youngsters won't want to miss our traditional sailors' rope-knotting workshop running every hour on the hour. Because heavy hemp ropes and brass marlinespikes need careful supervision, children under twelve taking part must attend together with an adult throughout the session. There's no three-pound materials fee this year thanks to our port sponsor, and you don't need to reserve a slot on the festival app—just walk right up. " +
+        "Let's keep one weather eye on the horizon too, as showers may drift in off the Solent around two o'clock. Should heavy rain develop this afternoon, the live sea-shanty choirs will relocate indoors from the quayside into the dry, acoustic-friendly Covered Rope Shed. Please note that the Old Customs Hall is hosting an invitation-only exhibition, and the Harbour Gate marquee is reserved strictly for first aid. " +
+        "Finally, a quick safety rule before stepping onto the gangplanks of our heritage ships. Small digital cameras are warmly welcomed on board, though large wheeled pushchairs are strictly banned on all historic timber decks because narrow companionways must stay unobstructed in an emergency—free buggy parking is supervised beside the gangplank. Reusable metal water bottles are fine too, just hold them securely on steep ladders.",
     },
     { id: 'v5-p2-mid-gap', kind: 'silence', seconds: 3, label: 'Mid-part transition', part: 'Part 2' },
     {
@@ -369,27 +369,27 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Maya',
-          text: 'Sam, look at the mechanical tensile numbers from Batch Twelve—finally above forty megapascals! Makes me so glad we ditched maize starch back in November and switched to coastal brown kelp.',
+          text: "Sam, look at the tensile numbers from Batch Twelve—finally above forty megapascals! Makes me so glad we ditched maize starch back in November and switched to coastal brown kelp.",
         },
         {
           speaker: 'Sam',
-          text: '|Yeah| totally. Though to be honest, maize films actually tolerate slightly higher oven temperatures, and our raw food-grade cornflour supplier had kept prices pretty flat. What tipped me over to brown kelp was the upstream agriculture footprint—wild and farmed kelp grows rapidly in the ocean without consuming a single litre of freshwater irrigation or scarce farmland.',
+          text: "Yeah, totally. What tipped me over to brown kelp was the upstream agriculture footprint—wild and farmed kelp grows rapidly in the ocean without using a single litre of freshwater irrigation or scarce farmland. Honestly, maize films actually tolerate slightly higher oven temperatures, and our cornflour supplier kept prices pretty flat.",
         },
         {
           speaker: 'Maya',
-          text: 'Plus zero synthetic fertiliser runoff. Still, remember how frustrating Batch Four through Seven were during stretching tests? Every strip tore asymmetrically down one side!',
+          text: "Plus zero synthetic fertiliser runoff. Still, remember how frustrating Batches Four through Seven were during stretching tests? Every strip tore asymmetrically down one side!",
         },
         {
           speaker: 'Sam',
-          text: 'Oh, I blamed my own measuring at first—thought maybe adding extra plant glycerol weakened the matrix, or the blunt steel blender blades were shredding polymer chains unevenly. <breath> Turned out it was neither! When we hung a handheld anemometer inside the drying cabinet, the right-hand fan vent blew nearly twice as hard as the left side, creating uneven airflow that dried one edge brittle while the other stayed gummy.',
+          text: "I blamed my own measuring at first—thought maybe extra plant glycerol weakened the matrix. Then we hung a handheld anemometer inside the drying cabinet and spotted the right-hand fan vent blowing nearly twice as hard as the left side, creating uneven airflow that dried one edge brittle while the other stayed gummy. The steel blender blades were sharp enough all along.",
         },
         {
           speaker: 'Maya',
-          text: 'Baffling until we spotted that duct! Speaking of moisture, what did the two campus sandwich shops think of our prototype lunch wraps?',
+          text: "Baffling until we spotted that duct! Speaking of moisture, what did the two campus sandwich shops think of our prototype lunch wraps?",
         },
         {
           speaker: 'Sam',
-          text: 'Well, I braced myself for complaints about a faint salty ocean smell, or managers insisting on bright glossy logos—actually, neither bothered them at all, and customers loved the matte natural texture. <breath> Their one sticking point was chilled display cabinets: cold condensation beading on refrigerated salads softened the corners of our wrap within four hours.',
+          text: "Their one real sticking point was chilled display cabinets: cold condensation beading on refrigerated salads softened the corners of our wrap within four hours. I'd braced myself for complaints about a faint salty smell or managers insisting on glossy colour printing, though neither bothered them at all—customers loved the natural matte look.",
         },
       ],
     },
@@ -402,23 +402,23 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Maya',
-          text: 'Right—moisture barrier coating has to be our next chemical tweak before May. Meanwhile, how should we run the formal biodegradation trial next month? Should we bury strips in soil beside the engineering courtyard, or drop them into our seawater aquarium tanks?',
+          text: "Right—a moisture barrier coating has to be our next tweak before May. Meanwhile, how should we run the formal biodegradation trial next month? Should we bury strips in soil beside the engineering block, or drop them into our seawater aquarium tanks?",
         },
         {
           speaker: 'Sam',
-          text: 'Marine breakdown is useful, sure, yet supermarket regulators mainly ask whether consumers can throw sandwich wraps into ordinary home garden compost bins—not industrial fifty-degree municipal kilns. Let us test three regular domestic garden composters over six weeks.',
+          text: "Marine breakdown's useful, sure, yet supermarket regulators mainly ask whether consumers can toss sandwich wraps into ordinary home garden compost bins—not industrial fifty-degree municipal kilns. Let's test three domestic garden composters over six weeks.",
         },
         {
           speaker: 'Maya',
-          text: 'Domestic compost bins give far more realistic household proof. Have you sent Dr Evans our cost-projection spreadsheet yet? He sounded wildly enthusiastic at Tuesday’s review.',
+          text: "That gives far more realistic household proof. Have you sent Dr Evans our cost-projection spreadsheet yet? He sounded wildly enthusiastic at Tuesday's review.",
         },
         {
           speaker: 'Sam',
-          text: 'I did, and honestly I think he is wearing rose-tinted glasses! Supermarket buyers really are curious, and university patent lawyers say filing looks fast enough. <breath> Where Dr Evans is way too optimistic is factory scaling—cutting per-unit wrapper costs down to compete with petroleum polyethylene within two years looks nearly impossible without cheaper kelp harvesting.',
+          text: "I did, and honestly I think he's wearing rose-tinted glasses! Supermarket buyers genuinely are curious, though where Dr Evans is way too optimistic is factory scaling—cutting per-unit wrapper costs down to compete with petroleum polyethylene within two years looks nearly impossible without cheaper kelp harvesting. At least the university patent lawyers say filing looks quick enough.",
         },
         {
           speaker: 'Maya',
-          text: 'Agreed. Let us frame the commercial outlook honestly in our discussion chapter rather than overpromising.',
+          text: "Agreed. Let's frame the commercial outlook honestly in our discussion chapter rather than overpromising.",
         },
       ],
     },
@@ -447,27 +447,27 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Maya',
-          text: 'Let us write a quick summary table of every technical hurdle we hit across our five lab preparation stages—Dr Evans wants a candid methods appendix. First, rinsing the raw harvested kelp fronds to remove grit and sea salt.',
+          text: "Let's put together a candid summary table of every hurdle we hit across our five lab stages for Dr Evans's methods appendix. First, rinsing the raw harvested kelp fronds to wash off grit and sea salt.",
         },
         {
           speaker: 'Sam',
-          text: 'Oh, remember how thick mucilage clogged every fine mesh sieve? Instead of taking ten minutes, gravity drainage crawled along for nearly three hours per bucket—terribly slow filtration drainage.',
+          text: "Oh, remember how thick mucilage clogged every fine mesh sieve? Instead of taking ten minutes, water took nearly three hours to trickle through each bucket.",
         },
         {
           speaker: 'Maya',
-          text: 'Ugh, that sieve bottleneck took half our mornings. Second stage: mixing the heated alginate gel in the high-shear beaker.',
+          text: "That sieve bottleneck ate half our mornings. Next stage: mixing the heated alginate gel in the high-shear beaker.",
         },
         {
           speaker: 'Sam',
-          text: 'That whipped up thousands of stubborn micro-bubbles—excessive surface foaming across the top of the beaker that took ages to settle under vacuum before we could even measure density accurately.',
+          text: "That whipped up thousands of stubborn micro-bubbles right across the top of the beaker—a thick frothy cap that took ages to settle under vacuum before we could measure density.",
         },
         {
           speaker: 'Maya',
-          text: 'Notice the electronic balance itself stayed calibrated fine; it was pure foam! Then Stage Three: casting the warm viscous liquid out onto flat plates.',
+          text: "The electronic balance itself stayed calibrated fine, it was purely those bubbles! Then Stage Three: casting the warm viscous liquid onto flat plates.",
         },
         {
           speaker: 'Sam',
-          text: 'Even with our handheld spreader bar, the liquid pooled thicker near the middle and feathered paper-thin at the corners, leaving uneven sheet thickness across almost every early tray.',
+          text: "Even with our spreader bar, the liquid pooled bulky near the middle and feathered paper-thin at the corners, so the film never dried to a uniform depth.",
         },
       ],
     },
@@ -484,7 +484,7 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Sam',
-          text: 'Yes—without a microscopic silicone mist, edges welded fast to bare glass! Half of Batch Two tore into confetti because of sticking to glass trays.',
+          text: "Yes—without a microscopic silicone mist, edges welded fast to the bare glass! Half of Batch Two tore into confetti when we tried lifting them off.",
         },
         {
           speaker: 'Maya',
@@ -492,11 +492,11 @@ export const VARIANT_5_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Sam',
-          text: 'Surprisingly their amber colour held up fine in sunlight, <breath> yet because the corridor radiator leaked steam, unsealed stack edges swelled and warped overnight from ambient humidity uptake in the damp air.',
+          text: "Surprisingly their amber colour held up fine in sunlight, yet because the corridor radiator leaked steam, the unsealed stack pulled moisture straight out of the damp air and warped overnight.",
         },
         {
           speaker: 'Maya',
-          text: 'Ambient humidity uptake—perfect detail to wrap up the lab log. Let us send these notes over before five.',
+          text: "Good detail to wrap up the lab log. Let's send these notes over before five.",
         },
       ],
     },
@@ -697,15 +697,15 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'David',
-          text: 'Oh, hello Sophie. <breath> I spotted a flyer in the café window about your evening ceramics workshop for beginners, and I wondered if there are still spaces left.',
+          text: "Oh, hello Sophie. I spotted a flyer in the café window about your evening ceramics workshop for beginners, and I wondered if there're still spaces left.",
         },
         {
           speaker: 'Sophie',
-          text: 'You are in luck—we have two places left on our Thursday evening wheel-throwing class! Let me open the booking sheet and take your details down. Could I start with your full name?',
+          text: "You're in luck—we've got two places left on our Thursday evening wheel-throwing class! Let me open the booking sheet and take your details. Could I start with your full name?",
         },
         {
           speaker: 'David',
-          text: 'Yes, it is David Pendleton.',
+          text: "Yes, it's David Pendleton.",
         },
         {
           speaker: 'Sophie',
@@ -713,19 +713,19 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'David',
-          text: '|Mhm| good thing you asked—everyone swaps those middle letters! It is P-E-N-D-L-E-T-O-N.',
+          text: "Good thing you asked—everyone swaps those middle letters! It's P-E-N-D-L-E-T-O-N.",
         },
         {
           speaker: 'Sophie',
-          text: 'P-E-N-D-L-E-T-O-N, lovely. And what is the best mobile number in case a tutor needs to message the group?',
+          text: "Lovely. And what's the best mobile number in case a tutor needs to message the group?",
         },
         {
           speaker: 'David',
-          text: 'It is 0-7-7-0-0, 9-0-0, 4-2-8... oh, hang on, sorry! That was my old work SIM. My personal mobile ends in 4-8-2—so 0-7-7-0-0, 9-0-0, 4-8-2.',
+          text: "It's oh double-seven double-oh, nine double-oh, four two eight—oh, hang on, sorry! That's my old work sim. My personal mobile ends in four eight two—so oh double-seven double-oh, nine double-oh, four eight two.",
         },
         {
           speaker: 'Sophie',
-          text: '0-7-7-0-0, 9-0-0, 4-8-2. Got it. And your street address for our emergency register?',
+          text: "Got it, ending in four eight two. And your street address for our emergency register?",
         },
         {
           speaker: 'David',
@@ -733,11 +733,11 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
         },
         {
           speaker: 'Sophie',
-          text: 'Let me make sure I spell Sycamore accurately—S-Y-C-A-M-O-R-E?',
+          text: 'Let me make sure I spell Sycamore right—S-Y-C-A-M-O-R-E?',
         },
         {
           speaker: 'David',
-          text: 'Spot on, S-Y-C-A-M-O-R-E Lane.',
+          text: 'Spot on, S-Y-C-A-M-O-R-E.',
         },
       ],
     },
@@ -750,19 +750,19 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Sophie',
-          text: 'Now, the workshop runs for six consecutive Thursday evenings from seven until nine p.m. Our first November group starting on the second of November filled up completely yesterday, <breath> so the spaces we have open are in the second cohort beginning one week later on Thursday the ninth of November.',
+          text: "Now, the workshop runs for six consecutive Thursday evenings from seven till nine p.m. The spaces we have open are in our second cohort starting on Thursday the ninth of November—the earlier group starting on the second filled up completely yesterday.",
         },
         {
           speaker: 'David',
-          text: 'Actually, the ninth of November suits me far better—I am away at a conference on the second anyway.',
+          text: "Actually, the ninth suits me far better—I'm away at a conference on the second anyway.",
         },
         {
           speaker: 'Sophie',
-          text: 'Oh, ideal! Now let me explain the fee clearly so there are no surprises. The basic tuition for six weeks is one hundred and twenty-five pounds, which covers wheel hire and tutor supervision—or if you choose the all-inclusive fee with two bags of stoneware clay and kiln firing included, it is one hundred and forty-five pounds total.',
+          text: "Oh, ideal! Now let me explain the fee clearly so there're no surprises. The basic tuition for six weeks is one hundred and twenty-five pounds covering wheel hire and tutor supervision, or if you want the all-inclusive fee with two bags of stoneware clay and kiln firing included, it's one hundred and forty-five pounds total.",
         },
         {
           speaker: 'David',
-          text: 'Definitely the full package—I have no idea where to buy pottery clay myself! One hundred and forty-five pounds sounds very reasonable.',
+          text: "Definitely the full package—I've no idea where to buy pottery clay myself! That sounds very reasonable.",
         },
       ],
     },
@@ -791,27 +791,27 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'David',
-          text: 'When I arrive on the ninth of November, which classroom do I head to? Last winter my friend took watercolours upstairs in Studio Two.',
+          text: 'When I arrive on the ninth, which classroom do I head to? Last winter my friend took watercolours upstairs in Studio Two.',
         },
         {
           speaker: 'Sophie',
-          text: 'Studio Two is still painting and drawing, yes—whereas pottery wheels are messy and heavy, so all ceramics classes meet downstairs in Studio Four along the tiled corridor.',
+          text: "Studio Two's still painting and drawing, yes—whereas pottery wheels are messy and heavy, so all ceramics classes meet downstairs in Studio Four along the tiled corridor.",
         },
         {
           speaker: 'David',
-          text: 'Studio Four, got it. And do I need to bring my own sculpting tools or sponge?',
+          text: 'Got it. And do I need to bring my own sculpting tools or sponge?',
         },
         {
           speaker: 'Sophie',
-          text: 'No, we supply ribs, wire cutters, sponges, and wooden bats. The only item every student must bring from home is an old apron—wet terracotta splashes everywhere!',
+          text: "No, we supply ribs, wire cutters, sponges, and wooden bats. The only item every student must bring from home is an old apron—wet terracotta splashes everywhere!",
         },
         {
           speaker: 'David',
-          text: 'Good tip—I will pack an old apron and wear trainers I do not mind staining. How quickly can we take finished bowls home after glazing?',
+          text: "Good tip—I'll pack one and wear trainers I don't mind staining. How quickly can we take finished bowls home after glazing?",
         },
         {
           speaker: 'Sophie',
-          text: 'Well, clay has to dry slowly before its first bisque firing, then cool after glazing—so finished glazed pots are normally ready for collection after ten days, though we keep shelves open for a full month.',
+          text: "Well, clay has to dry slowly before its first bisque firing, then cool after glazing—so finished glazed pots are normally ready for collection after ten days, though we keep shelves open for a full month.",
         },
       ],
     },
@@ -824,23 +824,23 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'David',
-          text: 'Ten days makes total sense. Oh—someone told me there is a tea break halfway through evening classes?',
+          text: "Makes total sense. Oh—someone told me there's a tea break halfway through evening classes?",
         },
         {
           speaker: 'Sophie',
-          text: 'Yes! At eight o’clock everyone washes hands and steps out for twenty minutes of complimentary herbal tea and cake in the courtyard café—unless it pours, in which case we still use the covered terrace heaters there.',
+          text: "Yes! At eight o'clock everyone washes hands and steps out for twenty minutes of complimentary herbal tea and cake in the courtyard café—even if it pours, we've got covered terrace heaters there.",
         },
         {
           speaker: 'David',
-          text: 'Lovely—tea in the courtyard café sounds like half the fun. Lastly, I usually cycle across town after work; do you have somewhere safe to lock my bike?',
+          text: "Lovely, that sounds like half the fun! Lastly, I usually cycle across town after work; have you got somewhere safe to lock my bike?",
         },
         {
           speaker: 'Sophie',
-          text: 'Do not leave it chained to the street railings outside the main entrance—we actually installed covered, CCTV-lit bike racks round the back behind the sculpture garden. Just wheel your bicycle through the wooden side arch.',
+          text: "Don't chain it to the street railings outside the main entrance—we installed covered, well-lit bike racks round the back behind the sculpture garden. Just wheel your bicycle through the wooden side arch.",
         },
         {
           speaker: 'David',
-          text: 'Behind the sculpture garden—fantastic. See you on November ninth!',
+          text: 'Fantastic—see you on November ninth!',
         },
       ],
     },
@@ -879,11 +879,11 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       label: 'Part 2 monologue — Eco-village architecture & community life (Q11–14)',
       speaker: V6_GUIDE,
       text:
-        'Hello everyone, and welcome to Cotswold Eco-Village! My name is Tessa, and I have lived in one of the hemp-lime cottages here for six years. Before we walk up the lane, let me explain four key principles behind how our off-grid community works. ' +
-        'First, glance up at the slate rooftops as you stroll through the gate. Visitors often notice that every single cottage roof faces due south at an unusually steep thirty-five-degree pitch. That slope is not required by local heritage planners—traditional Cotswold limestone roofs are actually shallower—nor is it meant to speed up rainwater gutter flow. Instead, our architects calculated thirty-five degrees to maximise solar-panel electricity generation during low winter sunshine in December and January. ' +
-        'Second, people naturally ask what keeps radiators and showers warm during grey overcast winter weeks when solar batteries dip. We do not connect to national natural gas mains at all, and local clay bedrock made deep geothermal boreholes uneconomic. Instead, every home connects to an insulated district pipe loop fed by shared woodchip biomass boilers burning pruned willow coppice grown right on our own boundary hedges. ' +
-        'Third, as we walk beside our heritage apple orchard shortly, you will see branches heavy with red russet apples. No chemical sprays have touched our orchard in twenty years, and ground-nesting birds move out by June—yet we kindly ask day visitors not to pick fruit straight off the trees, because residents harvest and press every orchard crop communally each October to share fresh cider and juice across the village. ' +
-        'Finally, before heading home, feel free to browse our small visitor shop near the gate. Our weavers have temporarily paused blanket production until winter, and wood-fired sourdough loaves are baked strictly for Saturday mornings only—yet today our shelves are stocked with golden jars of village wildflower honey collected from our own hives.',
+        "Hello everyone, and welcome to Cotswold Eco-Village! My name's Tessa, and I've lived in one of the hemp-lime cottages here for six years. Before we walk up the lane, let me explain four key principles behind how our off-grid community works. " +
+        "Glance up at the slate rooftops as you stroll through the gate: every single cottage roof faces due south at an unusually steep thirty-five-degree pitch. Our architects calculated that angle specifically to maximise solar-panel electricity generation during low winter sunshine in December and January—it isn't required by local heritage planners, whose traditional limestone roofs are shallower, nor is it about rainwater gutter flow. " +
+        "People naturally ask what keeps radiators and showers warm during grey overcast winter weeks when solar batteries dip. We don't connect to national natural gas mains at all; instead, every home connects to an insulated district pipe loop fed by shared woodchip biomass boilers burning pruned willow grown along our boundary hedges. Local clay bedrock made deep geothermal boreholes uneconomic here. " +
+        "As we walk beside our heritage apple orchard shortly, you'll see branches heavy with red russet apples. No chemical sprays have touched our orchard in twenty years, and ground-nesting birds move out by June—yet we kindly ask day visitors not to pick fruit off the trees, because residents harvest and press every crop communally each October to share fresh juice and cider across the village. " +
+        "Finally, before heading home, pop into our small visitor shop near the gate. Today our shelves are stocked with golden jars of village wildflower honey collected from our own hives—our weavers have paused blanket production until winter, and wood-fired sourdough loaves are baked strictly for Saturday mornings only.",
     },
     { id: 'v6-p2-mid-gap', kind: 'silence', seconds: 3, label: 'Mid-part transition', part: 'Part 2' },
     {
@@ -961,31 +961,31 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Foster',
-          text: 'Welcome back from Tromsø, Elena! Looking much warmer than in your field photos. Before we examine your lab spreadsheets, walk me through your sampling rationale—why focus purely on northern peatland basins rather than higher rocky tundra ridges?',
+          text: 'Welcome back from Tromsø, Elena! Looking much warmer than in your field photos. Before we examine your spreadsheets, walk me through your sampling rationale—why focus purely on northern peatland basins rather than higher rocky tundra ridges?',
         },
         {
           speaker: 'Elena',
-          text: 'Well, the rocky uplands actually lay closer to the research airstrip, and hardly anyone had logged their bedrock angles recently—so accessibility tempted me at first. <breath> Ultimately, though, rocky tundra holds mostly thin gravel, whereas northern peat wetlands pack immense concentrations of ancient frozen organic carbon metre after metre, making thaw risk far more consequential.',
+          text: "Because northern peat wetlands pack immense concentrations of ancient frozen organic carbon metre after metre, making thaw risk far more consequential—whereas rocky tundra holds mostly thin gravel. The uplands did sit closer to the airstrip and hadn't been mapped recently, so accessibility tempted me briefly, though scientifically peat was the only choice.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Undoubtedly—peatlands account for a disproportionate share of Arctic soil carbon. I saw your late-August satellite message about drilling delays too; did early blizzards or knocked-out GPS pins slow the crew down?',
+          text: 'Undoubtedly—peatlands account for a disproportionate share of Arctic soil carbon. I saw your late-August satellite message about drilling delays too; did early snowstorms slow the crew down?',
         },
         {
           speaker: 'Elena',
-          text: 'Surprisingly the sky stayed clear until September and every GPS marker worked fine. What bogged us down was heat right at the surface: the top forty centimetres had thawed into sloppy, waterlogged peat mud that kept oozing into our borehole and jamming the stainless-steel drill casing every half metre.',
+          text: "Surprisingly the sky stayed clear until September. What bogged us down was heat right at the surface: the top forty centimetres had thawed into sloppy, waterlogged peat mud that kept oozing into our borehole and jamming the drill casing every half metre—thankfully every GPS pin stayed spot-on.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Classic late-summer active-layer headache! Still, those sudden lake-collapse zones you photographed—thermokarst thaw ponds—make vivid proof of abrupt thaw. Remind me of the key warming mechanism there.',
+          text: "Classic late-summer active-layer headache! Still, those sudden lake-collapse zones you photographed—thermokarst thaw ponds—make vivid proof of abrupt thaw. Remind me of the key warming mechanism there.",
         },
         {
           speaker: 'Elena',
-          text: 'Wait—it is not because dark water reflects more sunlight; dark lakes actually absorb more heat, though the decisive climate feedback happens underneath: when ground ice melts and floods dead roots into oxygen-free mud, anaerobic microbes switch over from releasing carbon dioxide to pumping out potent methane gas.',
+          text: "It's not because dark water reflects more sunlight—dark lakes actually absorb heat—and deep bedrock plays almost no role. The decisive climate feedback happens underneath: when ground ice melts and floods dead roots into oxygen-free mud, anaerobic microbes switch from releasing carbon dioxide to pumping out potent methane gas.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Precisely—methane carries nearly thirty times the century-scale warming punch of CO2.',
+          text: 'Precisely—methane carries nearly thirty times the century-scale warming punch of carbon dioxide.',
         },
       ],
     },
@@ -998,23 +998,23 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Foster',
-          text: 'Now let us critique your draft conference poster before Friday’s print deadline. Your bibliography formatting is immaculate, and that condensed table of site coordinates reads cleanly at arm’s length.',
+          text: "Now let's critique your draft conference poster before Friday's print deadline. What's bothering you most on the layout?",
         },
         {
           speaker: 'Elena',
-          text: '|Yeah| I spent ages tidying the coordinates. It is the central cross-section diagram of frozen soil layers that feels muddled to me—the hatching shades for peat and mineral silt look practically identical.',
+          text: "Definitely the central cross-section diagram of frozen soil layers—the hatching shades for peat and mineral silt look practically identical from a metre away.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Spot on, that soil cross-section diagram is definitely the weakest visual element—switch to clean solid colour bands before sending it to print. Looking ahead, have you sketched your proposal for next summer’s return expedition?',
+          text: "Spot on, that diagram's easily the weakest element—switch to clean solid colour bands before printing. On the bright side, your reference formatting is immaculate, and that condensed table of sampling coordinates reads clearly at arm's length. Looking ahead, have you sketched your proposal for next summer's return trip?",
         },
         {
           speaker: 'Elena',
-          text: 'Dr Lindqvist invited me to join her coastal bluff erosion transects, and another team is watching caribou grazing on moss, <breath> yet what really links straight into my thesis is charred tundra scars from last July’s lightning blazes—I want to measure how dark wildfire ash accelerates summer thaw depth down into the peat.',
+          text: "Dr Lindqvist invited me onto her coastal bluff erosion transects, though what links straight into my thesis is charred tundra scars from last July's lightning blazes—I want to measure how dark wildfire ash accelerates annual thaw depth down into the peat. Another team's already covering caribou grazing on moss.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Wildfire ash and thaw depth is urgent, original science—I will back that grant application wholeheartedly.',
+          text: "Wildfire ash and thaw depth is urgent, original science—I'll back that grant application wholeheartedly.",
         },
       ],
     },
@@ -1043,27 +1043,27 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Foster',
-          text: 'Let us cross-check which exact evidence stream feeds each section of your thesis methods chapter so nothing gets duplicated. First, those permanent borehole loggers installed down to ten metres back in two thousand and twelve.',
+          text: "Let's cross-check what each evidence stream contributes to your thesis methods chapter so nothing gets duplicated. First, those permanent borehole loggers drilled down to ten metres back in twenty-twelve.",
         },
         {
           speaker: 'Elena',
-          text: 'They log every six hours continuously—giving me multi-year subsurface temperature curves showing exactly how fast deep permafrost is creeping toward zero degrees.',
+          text: "They record every six hours without interruption, giving me multi-year temperature profiles underground that show how steadily deep permafrost is creeping toward zero.",
         },
         {
           speaker: 'Dr Foster',
-          text: 'Clean and continuous. Second, what are we pulling from the tall eddy covariance towers standing on the bog boardwalk?',
+          text: 'Clean and continuous. Second, what are we pulling from the tall eddy covariance towers out on the bog boardwalk?',
         },
         {
           speaker: 'Elena',
-          text: 'Those towers carry ultrasonic wind anemometers and laser gas analysers that run right through the polar night—so they deliver year-round methane flux readings across the whole wetland, even under January snow.',
+          text: 'Those towers carry ultrasonic wind anemometers and laser gas analysers running right through the polar night—so they track methane release across all twelve months, even under January snow.',
         },
         {
           speaker: 'Dr Foster',
-          text: 'Year-round methane flux readings, vital for winter emissions budgets! Third, how are you using the aerial photogrammetry flights you flew with the quadcopter drone?',
+          text: 'Vital for winter emissions budgets! Third, how are you using the aerial photogrammetry flights you ran with the quadcopter?',
         },
         {
           speaker: 'Elena',
-          text: 'Overlapping thousands of nadir photographs generates high-resolution drone elevation grids—accurate to two centimetres vertically—so we can quantify how many cubic metres of ground actually subsided between August and June.',
+          text: 'Stitching thousands of downward photographs together builds high-resolution surface elevation models accurate to two centimetres—letting us measure exactly how much the ground sank between August and June.',
         },
       ],
     },
@@ -1076,19 +1076,19 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
       turns: [
         {
           speaker: 'Dr Foster',
-          text: 'Two datasets left. How did those frozen deep sediment slices turn out once your lab technician thawed them under the microscope?',
+          text: 'Two datasets left. How did those frozen deep sediment slices look once your technician thawed them under the microscope?',
         },
         {
           speaker: 'Elena',
-          text: 'Surprisingly well! Rather than messy root fibres, the lower layers were packed with ancient preserved plant pollen—letting us reconstruct what shrubs and mosses thrived there six thousand years ago.',
+          text: 'Surprisingly rich! Instead of messy root fibres, the lower layers were packed with preserved pollen grains from six thousand years ago, showing which shrubs and mosses grew there.',
         },
         {
           speaker: 'Dr Foster',
-          text: 'Wonderful paleo-climate context! And lastly, the passive satellite microwave scans downloaded from the European Space Agency archive?',
+          text: 'Wonderful paleo-climate context! And lastly, the passive satellite microwave scans from the European Space Agency archive?',
         },
         {
           speaker: 'Elena',
-          text: 'Because microwaves penetrate dark polar clouds effortlessly, they yield regional winter snow-depth maps—essential for testing whether thick insulating snowdrifts keep the underlying peat warmer through February.',
+          text: 'Because microwaves cut straight through dark polar clouds, they map regional snow thickness across the winter—essential for testing whether deep insulating drifts keep the peat warmer through February.',
         },
         {
           speaker: 'Dr Foster',
@@ -1134,7 +1134,7 @@ export const VARIANT_6_BLUEPRINT: VariantAudioBlueprint = {
         'Good morning, everyone. Today we step inside some of the most celebrated buildings in European cultural history to examine an invisible architectural material that shapes every note of live music: sound itself. Unlike carved marble facades or gilded ceilings that architects can inspect at a glance on a drawing board, designing a truly memorable concert hall demands a delicate marriage between wave physics, room geometry, and human auditory perception. ' +
         'Long before electronic microphones, amplifiers, or loudspeakers existed, ancient Mediterranean builders discovered how bare stone geometry could carry fragile human speech across massive open-air crowds. Visit the fourth-century BCE Greek theatre of Epidaurus in the Peloponnese today, and an actor speaking softly—or even tearing a sheet of paper at centre stage—can still be heard clearly by spectators seated fifty-five metres away in the highest tier. Modern acoustic measurements demonstrate that its steeply banked limestone seats behave remarkably like a selective frequency filter, absorbing low-pitched background wind and crowd murmur while cleanly reflecting crisp vocal consonants upward to every listener. ' +
         'Fast-forward two millennia to the golden era of nineteenth-century symphonic concert halls—revered venues such as the Musikverein in Vienna or the Concertgebouw in Amsterdam. Guided almost entirely by trial, craftsmanship, and musical intuition rather than computer wave equations, Victorian architects converged on narrow, tall rectangular rooms shaped much like a giant shoebox—featuring high plaster ceilings, stacked timber side balconies, and relatively modest hall width so sound waves bounce rapidly off side walls into listeners’ ears from left and right only milliseconds after the direct note arrives from the stage. ' +
-        'Interestingly, those ornate nineteenth-century rooms concealed two practical acoustic secrets beneath their gilded decoration. First, elaborate plaster cornices, recessed box bays, and classical statues were never merely expensive visual vanity; their irregular three-dimensional contours diffused flat mirror reflections and scattered harsh echoes before sharp slaps could ricochet across the stalls. Second, heavy velvet-upholstered chairs performed a subtle mathematical duty: thick plush fabric absorbs almost the exact same acoustic energy as a seated, wool-clad concertgoer, keeping orchestral balance steady during daytime rehearsals even when a hall sits partly empty.',
+        'Interestingly, those ornate nineteenth-century rooms concealed two practical acoustic secrets beneath their gilded decoration. First, elaborate plaster cornices, recessed box bays, and classical statues were never merely expensive visual vanity; their irregular three-dimensional contours diffused flat mirror reflections and scattered harsh echoes before sharp slaps could ricochet across the stalls. Second, chairs upholstered in heavy velvet performed a subtle mathematical duty: thick plush fabric absorbs almost the exact same acoustic energy as a seated, wool-clad concertgoer, keeping orchestral balance steady during daytime rehearsals even when a hall sits partly empty.',
     },
     {
       id: 'v6-p4-seg2',

@@ -24,37 +24,37 @@ export const MOCK_LISTENING_VARIANTS_META: MockListeningVariantMeta[] = [
     id: 'v1',
     title: 'Вариант 1',
     subtitle: 'Greenway Cycle · Rosewood Sanctuary · Aquaponics · Roman Concrete',
-    audioDurationSec: 1920, // 31:59.06
+    audioDurationSec: 1872, // 31:11.23
   },
   {
     id: 'v2',
     title: 'Вариант 2',
     subtitle: 'Bayside Marina · Ashridge Museum · Microplastics · Sleep Neuroscience',
-    audioDurationSec: 2067, // 34:25.99
+    audioDurationSec: 1912, // 31:51.62
   },
   {
     id: 'v3',
     title: 'Вариант 3',
     subtitle: 'Oakridge Leisure · Riverside Campus · Urban Microclimates · Deep-Sea Mining',
-    audioDurationSec: 1918, // 31:57.53
+    audioDurationSec: 1916, // 31:55.40
   },
   {
     id: 'v4',
     title: 'Вариант 4',
     subtitle: 'Meadowbrook Farm · Kewfield Gardens · Bilingualism · Geothermal Energy',
-    audioDurationSec: 1919, // 31:58.46
+    audioDurationSec: 1818, // 30:17.52
   },
   {
     id: 'v5',
     title: 'Вариант 5',
     subtitle: 'Harbourside Hotel · Maritime Festival · Seaweed Packaging · Urban Rewilding',
-    audioDurationSec: 1920, // 31:59.40
+    audioDurationSec: 1897, // 31:36.07
   },
   {
     id: 'v6',
     title: 'Вариант 6',
     subtitle: "St Jude's Gallery · Cotswold Eco-Village · Arctic Permafrost · Concert Acoustics",
-    audioDurationSec: 1922, // 32:01.80
+    audioDurationSec: 1797, // 29:56.99
   },
 ];
 
