@@ -180,6 +180,7 @@ export function MockReading({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  const [pendingStartParticipant, setPendingStartParticipant] = useState<SchoolParticipantInput | null>(null);
 
   const examVariantId = examSession?.variantId;
   const activeStorageKey = isShortDrill ? SHORT_STORAGE_KEY : STORAGE_KEY;
@@ -291,8 +292,6 @@ export function MockReading({
       </div>
     );
   }
-
-  const [pendingStartParticipant, setPendingStartParticipant] = useState<SchoolParticipantInput | null>(null);
 
   return (
     <MockReadingRun

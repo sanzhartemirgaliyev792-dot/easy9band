@@ -104,7 +104,7 @@ export function BandUpgradeTip({
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-          Перефраз Band 6 → Band 8+ · {item.context}
+          Справочный пример Band 6 → Band 8+ · {item.context}
         </span>
         <button
           type="button"
