@@ -16,7 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { FeedbackForm } from '../../components/FeedbackForm';
+import { FocusFloatingPill, FocusModeButton } from '../../components/FocusModeControls';
 import type { ResultBreakdownBar } from '../../components/ResultHeroCard';
+import { useFocusMode } from '../../lib/focusMode';
 import { ReadingReviewSplit } from './ReadingReviewSplit';
 import {
   SchoolPreStartFields,
@@ -434,6 +436,7 @@ function MockReadingRun({
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const { isFocusMode } = useFocusMode();
 
   const now = useNowTick(Boolean(endsAt && !submitted), 1000);
   useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
@@ -946,7 +949,10 @@ function MockReadingRun({
                   : 'Mock Reading (Academic)'}
               </h1>
             </div>
-            <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+            <div className="flex items-center gap-2 shrink-0">
+              <FocusModeButton compact />
+              <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+            </div>
           </div>
           <ul className="space-y-2.5 text-base text-[#584F45] dark:text-[#ADA69B]">
             <li>
@@ -1263,7 +1269,8 @@ function MockReadingRun({
 
   return (
     <div className={`${shell} flex h-[100dvh] flex-col`}>
-      {/* Верхняя панель (компактная для 13" ноутбуков и планшетов) */}
+      {/* Верхняя панель (скрывается в режиме концентрации для абсолютно чистого экрана) */}
+      {!isFocusMode && (
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-3 sm:px-4 py-2">
         <div className="flex items-center gap-2.5 text-sm font-medium text-[#584F45] dark:text-[#ADA69B]">
           <BrandLogo className="hidden sm:inline" />
@@ -1313,6 +1320,7 @@ function MockReadingRun({
               <span className="hidden sm:inline">Ответы (Dev)</span>
             </button>
           )}
+          <FocusModeButton />
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <button
             type="button"
@@ -1328,6 +1336,7 @@ function MockReadingRun({
           </button>
         </div>
       </header>
+      )}
 
       {submitError && (
         <div className="border-b border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
@@ -1342,7 +1351,8 @@ function MockReadingRun({
         </div>
       )}
 
-      {/* Вкладки частей + инструменты (компактно для 13" ноутбуков и iPad) */}
+      {/* Вкладки частей + инструменты (скрываются в режиме концентрации) */}
+      {!isFocusMode && (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 sm:px-4 py-1.5">
         <div className="flex gap-1 overflow-x-auto">
           {variant.parts.map((p, i) => {
@@ -1430,6 +1440,7 @@ function MockReadingRun({
           )}
         </div>
       </div>
+      )}
 
       {/* Мобильный переключатель Текст / Вопросы (только на телефонах < md; iPad 768px+ сразу в 2-колоночном Split-режиме!) */}
       <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5 md:hidden dark:border-white/[0.08] dark:bg-[#0D0D10]">
@@ -1698,7 +1709,8 @@ function MockReadingRun({
         </div>
       )}
 
-      {/* Навигатор по вопросам (крупнее на телефоне, компактнее на ноутбуке) */}
+      {/* Навигатор по вопросам (скрывается в режиме концентрации) */}
+      {!isFocusMode && (
       <footer className="border-t border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-3 sm:px-4 py-1.5 sm:py-2 max-h-24 overflow-y-auto">
         <div className="flex flex-wrap gap-1 justify-center sm:justify-start">
           {ALL_QUESTIONS.map((q) => {
@@ -1721,6 +1733,36 @@ function MockReadingRun({
           })}
         </div>
       </footer>
+      )}
+
+      {/* Минималистичная плавающая капсула выхода из режима концентрации */}
+      <FocusFloatingPill>
+        {variant.parts.length > 1 && (
+          <div className="flex items-center gap-0.5">
+            {variant.parts.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => selectPart(i)}
+                className={`rounded-full px-2 py-0.5 font-mono-tabular text-[11px] font-semibold cursor-pointer transition-colors ${
+                  i === partIdx
+                    ? 'bg-[#8F1D22] text-white dark:bg-[#DF6C70] dark:text-[#161513]'
+                    : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                P{i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        <span
+          className={`font-mono-tabular text-[11px] font-semibold px-1.5 ${
+            variant.parts.length > 1 ? 'border-l border-current/15' : ''
+          } ${timerLow ? 'text-[#8F1D22] dark:text-[#DF6C70]' : ''}`}
+        >
+          {fmtTime(secondsLeft)}
+        </span>
+      </FocusFloatingPill>
 
       {confirmingSubmit && (
         <div

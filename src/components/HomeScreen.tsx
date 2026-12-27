@@ -32,8 +32,10 @@ import {
   type ProgressModule,
 } from '../lib/progress';
 import type { AuthRole } from '../lib/schoolClient';
+import { FocusModeButton } from './FocusModeControls';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { AppButton, BrandLogo, PageTransition } from './ui/DesignSystem';
+import { useFocusMode } from '../lib/focusMode';
 
 const ExamCriteriaModal = lazy(() =>
   import('./ExamCriteriaModal').then((m) => ({ default: m.ExamCriteriaModal })),
@@ -936,6 +938,7 @@ export function HomeScreen({
     light: theme === 'light',
     dark: theme === 'dark',
   }));
+  const { isFocusMode } = useFocusMode();
 
   useEffect(() => {
     setLoadedHeroThemes((prev) =>
@@ -1067,7 +1070,8 @@ export function HomeScreen({
       id="top"
       className="relative min-h-screen flex flex-col bg-[#F7F4EE] text-[#1F1B16] dark:bg-[#161513] dark:text-[#EFE9DE] transition-colors overflow-x-clip"
     >
-      {/* Quiet Sticky Header (Zero tablet overlap, full mobile drawer) */}
+      {/* Quiet Sticky Header (hidden in Concentration Mode) */}
+      {!isFocusMode && (
       <header className="no-print sticky top-0 z-40 h-16 border-b border-[#1F1B16]/10 bg-[#F7F4EE]/90 dark:border-[#EFE9DE]/10 dark:bg-[#161513]/90 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
           <BrandLogo href="#top" />
@@ -1110,6 +1114,7 @@ export function HomeScreen({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0" onPointerEnter={preloadOtherHero}>
+            <FocusModeButton />
             <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
 
             <AppButton
@@ -1137,6 +1142,7 @@ export function HomeScreen({
           </div>
         </div>
       </header>
+      )}
 
       {/* Mobile & Tablet Drawer */}
       {mobileMenuOpen && (
@@ -1841,7 +1847,7 @@ export function HomeScreen({
                         Резервная копия прогресса (JSON · 0 токенов · без аккаунта)
                       </p>
                       <p className="text-[#584F45] dark:text-[#ADA69B]">
-                        Сохраняет историю Band, книгу ошибок, цель и прогресс карточек Anki для переноса на другой браузер или устройство.
+                        Сохраняет историю Band, книгу ошибок, цель и прогресс карточек словаря для переноса на другой браузер или устройство.
                       </p>
                       {transferNotice && (
                         <p className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">{transferNotice}</p>

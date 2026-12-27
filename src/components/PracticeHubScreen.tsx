@@ -24,7 +24,9 @@ import {
 } from '../data/ieltsVocabBank';
 import type { EvaluationResult } from '../types/ielts';
 import { EvaluationPanel } from './EvaluationPanel';
+import { FocusFloatingPill } from './FocusModeControls';
 import { AppButton, AppHeader, PageTransition, SurfaceCard } from './ui/DesignSystem';
+import { useFocusMode } from '../lib/focusMode';
 
 type PracticeTab = 'reading' | 'writing' | 'vocab';
 
@@ -194,9 +196,10 @@ export function PracticeHubScreen({
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
 
-  // Vocab Anki state
+  // Vocab SRS state
   const [vocabCat, setVocabCat] = useState<VocabCategory | 'all'>('all');
   const [srs, setSrs] = useState<SrsMap>(() => loadSrs());
+  const { isFocusMode } = useFocusMode();
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [clozeMode, setClozeMode] = useState(false);
@@ -318,7 +321,12 @@ export function PracticeHubScreen({
       />
 
       <PageTransition transitionKey="practice-hub" className="w-full flex-1">
-        <main className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-9 font-reading">
+        <main
+          className={`w-full max-w-5xl mx-auto px-5 sm:px-8 font-reading ${
+            isFocusMode ? 'py-5 sm:py-8 space-y-6' : 'py-10 sm:py-14 space-y-9'
+          }`}
+        >
+          {!isFocusMode && (
           <div className="space-y-2.5">
             <p className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
               Короткие сессии · 5–20 мин
@@ -330,8 +338,10 @@ export function PracticeHubScreen({
               Короткие сессии на 5–20 минут: один академический текст Reading, отработка отдельных абзацев Writing и словарь Band 8+ по методу интервального повторения.
             </p>
           </div>
+          )}
 
-          {/* Tabs */}
+          {/* Tabs (hidden in Concentration Mode so only the active drill/cards stay on screen) */}
+          {!isFocusMode && (
           <div
             role="tablist"
             aria-label="Режимы тренировки"
@@ -340,7 +350,7 @@ export function PracticeHubScreen({
             {[
               { id: 'reading' as const, label: 'Короткий Reading · 20 мин', icon: BookOpen },
               { id: 'writing' as const, label: 'Writing по частям', icon: PenTool },
-              { id: 'vocab' as const, label: 'Словарь IELTS (Anki)', icon: Layers },
+              { id: 'vocab' as const, label: 'Словарь IELTS · Карточки', icon: Layers },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -363,6 +373,7 @@ export function PracticeHubScreen({
               );
             })}
           </div>
+          )}
 
           {/* TAB 1: SHORT READING (1 PASSAGE · 20 MIN) */}
           {tab === 'reading' && (
@@ -565,7 +576,7 @@ export function PracticeHubScreen({
             </div>
           )}
 
-          {/* TAB 3: IELTS VOCAB ANKI / QUIZLET (0 TOKENS) */}
+          {/* TAB 3: IELTS VOCAB FLASHCARDS / SRS (0 TOKENS) */}
           {tab === 'vocab' && currentCard && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -780,6 +791,31 @@ export function PracticeHubScreen({
           )}
         </main>
       </PageTransition>
+
+      <FocusFloatingPill>
+        <div className="flex items-center gap-0.5">
+          {(
+            [
+              { id: 'reading' as const, short: 'Reading' },
+              { id: 'writing' as const, short: 'Writing' },
+              { id: 'vocab' as const, short: 'Словарь' },
+            ]
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                tab === item.id
+                  ? 'bg-[#8F1D22] text-white dark:bg-[#DF6C70] dark:text-[#161513]'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              {item.short}
+            </button>
+          ))}
+        </div>
+      </FocusFloatingPill>
     </div>
   );
 }

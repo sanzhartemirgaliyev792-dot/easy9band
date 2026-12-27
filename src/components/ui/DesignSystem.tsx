@@ -2,6 +2,8 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { AlertCircle, Inbox, Loader2, RotateCcw } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ThemeToggleButton } from '../ThemeToggleButton';
+import { FocusModeButton } from '../FocusModeControls';
+import { useFocusMode } from '../../lib/focusMode';
 
 /**
  * Quiet academic mark: minimal exam sheet outline with a single carmine examiner tick
@@ -169,6 +171,9 @@ export function AppHeader({
   maxWidthClass = 'max-w-[1380px]',
   contrastMode,
 }: AppHeaderProps) {
+  const { isFocusMode } = useFocusMode();
+  if (isFocusMode) return null;
+
   const isForcedDark = contrastMode === 'white-on-black';
   const isForcedLight = contrastMode === 'black-on-white';
 
@@ -192,6 +197,7 @@ export function AppHeader({
 
         <div className="flex items-center gap-2 shrink-0">
           {right}
+          <FocusModeButton contrastMode={contrastMode} />
           {theme !== undefined && onToggleTheme && (
             <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           )}

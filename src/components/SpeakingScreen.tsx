@@ -22,7 +22,9 @@ import {
 import { pickUnseen } from '../lib/topicBag';
 import { useNowTick } from '../lib/useExamProtection';
 import { AppButton, PageTransition, SurfaceCard } from './ui/DesignSystem';
+import { FocusFloatingPill } from './FocusModeControls';
 import { SpeakingRecorder } from './SpeakingRecorder';
+import { useFocusMode } from '../lib/focusMode';
 
 type SpeakingPart = 'part1' | 'part2' | 'part3';
 
@@ -55,6 +57,7 @@ function formatTimer(totalSeconds: number): string {
 }
 
 export function SpeakingScreen() {
+  const { isFocusMode } = useFocusMode();
   const [activePart, setActivePart] = useState<SpeakingPart>('part1');
   const [part1Topic, setPart1Topic] = useState<SpeakingPart1Topic>(() => pickPart1Topic());
   const [cueTopic, setCueTopic] = useState<SpeakingCueCardTopic>(() => pickCueCardTopic());
@@ -163,8 +166,13 @@ export function SpeakingScreen() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-5 sm:px-8 py-8 sm:py-11 space-y-6 font-reading">
-      {/* Top Toolbar */}
+    <main
+      className={`mx-auto w-full max-w-5xl flex-1 px-5 sm:px-8 font-reading ${
+        isFocusMode ? 'py-4 sm:py-6 space-y-5' : 'py-8 sm:py-11 space-y-6'
+      }`}
+    >
+      {/* Top Toolbar (hidden in Concentration Mode) */}
+      {!isFocusMode && (
       <SurfaceCard className="space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -243,6 +251,7 @@ export function SpeakingScreen() {
           </p>
         </div>
       </SurfaceCard>
+      )}
 
       {/* Active Part Panel */}
       <PageTransition transitionKey={activePart}>
@@ -623,6 +632,25 @@ export function SpeakingScreen() {
               : cueTopic.part3ThemeRu
         }
       />
+
+      <FocusFloatingPill>
+        <div className="flex items-center gap-0.5">
+          {(['part1', 'part2', 'part3'] as const).map((p, idx) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setActivePart(p)}
+              className={`rounded-full px-2 py-0.5 font-mono-tabular text-[11px] font-semibold cursor-pointer transition-colors ${
+                activePart === p
+                  ? 'bg-[#8F1D22] text-white dark:bg-[#DF6C70] dark:text-[#161513]'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              P{idx + 1}
+            </button>
+          ))}
+        </div>
+      </FocusFloatingPill>
     </main>
   );
 }

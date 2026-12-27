@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ListeningTest, type ListeningExamGrade } from './ListeningTest';
+import { useFocusMode } from '../lib/focusMode';
 import {
   LISTENING_START_GRACE_SEC,
   MOCK_LISTENING_VARIANTS_META,
@@ -34,6 +35,7 @@ import { BandConversionTable } from './BandConversionTable';
 import { FeedbackForm } from './FeedbackForm';
 import { ResultHeroCard } from './ResultHeroCard';
 import { SchoolSaveStatusBanner } from './SchoolExamWidgets';
+import { FocusModeButton } from './FocusModeControls';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   AppButton,
@@ -230,6 +232,7 @@ export function ExaminationScreen({
   const activeTheme = theme ?? localTheme;
   const handleToggleTheme =
     onToggleTheme ?? (() => setLocalTheme((prev) => (prev === 'dark' ? 'light' : 'dark')));
+  const { isFocusMode } = useFocusMode();
 
   const [state, setState] = useState<ExaminationState>(() => {
     const saved = loadExaminationState();
@@ -828,7 +831,10 @@ export function ExaminationScreen({
                   ПОЛНЫЙ ЭКЗАМЕН IELTS
                 </h1>
               </div>
-              <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+              <div className="flex items-center gap-2 shrink-0">
+                <FocusModeButton compact />
+                <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+              </div>
             </div>
             <p className="text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
               Три секции подряд с экзаменационным таймером. Итоговый Overall Band Score и разбор ответов откроются сразу после сдачи Writing.
@@ -975,15 +981,17 @@ export function ExaminationScreen({
       Date.now() + getListeningWindowMs(state.listeningVariantId) + LISTENING_START_GRACE_SEC * 1000;
     return (
       <div className="min-h-screen flex flex-col bg-white text-[#0F172A] dark:bg-[#141518] dark:text-[#F4F4F5] transition-colors">
-        <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo />
-            <span className="font-semibold text-slate-950 dark:text-white">
-              · Examination · Этап 1 из 3: Listening · {state.student.fullName}
-            </span>
+        {!isFocusMode && (
+          <div className="border-b border-slate-200 bg-white dark:border-white/[0.1] dark:bg-[#141518] px-4 py-2.5 text-sm text-slate-600 dark:text-zinc-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <BrandLogo />
+              <span className="font-semibold text-slate-950 dark:text-white">
+                · Examination · Этап 1 из 3: Listening · {state.student.fullName}
+              </span>
+            </div>
+            <span>Таймер: ~{listeningAudioMins} мин аудио + 2 мин перенос</span>
           </div>
-          <span>Таймер: ~{listeningAudioMins} мин аудио + 2 мин перенос</span>
-        </div>
+        )}
         <ListeningTest
           isMock
           theme={activeTheme}
@@ -1036,7 +1044,10 @@ export function ExaminationScreen({
         <SurfaceCard className="max-w-lg w-full space-y-5 text-center">
           <div className="flex items-center justify-between">
             <BrandLogo />
-            <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+            <div className="flex items-center gap-2 shrink-0">
+              <FocusModeButton compact />
+              <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+            </div>
           </div>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
             <CheckCircle2 className="h-6 w-6" />
@@ -1117,7 +1128,10 @@ export function ExaminationScreen({
         <SurfaceCard className="max-w-lg w-full space-y-5 text-center">
           <div className="flex items-center justify-between">
             <BrandLogo />
-            <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+            <div className="flex items-center gap-2 shrink-0">
+              <FocusModeButton compact />
+              <ThemeToggleButton theme={activeTheme} onToggle={handleToggleTheme} />
+            </div>
           </div>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30">
             <CheckCircle2 className="h-6 w-6" />

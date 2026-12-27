@@ -35,7 +35,9 @@ import {
 import { useLiveProgressReporter } from '../lib/useLiveProgress';
 import { markVariantSeen, pickVariant } from '../lib/variantPicker';
 import { FeedbackForm } from './FeedbackForm';
+import { FocusFloatingPill, FocusModeButton } from './FocusModeControls';
 import { ListeningAudioBar, type ContrastMode } from './ListeningAudioBar';
+import { useFocusMode } from '../lib/focusMode';
 import { QuestionGroupView } from './QuestionGroupView';
 import {
   SchoolPreStartFields,
@@ -261,6 +263,7 @@ export function ListeningTest({
   }>({ currentTime: 0, duration: 0, isPlaying: false });
   const [resetSignal, setResetSignal] = useState(0);
   const workspaceTopRef = useRef<HTMLDivElement | null>(null);
+  const { isFocusMode } = useFocusMode();
   const now = useNowTick(Boolean(isExam && !submitted), 1000);
   const [localContrastMode, setLocalContrastMode] = useState<ContrastMode>(() => {
     if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
@@ -750,7 +753,10 @@ export function ListeningTest({
                 Mock Listening (Academic)
               </h1>
             </div>
-            <ThemeToggleButton theme={isDark ? 'dark' : 'light'} onToggle={toggleContrast} />
+            <div className="flex items-center gap-2 shrink-0">
+              <FocusModeButton compact contrastMode={contrastMode} />
+              <ThemeToggleButton theme={isDark ? 'dark' : 'light'} onToggle={toggleContrast} />
+            </div>
           </div>
 
           <ul className={`space-y-2.5 text-base ${subtleTextCls}`}>
@@ -840,7 +846,8 @@ export function ListeningTest({
 
   return (
     <div className={`w-full flex-1 overflow-x-clip transition-colors ${shellCls}`}>
-      {/* Sticky Exam Toolbar: Part 1–4 tabs, timer, live audio progress & submit always reachable */}
+      {/* Sticky Exam Toolbar (hidden in Concentration Mode so only the task remains) */}
+      {!isFocusMode && (
       <div
         className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
           isDark
@@ -981,6 +988,7 @@ export function ListeningTest({
                   В меню
                 </AppButton>
               )}
+              <FocusModeButton contrastMode={contrastMode} />
               {!submitted && (
                 <AppButton
                   variant="primary"
@@ -1025,8 +1033,9 @@ export function ListeningTest({
           </div>
         )}
       </div>
+      )}
 
-      <main className="mx-auto w-full max-w-[1380px] space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <main className={`mx-auto w-full max-w-[1380px] space-y-5 ${isFocusMode ? 'px-3 py-3 sm:px-6 sm:py-4' : 'px-3 py-4 sm:px-6 sm:py-6 lg:px-8'}`}>
 
         {submitError && (
           <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
@@ -1148,10 +1157,11 @@ export function ListeningTest({
             if (!submitted) setSuggestedPartIdx(pIdx);
           }}
           onProgressChange={setAudioProgress}
+          minimal={isFocusMode}
         />
 
         {/* Workspace (plain container without transform so sticky maps & sticky matching boxes always stick!) */}
-        <div key={section.id} ref={workspaceTopRef} className="scroll-mt-24">
+        <div key={section.id} ref={workspaceTopRef} className={isFocusMode ? 'scroll-mt-4' : 'scroll-mt-24'}>
           <div
             className={
               sectionImages.length > 0
@@ -1160,7 +1170,13 @@ export function ListeningTest({
             }
           >
             {sectionImages.length > 0 && (
-              <div className="sticky top-[62px] z-20 lg:top-[72px] lg:col-span-6 space-y-3 lg:max-h-[calc(100dvh-92px)] lg:overflow-y-auto">
+              <div
+                className={`sticky z-20 lg:col-span-6 space-y-3 lg:overflow-y-auto ${
+                  isFocusMode
+                    ? 'top-2 lg:top-3 lg:max-h-[calc(100dvh-24px)]'
+                    : 'top-[62px] lg:top-[72px] lg:max-h-[calc(100dvh-92px)]'
+                }`}
+              >
                 {sectionImages.map((img, idx) => (
                   <figure
                     key={img.src}
@@ -1250,7 +1266,8 @@ export function ListeningTest({
           </div>
         </div>
 
-        {/* 1–40 Question Navigator */}
+        {/* 1–40 Question Navigator (hidden in Concentration Mode) */}
+        {!isFocusMode && (
         <SurfaceCard contrastMode={contrastMode} padded={false} className="p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-3">
@@ -1306,7 +1323,43 @@ export function ListeningTest({
             })}
           </div>
         </SurfaceCard>
+        )}
       </main>
+
+      {/* Compact Focus Mode Floating Control Pill */}
+      <FocusFloatingPill contrastMode={contrastMode}>
+        <div className="flex items-center gap-0.5">
+          {sections.map((s, idx) => {
+            const active = idx === sectionIndex;
+            const suggested = !submitted && suggestedPartIdx === idx && !active;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => selectSection(idx)}
+                className={`rounded-full px-2 py-0.5 font-mono-tabular text-[11px] font-semibold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#8F1D22] text-white dark:bg-[#DF6C70] dark:text-[#161513]'
+                    : suggested
+                      ? 'border border-[#8F1D22]/60 text-[#8F1D22] dark:border-[#DF6C70]/60 dark:text-[#DF6C70] animate-pulse'
+                      : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                P{idx + 1}
+              </button>
+            );
+          })}
+        </div>
+        {(isExam && examSession) ? (
+          <span className="font-mono-tabular text-[11px] font-semibold px-1.5 border-l border-current/15">
+            {fmtTime(examSecondsLeft)}
+          </span>
+        ) : audioProgress.duration > 0 ? (
+          <span className="font-mono-tabular text-[11px] opacity-80 px-1.5 border-l border-current/15">
+            {fmtTime(Math.floor(audioProgress.currentTime))}
+          </span>
+        ) : null}
+      </FocusFloatingPill>
 
       {confirmingSubmit && (
         <div

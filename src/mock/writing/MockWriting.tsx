@@ -5,7 +5,9 @@ import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import { EvaluationPanel } from '../../components/EvaluationPanel';
 import { BandUpgradeTip } from '../../components/BandUpgradeTip';
 import { FeedbackForm } from '../../components/FeedbackForm';
+import { FocusFloatingPill, FocusModeButton } from '../../components/FocusModeControls';
 import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import { useFocusMode } from '../../lib/focusMode';
 import {
   SchoolPreStartFields,
   SchoolSaveStatusBanner,
@@ -246,6 +248,7 @@ function MockWritingRun({
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const { isFocusMode } = useFocusMode();
 
   const now = useNowTick(Boolean(endsAt && !submitted), 1000);
   useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
@@ -634,7 +637,10 @@ function MockWritingRun({
                 Mock Writing (Academic)
               </h1>
             </div>
-            <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+            <div className="flex items-center gap-2 shrink-0">
+              <FocusModeButton compact />
+              <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+            </div>
           </div>
           <ul className="space-y-2.5 text-base text-slate-700 dark:text-zinc-200">
             <li>• Случайный экзаменационный вариант: Task 1 (минимум 150 слов) и Task 2 (минимум 250 слов)</li>
@@ -836,7 +842,8 @@ function MockWritingRun({
     words2 < 30;
 
   return (
-    <div className={`${shell} flex h-screen flex-col`}>
+    <div className={`${shell} flex h-[100dvh] flex-col`}>
+      {!isFocusMode && (
       <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-3 sm:px-5 py-2.5 sm:py-3">
         <div className="flex items-center gap-2.5 text-sm font-medium text-[#584F45] dark:text-[#ADA69B]">
           <BrandLogo className="hidden sm:inline" />
@@ -885,6 +892,7 @@ function MockWritingRun({
               </button>
             ))}
           </div>
+          <FocusModeButton />
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <button
             type="button"
@@ -895,8 +903,9 @@ function MockWritingRun({
           </button>
         </div>
       </header>
+      )}
 
-      {show20MinCue && (
+      {!isFocusMode && show20MinCue && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/40 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-500/12 px-4 py-2 text-xs text-amber-950 dark:text-amber-200">
           <span>
             <strong>Ориентир тайминга (40:00 осталось):</strong> прошло 20 минут — рекомендуем перейти к Task 2 (он даёт 2/3 балла Writing).
@@ -923,6 +932,7 @@ function MockWritingRun({
         </div>
       )}
 
+      {!isFocusMode && (
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 sm:px-4 py-2.5 sm:py-3">
         {(['task1', 'task2'] as const).map((t) => {
           const active = t === activeTask;
@@ -950,6 +960,7 @@ function MockWritingRun({
           );
         })}
       </div>
+      )}
 
       {/* Мобильный переключатель Задание / Ответ (< lg) */}
       <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5 lg:hidden dark:border-white/[0.08] dark:bg-[#0D0D10]">
@@ -1142,6 +1153,32 @@ function MockWritingRun({
           </div>
         </div>
       )}
+      {/* Минималистичная плавающая капсула выхода из режима концентрации */}
+      <FocusFloatingPill>
+        <div className="flex items-center gap-0.5">
+          {(['task1', 'task2'] as const).map((t, i) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setActiveTask(t)}
+              className={`rounded-full px-2 py-0.5 font-mono-tabular text-[11px] font-semibold cursor-pointer transition-colors ${
+                t === activeTask
+                  ? 'bg-[#8F1D22] text-white dark:bg-[#DF6C70] dark:text-[#161513]'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              T{i + 1}
+            </button>
+          ))}
+        </div>
+        <span
+          className={`font-mono-tabular text-[11px] font-semibold px-1.5 border-l border-current/15 ${
+            timerLow ? 'text-[#8F1D22] dark:text-[#DF6C70]' : ''
+          }`}
+        >
+          {fmtTime(secondsLeft)}
+        </span>
+      </FocusFloatingPill>
     </div>
   );
 }

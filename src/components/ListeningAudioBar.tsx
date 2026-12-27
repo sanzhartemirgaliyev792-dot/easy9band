@@ -40,6 +40,8 @@ interface ListeningAudioBarProps {
   onEstimatedPartChange?: (partIdx: number) => void;
   /** Синхронизация прогресса аудио со sticky-шапкой экзамена */
   onProgressChange?: (info: { currentTime: number; duration: number; isPlaying: boolean }) => void;
+  /** Компактный режим концентрации — не размонтирует плеер, скрывает визуальную обвязку */
+  minimal?: boolean;
 }
 
 interface PlayerErrorState {
@@ -102,6 +104,7 @@ export function ListeningAudioBar({
   onPlaybackStart,
   onEstimatedPartChange,
   onProgressChange,
+  minimal = false,
 }: ListeningAudioBarProps) {
   const isNativeAudio = Boolean(audioSrc);
   const isStrict = strictPlayback && !allowSeek;
@@ -545,7 +548,11 @@ export function ListeningAudioBar({
   return (
     <section
       aria-label="IELTS Audio Player"
-      className={`border p-4 sm:p-5 transition-colors ${containerClass}`}
+      className={
+        minimal
+          ? 'relative'
+          : `border p-4 sm:p-5 transition-colors ${containerClass}`
+      }
     >
       {isNativeAudio && audioSrc ? (
         <audio
@@ -615,6 +622,53 @@ export function ListeningAudioBar({
         />
       )}
 
+      {minimal ? (
+        <>
+          {/* Ultra-thin edge progress indicator in Focus Mode */}
+          {duration > 0 && (
+            <div className="fixed top-0 left-0 right-0 z-40 h-[3px] bg-black/10 dark:bg-white/10 pointer-events-none">
+              <div
+                className="h-full bg-[#8F1D22] dark:bg-[#DF6C70] transition-[width] duration-200"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          )}
+          {/* Show compact Play / Error control only if audio has not started yet or errored */}
+          {(!hasStarted || Boolean(error) || (!isStrict && !isPlaying && !hasEnded)) && !disabled && (
+            <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 border px-3.5 py-2 text-xs ${containerClass}`}>
+              <span className={subtleTextClass}>
+                {error ? error.message : `${sectionTitle} · ${statusText}`}
+              </span>
+              <div className="flex items-center gap-2">
+                {error ? (
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey((k) => k + 1)}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${controlBtnClass}`}
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                    Повторить
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handlePlayPause()}
+                    disabled={!isReady || disabled || strictLocked}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#1F1B16] px-3 py-1.5 text-xs font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] disabled:opacity-50 cursor-pointer"
+                  >
+                    {!isReady ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                    )}
+                    <span>{hasStarted ? 'Продолжить' : 'Начать аудио'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
       <div className="flex flex-col gap-4">
         {/* Top Row: Section heading + Contrast toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -832,6 +886,7 @@ export function ListeningAudioBar({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }
