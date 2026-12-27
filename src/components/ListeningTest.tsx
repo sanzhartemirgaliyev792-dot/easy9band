@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Eye,
   EyeOff,
@@ -12,6 +14,8 @@ import {
   RotateCcw,
   Send,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { QuestionGroup, TaskSheetImage } from '../data/testTypes';
 import { MOCK_LISTENING_VARIANTS_META } from '../data/mockListeningMeta';
@@ -40,7 +44,7 @@ import {
 } from './SchoolExamWidgets';
 import { ScoreSummary } from './ScoreSummary';
 import { ThemeToggleButton } from './ThemeToggleButton';
-import { AppButton, EmptyState, LoadingState, PageTransition, SurfaceCard } from './ui/DesignSystem';
+import { AppButton, EmptyState, LoadingState, SurfaceCard } from './ui/DesignSystem';
 
 export interface ListeningTranscriptLine {
   speaker: string;
@@ -247,7 +251,16 @@ export function ListeningTest({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [mapCollapsedMobile, setMapCollapsedMobile] = useState(false);
+  const [lightboxZoom, setLightboxZoom] = useState<1 | 1.5 | 2>(1);
+  const [audioProgress, setAudioProgress] = useState<{
+    currentTime: number;
+    duration: number;
+    isPlaying: boolean;
+  }>({ currentTime: 0, duration: 0, isPlaying: false });
   const [resetSignal, setResetSignal] = useState(0);
+  const workspaceTopRef = useRef<HTMLDivElement | null>(null);
   const now = useNowTick(Boolean(isExam && !submitted), 1000);
   const [localContrastMode, setLocalContrastMode] = useState<ContrastMode>(() => {
     if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
@@ -696,6 +709,14 @@ export function ListeningTest({
     }
   };
 
+  const selectSection = (nextIdx: number) => {
+    setSectionIndex(nextIdx);
+    setMapCollapsedMobile(false);
+    window.setTimeout(() => {
+      workspaceTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
+
   const jumpToQuestion = (qNum: number, targetSectionIdx: number) => {
     setSectionIndex(targetSectionIdx);
     window.setTimeout(() => {
@@ -812,125 +833,200 @@ export function ListeningTest({
   const totalAnswered = allQuestions.filter((item) => (answers[item.n] ?? '').trim()).length;
   const inTransferWindow = isExam && examSecondsLeft <= 120;
 
-  return (
-    <div className={`w-full flex-1 overflow-x-hidden transition-colors ${shellCls}`}>
-      <main className="mx-auto w-full max-w-[1380px] space-y-5 px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
-        {/* Top Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div
-              role="tablist"
-              aria-label="Части IELTS Listening"
-              className={`flex flex-wrap gap-1 rounded-xl border p-1 ${tabBarCls}`}
-            >
-              {sections.map((s, index) => {
-                const active = index === sectionIndex;
-                const activeTabCls = isDark
-                  ? 'bg-white/[0.12] text-white shadow-xs'
-                  : 'bg-white text-slate-900 shadow-xs';
-                const idleTabCls = isDark
-                  ? 'text-zinc-300 hover:text-white'
-                  : 'text-slate-700 hover:text-slate-950';
+  const audioProgressPct =
+    audioProgress.duration > 0
+      ? Math.min(100, Math.max(0, (audioProgress.currentTime / audioProgress.duration) * 100))
+      : 0;
 
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSectionIndex(index)}
-                    className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                      active ? activeTabCls : idleTabCls
-                    }`}
-                  >
-                    <span>{s.title}</span>
-                    <span className={`ml-2 font-mono-tabular text-xs sm:text-sm ${subtleTextCls}`}>
-                      {sectionCounts[index]?.answered ?? 0}/{sectionCounts[index]?.total ?? 0}
-                    </span>
-                  </button>
-                );
-              })}
+  return (
+    <div className={`w-full flex-1 overflow-x-clip transition-colors ${shellCls}`}>
+      {/* Sticky Exam Toolbar: Part 1–4 tabs, timer, live audio progress & submit always reachable */}
+      <div
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
+          isDark
+            ? 'border-white/12 bg-[#141518]/92'
+            : 'border-slate-200 bg-white/94'
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[1380px] px-3 py-2.5 sm:px-6 lg:px-8 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 max-w-full">
+              <div
+                role="tablist"
+                aria-label="Части IELTS Listening"
+                className={`flex items-center gap-1 overflow-x-auto rounded-xl border p-1 ${tabBarCls}`}
+              >
+                {sections.map((s, index) => {
+                  const active = index === sectionIndex;
+                  const activeTabCls = isDark
+                    ? 'bg-white/[0.14] text-white shadow-xs'
+                    : 'bg-white text-slate-900 shadow-xs';
+                  const idleTabCls = isDark
+                    ? 'text-zinc-300 hover:text-white'
+                    : 'text-slate-700 hover:text-slate-950';
+
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => selectSection(index)}
+                      className={`whitespace-nowrap rounded-lg px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                        active ? activeTabCls : idleTabCls
+                      }`}
+                    >
+                      <span>{s.title}</span>
+                      <span className={`ml-1.5 font-mono-tabular text-[11px] sm:text-xs ${subtleTextCls}`}>
+                        {sectionCounts[index]?.answered ?? 0}/{sectionCounts[index]?.total ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {isMock && variantTitle && (
+                <span className={`hidden xl:inline text-xs font-medium truncate ${subtleTextCls}`}>
+                  {variantTitle}
+                </span>
+              )}
             </div>
-            {isMock && variantTitle && (
-              <span className={`text-sm font-medium ${subtleTextCls}`}>
-                {variantTitle}
-              </span>
-            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {audioProgress.duration > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 font-mono-tabular text-xs ${
+                    isDark
+                      ? 'border-white/12 bg-white/[0.04] text-zinc-200'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}
+                  title="Текущая позиция аудиозаписи"
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      audioProgress.isPlaying
+                        ? 'bg-[#8F1D22] dark:bg-[#DF6C70] animate-pulse'
+                        : 'bg-slate-400 dark:bg-zinc-500'
+                    }`}
+                  />
+                  <span>
+                    {fmtTime(Math.floor(audioProgress.currentTime))} / {fmtTime(Math.floor(audioProgress.duration))}
+                  </span>
+                </span>
+              )}
+
+              {!submitted && (isExam || isMock || hasAnyAnswer) && (
+                <span
+                  aria-live="polite"
+                  className={`hidden sm:inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs ${
+                    justSaved
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
+                      : isDark
+                        ? 'border-white/15 bg-white/[0.04] text-zinc-200'
+                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                  }`}
+                >
+                  <Check className="h-3 w-3" />
+                  <span>Сохранено</span>
+                </span>
+              )}
+
+              {isExam && examSession && (
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono-tabular text-xs sm:text-sm font-semibold ${
+                    inTransferWindow
+                      ? isDark
+                        ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                        : 'border-amber-300 bg-amber-50 text-amber-800'
+                      : isDark
+                        ? 'border-white/15 bg-[#1D1F23] text-white'
+                        : 'border-slate-200 bg-white text-slate-950'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{inTransferWindow ? 'Перенос · ' : ''}</span>
+                  <span>{fmtTime(examSecondsLeft)}</span>
+                </div>
+              )}
+
+              {developerToken && devAnswers && (
+                <button
+                  type="button"
+                  onClick={() => setShowDevAnswers((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    showDevAnswers
+                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                      : secondaryBtnCls
+                  }`}
+                >
+                  {showDevAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">Ответы (Dev)</span>
+                </button>
+              )}
+
+              {!isExam && (!isMock || submitted) && (
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    if (submitted || !hasAnyAnswer) handleReset();
+                    else setConfirmingReset(true);
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{isMock ? 'Пройти заново' : 'Сброс'}</span>
+                </AppButton>
+              )}
+              {!isExam && isMock && onExit && (
+                <AppButton variant="secondary" size="sm" onClick={onExit}>
+                  В меню
+                </AppButton>
+              )}
+              {!submitted && (
+                <AppButton
+                  variant="primary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => setConfirmingSubmit(true)}
+                >
+                  {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  <span>
+                    {isExam
+                      ? `Завершить (${totalAnswered}/${totalQuestions})`
+                      : `Сдать (${totalAnswered}/${totalQuestions})`}
+                  </span>
+                </AppButton>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!submitted && (isExam || isMock || hasAnyAnswer) && (
-              <span
-                aria-live="polite"
-                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-sm ${
-                  justSaved
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
-                    : isDark
-                      ? 'border-white/15 bg-white/[0.04] text-zinc-200'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
-                }`}
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>Сохранено</span>
+          {!submitted && suggestedPartIdx !== null && suggestedPartIdx !== sectionIndex && sections[suggestedPartIdx] && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#8F1D22]/25 bg-[#8F1D22]/[0.07] dark:border-[#DF6C70]/35 dark:bg-[#DF6C70]/12 px-3 py-1.5 text-xs text-[#1F1B16] dark:text-[#EFE9DE]">
+              <span>
+                По таймкоду запись ориентировочно перешла к <strong>Part {suggestedPartIdx + 1}</strong>.
               </span>
-            )}
-
-            {isExam && examSession && (
-              <div
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono-tabular text-base font-semibold ${
-                  inTransferWindow
-                    ? isDark
-                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                      : 'border-amber-300 bg-amber-50 text-amber-800'
-                    : isDark
-                      ? 'border-white/15 bg-[#1D1F23] text-white'
-                      : 'border-slate-200 bg-white text-slate-950'
-                }`}
-              >
-                <Clock className="h-4 w-4" />
-                <span>{inTransferWindow ? 'Перенос ответов · ' : 'Listening · '}</span>
-                <span>{fmtTime(examSecondsLeft)}</span>
-              </div>
-            )}
-
-            {developerToken && devAnswers && (
               <button
                 type="button"
-                onClick={() => setShowDevAnswers((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                  showDevAnswers
-                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                    : secondaryBtnCls
-                }`}
+                onClick={() => selectSection(suggestedPartIdx)}
+                className="rounded-[6px] bg-[#1F1B16] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
               >
-                {showDevAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                <span>Ответы (Dev)</span>
+                Перейти к Part {suggestedPartIdx + 1}
               </button>
-            )}
-
-            {!isExam && (!isMock || submitted) && (
-              <AppButton variant="secondary" size="sm" onClick={handleReset}>
-                <RotateCcw className="h-4 w-4" />
-                <span>{isMock ? 'Пройти заново' : 'Сброс'}</span>
-              </AppButton>
-            )}
-            {!isExam && isMock && onExit && (
-              <AppButton variant="secondary" size="sm" onClick={onExit}>
-                В меню
-              </AppButton>
-            )}
-            {!submitted && (
-              <AppButton
-                variant="primary"
-                disabled={submitting}
-                onClick={() => setConfirmingSubmit(true)}
-              >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                <span>{isExam ? 'Завершить Listening' : 'Проверить ответы'}</span>
-              </AppButton>
-            )}
-          </div>
+            </div>
+          )}
         </div>
+
+        {/* Thin continuous audio progress indicator at the bottom edge of sticky bar */}
+        {audioProgress.duration > 0 && (
+          <div className="h-[2.5px] w-full bg-black/[0.06] dark:bg-white/[0.08]">
+            <div
+              className="h-full bg-[#8F1D22] dark:bg-[#DF6C70] transition-[width] duration-200"
+              style={{ width: `${audioProgressPct}%` }}
+            />
+          </div>
+        )}
+      </div>
+
+      <main className="mx-auto w-full max-w-[1380px] space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
 
         {submitError && (
           <p className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
@@ -1051,65 +1147,84 @@ export function ListeningTest({
           onEstimatedPartChange={(pIdx) => {
             if (!submitted) setSuggestedPartIdx(pIdx);
           }}
+          onProgressChange={setAudioProgress}
         />
 
-        {!submitted && suggestedPartIdx !== null && suggestedPartIdx !== sectionIndex && sections[suggestedPartIdx] && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#8F1D22]/25 bg-[#8F1D22]/[0.07] dark:border-[#DF6C70]/35 dark:bg-[#DF6C70]/12 px-4 py-2 text-xs text-[#1F1B16] dark:text-[#EFE9DE]">
-            <span>
-              По таймкоду запись ориентировочно перешла к <strong>Part {suggestedPartIdx + 1}</strong>.
-            </span>
-            <button
-              type="button"
-              onClick={() => setSectionIndex(suggestedPartIdx)}
-              className="rounded-[6px] bg-[#1F1B16] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
-            >
-              Перейти к Part {suggestedPartIdx + 1}
-            </button>
-          </div>
-        )}
-
-        {/* Workspace */}
-        <PageTransition transitionKey={section.id}>
+        {/* Workspace (plain container without transform so sticky maps & sticky matching boxes always stick!) */}
+        <div key={section.id} ref={workspaceTopRef} className="scroll-mt-24">
           <div
             className={
               sectionImages.length > 0
-                ? 'grid grid-cols-1 gap-6 lg:grid-cols-12 items-start'
+                ? 'grid grid-cols-1 gap-5 lg:grid-cols-12 items-start'
                 : 'mx-auto w-full max-w-4xl space-y-4'
             }
           >
             {sectionImages.length > 0 && (
-              <div className="lg:col-span-6 space-y-4">
+              <div className="sticky top-[62px] z-20 lg:top-[72px] lg:col-span-6 space-y-3 lg:max-h-[calc(100dvh-92px)] lg:overflow-y-auto">
                 {sectionImages.map((img, idx) => (
-                  <figure key={img.src} className={`rounded-2xl border overflow-hidden ${cardCls}`}>
+                  <figure
+                    key={img.src}
+                    className={`rounded-2xl border overflow-hidden shadow-sm ${cardCls}`}
+                  >
                     <div
-                      className={`flex items-center justify-between gap-2 border-b px-4 py-2.5 ${
-                        isDark ? 'border-white/10' : 'border-slate-200'
+                      className={`flex items-center justify-between gap-2 border-b px-3.5 py-2 ${
+                        isDark ? 'border-white/10 bg-[#1D1F23]' : 'border-slate-200 bg-white'
                       }`}
                     >
-                      <figcaption className="text-sm font-medium">{img.title}</figcaption>
-                      <button
-                        type="button"
-                        onClick={() => setLightboxImage({ images: sectionImages, index: idx })}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
-                      >
-                        <Maximize2 className="h-3.5 w-3.5" />
-                        <span>Увеличить</span>
-                      </button>
+                      <figcaption className="text-xs sm:text-sm font-medium truncate">
+                        {img.title}
+                      </figcaption>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setMapCollapsedMobile((v) => !v)}
+                          className={`lg:hidden inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
+                        >
+                          <span>{mapCollapsedMobile ? 'Показать' : 'Свернуть'}</span>
+                          {mapCollapsedMobile ? (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLightboxZoom(1);
+                            setLightboxImage({ images: sectionImages, index: idx });
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${secondaryBtnCls}`}
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" />
+                          <span>Увеличить</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setLightboxImage({ images: sectionImages, index: idx })}
-                      aria-label={`Открыть схему крупнее: ${img.title}`}
-                      className="block w-full bg-white p-2 sm:p-3 text-left cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    <div
+                      className={
+                        mapCollapsedMobile
+                          ? 'hidden lg:block'
+                          : 'max-h-[34dvh] lg:max-h-none overflow-y-auto bg-white'
+                      }
                     >
-                      <img
-                        src={img.src}
-                        alt={img.alt}
-                        className="w-full h-auto rounded-lg object-contain select-none"
-                        loading="eager"
-                      />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLightboxZoom(1);
+                          setLightboxImage({ images: sectionImages, index: idx });
+                        }}
+                        aria-label={`Открыть схему крупнее: ${img.title}`}
+                        className="block w-full bg-white p-2 sm:p-3 text-left cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
+                        <img
+                          src={img.src}
+                          alt={img.alt}
+                          className="w-full h-auto rounded-lg object-contain select-none"
+                          loading="eager"
+                        />
+                      </button>
+                    </div>
                   </figure>
                 ))}
               </div>
@@ -1133,7 +1248,7 @@ export function ListeningTest({
               ))}
             </div>
           </div>
-        </PageTransition>
+        </div>
 
         {/* 1–40 Question Navigator */}
         <SurfaceCard contrastMode={contrastMode} padded={false} className="p-4 sm:p-5">
@@ -1181,7 +1296,7 @@ export function ListeningTest({
                   key={item.n}
                   type="button"
                   onClick={() => jumpToQuestion(item.n, item.sectionIndex)}
-                  className={`relative h-8 w-8 rounded-lg border font-mono-tabular text-xs font-medium transition-colors cursor-pointer ${btnCls} ${
+                  className={`relative h-9 w-9 sm:h-8 sm:w-8 rounded-lg border font-mono-tabular text-xs font-medium transition-colors cursor-pointer ${btnCls} ${
                     isFlagged ? 'ring-2 ring-amber-400 ring-offset-1' : ''
                   }`}
                 >
@@ -1235,34 +1350,94 @@ export function ListeningTest({
         </div>
       )}
 
+      {confirmingReset && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+        >
+          <div className={`max-w-sm w-full rounded-2xl border p-6 space-y-4 shadow-xl ${cardCls}`}>
+            <h2 className="font-display text-lg font-semibold">Сбросить все ответы?</h2>
+            <p className={`text-sm ${subtleTextCls}`}>
+              Введённые ответы ({totalAnswered}) и прогресс аудио будут очищены. Это действие нельзя отменить.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(false)}
+                className={`rounded-lg border px-4 py-2 text-sm cursor-pointer ${secondaryBtnCls}`}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingReset(false);
+                  handleReset();
+                }}
+                className="rounded-lg bg-[#8F1D22] px-4 py-2 text-sm font-medium text-white hover:bg-[#741519] cursor-pointer"
+              >
+                Сбросить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {lightboxImage && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={lightboxImage.images[lightboxImage.index].title}
           onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xs p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xs p-2 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1D1F23] text-zinc-100 shadow-2xl"
+            className="relative flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1D1F23] text-zinc-100 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-              <span className="text-sm font-medium truncate">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 sm:px-4 py-2.5">
+              <span className="text-xs sm:text-sm font-medium truncate">
                 {lightboxImage.images[lightboxImage.index].title}
               </span>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxZoom((z) => (z === 2 ? 1.5 : 1))
+                  }
+                  disabled={lightboxZoom === 1}
+                  aria-label="Уменьшить масштаб"
+                  className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </button>
+                <span className="font-mono-tabular text-xs w-10 text-center">
+                  {Math.round(lightboxZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxZoom((z) => (z === 1 ? 1.5 : 2))
+                  }
+                  disabled={lightboxZoom === 2}
+                  aria-label="Увеличить масштаб"
+                  className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </button>
                 {lightboxImage.images.length > 1 && (
                   <>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setLightboxZoom(1);
                         setLightboxImage((prev) =>
                           prev
                             ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
                             : null,
-                        )
-                      }
+                        );
+                      }}
                       aria-label="Предыдущий лист"
                       className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] cursor-pointer"
                     >
@@ -1270,11 +1445,12 @@ export function ListeningTest({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setLightboxZoom(1);
                         setLightboxImage((prev) =>
                           prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null,
-                        )
-                      }
+                        );
+                      }}
                       aria-label="Следующий лист"
                       className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 hover:bg-white/[0.12] cursor-pointer"
                     >
@@ -1297,7 +1473,8 @@ export function ListeningTest({
               <img
                 src={lightboxImage.images[lightboxImage.index].src}
                 alt={lightboxImage.images[lightboxImage.index].alt}
-                className="mx-auto max-h-[78vh] w-auto object-contain"
+                style={{ width: `${lightboxZoom * 100}%`, maxWidth: 'none' }}
+                className="mx-auto rounded-lg object-contain transition-[width] duration-150"
               />
             </div>
           </div>

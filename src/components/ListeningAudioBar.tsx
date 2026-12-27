@@ -38,6 +38,8 @@ interface ListeningAudioBarProps {
   onPlaybackStart?: (startedAtMs: number) => void;
   /** Опциональный колбэк ориентировочной части (0..3) по прогрессу аудио */
   onEstimatedPartChange?: (partIdx: number) => void;
+  /** Синхронизация прогресса аудио со sticky-шапкой экзамена */
+  onProgressChange?: (info: { currentTime: number; duration: number; isPlaying: boolean }) => void;
 }
 
 interface PlayerErrorState {
@@ -99,9 +101,15 @@ export function ListeningAudioBar({
   examAudioStartedAt = null,
   onPlaybackStart,
   onEstimatedPartChange,
+  onProgressChange,
 }: ListeningAudioBarProps) {
   const isNativeAudio = Boolean(audioSrc);
   const isStrict = strictPlayback && !allowSeek;
+  // On iOS/iPadOS Safari, HTMLMediaElement.volume is read-only (controlled only by hardware buttons)
+  const isIosDevice =
+    typeof navigator !== 'undefined' &&
+    (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -504,6 +512,12 @@ export function ListeningAudioBar({
     }
   }, [estimatedPartIdx, onEstimatedPartChange]);
 
+  const onProgressRef = useRef(onProgressChange);
+  onProgressRef.current = onProgressChange;
+  useEffect(() => {
+    onProgressRef.current?.({ currentTime, duration, isPlaying });
+  }, [currentTime, duration, isPlaying]);
+
   const statusText = error
     ? 'Ошибка аудио'
     : !isReady
@@ -708,25 +722,27 @@ export function ListeningAudioBar({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={isMuted || volume === 0 ? 'Включить звук' : 'Выключить звук'}
-              className={`apple-press flex h-8 w-8 items-center justify-center rounded-[3px] border cursor-pointer ${controlBtnClass}`}
-            >
-              {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={isMuted ? 0 : volume}
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
-              aria-label="Громкость"
-              className="w-24 accent-[#17181B] dark:accent-[#ECEEEF] cursor-pointer"
-            />
-          </div>
+          {!isIosDevice && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={isMuted || volume === 0 ? 'Включить звук' : 'Выключить звук'}
+                className={`apple-press flex h-8 w-8 items-center justify-center rounded-[3px] border cursor-pointer ${controlBtnClass}`}
+              >
+                {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={isMuted ? 0 : volume}
+                onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                aria-label="Громкость"
+                className="w-24 accent-[#17181B] dark:accent-[#ECEEEF] cursor-pointer"
+              />
+            </div>
+          )}
         </div>
 
         {isStrict && !hasStarted && !error && (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle } from 'lucide-react';
 import type {
   MockReadingGradeItem,
   MockReadingGradeResult,
@@ -57,6 +57,7 @@ export function ReadingReviewSplit({
   const [filter, setFilter] = useState<'all' | 'wrong'>('all');
   const [activeQ, setActiveQ] = useState<number | null>(null);
   const [showTable, setShowTable] = useState(false);
+  const [mobileReviewTab, setMobileReviewTab] = useState<'questions' | 'passage'>('questions');
 
   // Map question number -> prompt text so user sees what the question asked
   const questionTextByN = useMemo(() => {
@@ -91,6 +92,8 @@ export function ReadingReviewSplit({
     if (item.partIndex !== selectedPart) {
       setSelectedPart(item.partIndex);
     }
+    // On mobile/tablet (< lg), switch straight to the passage tab so the user sees the evidence immediately
+    setMobileReviewTab('passage');
     window.setTimeout(() => {
       const target =
         document.getElementById(`review-ev-q-${item.n}`) ??
@@ -98,7 +101,7 @@ export function ReadingReviewSplit({
           ? document.getElementById(`review-para-${item.partIndex}-${item.evidenceParagraph}`)
           : null);
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
+    }, 80);
   };
 
   const scaledRawForTable =
@@ -108,9 +111,41 @@ export function ReadingReviewSplit({
   const isShortSubset = gradeResult.total > 0 && gradeResult.total < 40;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* LEFT COLUMN: Оценка + разбор вопросов */}
-      <div className="lg:col-span-5 space-y-5">
+    <div className="space-y-4">
+      {/* Mobile / Portrait-iPad sticky tab bar between Questions and Highlighted Passage */}
+      <div className="sticky top-14 z-20 grid grid-cols-2 gap-1 rounded-[10px] border border-[#1F1B16]/12 bg-[#FDFBF7]/95 backdrop-blur-md p-1 shadow-xs lg:hidden dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18]/95">
+        <button
+          type="button"
+          onClick={() => setMobileReviewTab('questions')}
+          className={`rounded-[7px] py-2 text-xs font-medium cursor-pointer transition-colors ${
+            mobileReviewTab === 'questions'
+              ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+              : 'text-[#584F45] dark:text-[#ADA69B]'
+          }`}
+        >
+          Оценка и вопросы ({gradeResult.score}/{gradeResult.total})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileReviewTab('passage')}
+          className={`rounded-[7px] py-2 text-xs font-medium cursor-pointer transition-colors ${
+            mobileReviewTab === 'passage'
+              ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+              : 'text-[#584F45] dark:text-[#ADA69B]'
+          }`}
+        >
+          Текст · Part {selectedPart + 1}
+          {activeQ ? ` (Q${activeQ})` : ''}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: Оценка + разбор вопросов */}
+        <div
+          className={`lg:col-span-5 space-y-5 ${
+            mobileReviewTab === 'questions' ? 'block' : 'hidden lg:block'
+          }`}
+        >
         <ResultHeroCard
           title={isShortSubset ? `Короткий Reading · ${variant.title}` : `Mock Reading · ${variant.title}`}
           badgeText={
@@ -280,11 +315,23 @@ export function ReadingReviewSplit({
       </div>
 
       {/* RIGHT COLUMN: Полный текст статьи с подсвеченными предложениями и номерами вопросов */}
-      <div className="lg:col-span-7 lg:sticky lg:top-20">
+      <div
+        className={`lg:col-span-7 lg:sticky lg:top-20 ${
+          mobileReviewTab === 'passage' ? 'block' : 'hidden lg:block'
+        }`}
+      >
         <SurfaceCard padded={false} className="overflow-hidden">
           {/* Переключатель Part 1 / Part 2 / Part 3 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-5 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-4 sm:px-5 py-3 bg-[#F2EDE3] dark:bg-[#191815]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileReviewTab('questions')}
+                className="lg:hidden inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/16 bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#1F1B16] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>К вопросам</span>
+              </button>
               {variant.parts.map((_, idx) => {
                 const pItems = gradeResult.perQuestion.filter((q) => q.partIndex === idx);
                 const pCorrect = pItems.filter((q) => q.correct).length;
@@ -423,6 +470,7 @@ export function ReadingReviewSplit({
             </div>
           </div>
         </SurfaceCard>
+      </div>
       </div>
     </div>
   );

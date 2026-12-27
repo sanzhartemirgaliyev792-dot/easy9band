@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Flag, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Flag, Strikethrough, X } from 'lucide-react';
 import type { Question, QuestionGroup } from '../data/testTypes';
 import { isCorrect } from '../lib/scoring';
 
@@ -23,6 +23,18 @@ const BINARY_OPTIONS: Record<string, string[]> = {
   tfng: ['TRUE', 'FALSE', 'NOT GIVEN'],
   ynng: ['YES', 'NO', 'NOT GIVEN'],
 };
+
+function focusNextGapInput(currentEl: HTMLInputElement) {
+  const all = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[data-gap-input="true"]:not([disabled])'),
+  );
+  const idx = all.indexOf(currentEl);
+  if (idx >= 0 && idx + 1 < all.length) {
+    const next = all[idx + 1];
+    next.focus();
+    next.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
 
 function GapField({
   question,
@@ -51,17 +63,26 @@ function GapField({
         ? 'text-zinc-200'
         : 'text-neutral-900 dark:text-zinc-200';
 
+  // text-base (16px) on mobile/tablet prevents iOS Safari auto-zoom on focus
   const input = (
     <input
       type="text"
+      data-gap-input="true"
+      enterKeyHint="next"
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          focusNextGapInput(e.currentTarget);
+        }
+      }}
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={false}
       aria-label={`Ответ на вопрос ${question.n}`}
-      className={`mx-1 inline-block w-36 rounded-md border px-2 py-1 text-sm outline-none transition-colors disabled:opacity-70 ${inputCls}`}
+      className={`mx-1 inline-block w-36 sm:w-40 max-w-full rounded-md border px-2.5 py-1.5 text-base sm:text-sm outline-none transition-colors disabled:opacity-70 ${inputCls}`}
     />
   );
 
@@ -76,7 +97,7 @@ function GapField({
   }
 
   return (
-    <p className={`text-sm leading-8 ${textCls}`}>
+    <p className={`text-sm leading-9 sm:leading-8 ${textCls}`}>
       {parts[0]}
       {input}
       {parts[1]}
@@ -110,6 +131,9 @@ export function QuestionGroupView({
   showDevAnswers = false,
 }: QuestionGroupViewProps) {
   const [eliminated, setEliminated] = useState<Record<string, boolean>>({});
+  const [strikeMode, setStrikeMode] = useState(false);
+  const [choicesCollapsed, setChoicesCollapsed] = useState(false);
+
   const toggleEliminated = (n: number, key: string) => {
     if (submitted) return;
     setEliminated((prev) => ({ ...prev, [`${n}:${key}`]: !prev[`${n}:${key}`] }));
@@ -117,6 +141,8 @@ export function QuestionGroupView({
 
   const first = group.questions[0].n;
   const last = group.questions[group.questions.length - 1].n;
+  const hasStrikeableOptions =
+    !submitted && (group.type === 'mcq' || group.type === 'tfng' || group.type === 'ynng');
 
   const isLight = contrastMode === 'black-on-white';
   const isDark = contrastMode === 'white-on-black';
@@ -140,10 +166,10 @@ export function QuestionGroupView({
       : 'text-neutral-800 dark:text-zinc-400';
 
   const matchBoxCls = isLight
-    ? 'border-neutral-300 bg-white text-black'
+    ? 'border-neutral-300 bg-white/95 text-black'
     : isDark
-      ? 'border-white/12 bg-[#141518]/80 text-zinc-200'
-      : 'border-neutral-200 bg-white text-neutral-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300';
+      ? 'border-white/14 bg-[#141518]/95 text-zinc-200'
+      : 'border-neutral-200 bg-white/95 text-neutral-900 dark:border-white/[0.09] dark:bg-[#141518]/95 dark:text-zinc-300';
 
   const numCls = isLight
     ? 'text-neutral-600'
@@ -164,23 +190,74 @@ export function QuestionGroupView({
       : 'border-neutral-300 bg-white text-neutral-950 focus:border-blue-500 dark:border-white/[0.12] dark:bg-[#1D1F23] dark:text-zinc-100';
 
   return (
-    <section className={`space-y-4 rounded-xl border p-5 font-reading ${sectionCls}`}>
-      <div>
-        <h3 className={`font-display text-sm font-semibold ${headingCls}`}>
-          Questions {first}–{last}
-        </h3>
-        <p className={`mt-1 text-sm leading-6 ${subtextCls}`}>{group.instruction}</p>
+    <section className={`space-y-4 rounded-xl border p-4 sm:p-5 font-reading ${sectionCls}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className={`font-display text-sm font-semibold ${headingCls}`}>
+            Questions {first}–{last}
+          </h3>
+          <p className={`mt-1 text-sm leading-6 ${subtextCls}`}>{group.instruction}</p>
+        </div>
+
+        {hasStrikeableOptions && (
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setStrikeMode((v) => !v)}
+            aria-pressed={strikeMode}
+            title="Включите, чтобы зачёркивать лишние варианты нажатием (удобно на телефоне и iPad; на ПК также работает ПКМ)"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+              strikeMode
+                ? 'border-[#8F1D22] bg-[#8F1D22] text-white dark:border-[#DF6C70] dark:bg-[#DF6C70] dark:text-[#161513]'
+                : isLight
+                  ? 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100'
+                  : isDark
+                    ? 'border-white/15 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1]'
+                    : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300'
+            }`}
+          >
+            <Strikethrough className="h-3.5 w-3.5" />
+            <span>{strikeMode ? 'Зачёркивание вкл.' : 'Зачеркнуть'}</span>
+          </button>
+        )}
       </div>
 
+      {/* Sticky choices reference box for Matching so A–H options stay visible while scrolling */}
       {group.type === 'match' && group.choices && (
-        <ul className={`grid gap-1.5 rounded-xl border p-3 text-sm ${matchBoxCls}`}>
-          {group.choices.map((choice) => (
-            <li key={choice.key} className="flex gap-3">
-              <span className={`w-8 shrink-0 font-mono-tabular ${numCls}`}>{choice.key}</span>
-              <span>{choice.label}</span>
-            </li>
-          ))}
-        </ul>
+        <div
+          className={`sticky top-[68px] z-10 rounded-xl border backdrop-blur-xs shadow-xs ${matchBoxCls}`}
+        >
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-black/5 dark:border-white/10">
+            <span className={`text-xs font-semibold ${headingCls}`}>
+              Варианты ({group.choices.length})
+            </span>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => setChoicesCollapsed((v) => !v)}
+              className={`inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${subtextCls}`}
+            >
+              <span>{choicesCollapsed ? 'Показать' : 'Свернуть'}</span>
+              {choicesCollapsed ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+          {!choicesCollapsed && (
+            <ul className="grid gap-1.5 p-3 text-sm max-h-40 overflow-y-auto">
+              {group.choices.map((choice) => (
+                <li key={choice.key} className="flex gap-3">
+                  <span className={`w-6 shrink-0 font-mono-tabular font-semibold ${numCls}`}>
+                    {choice.key}
+                  </span>
+                  <span>{choice.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       <div className="space-y-3">
@@ -214,9 +291,15 @@ export function QuestionGroupView({
           const frame = !submitted ? defaultFrame : ok ? correctFrame : wrongFrame;
 
           return (
-            <div key={question.n} id={`q-${question.n}`} className={`rounded-xl border p-3 ${frame}`}>
+            <div
+              key={question.n}
+              id={`q-${question.n}`}
+              className={`rounded-xl border p-3 scroll-mt-36 ${frame}`}
+            >
               <div className="flex items-start gap-3">
-                <span className={`w-6 shrink-0 pt-0.5 font-mono-tabular text-xs ${numCls}`}>{question.n}</span>
+                <span className={`w-6 shrink-0 pt-1 font-mono-tabular text-xs font-semibold ${numCls}`}>
+                  {question.n}
+                </span>
                 <div className="min-w-0 flex-1 space-y-2">
                   {group.type === 'gap' ? (
                     <GapField
@@ -240,13 +323,16 @@ export function QuestionGroupView({
                             type="button"
                             disabled={submitted}
                             aria-pressed={given === option}
-                            title={submitted ? undefined : 'ПКМ — зачеркнуть вариант'}
+                            title={submitted ? undefined : 'ПКМ или режим «Зачеркнуть» — убрать лишний вариант'}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               toggleEliminated(question.n, option);
                             }}
-                            onClick={() => onChange(question.n, option)}
-                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
+                            onClick={() => {
+                              if (strikeMode) toggleEliminated(question.n, option);
+                              else onChange(question.n, option);
+                            }}
+                            className={`min-h-[40px] sm:min-h-[34px] rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
                               given === option
                                 ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
                                 : isElim
@@ -289,17 +375,20 @@ export function QuestionGroupView({
                             type="button"
                             disabled={submitted}
                             aria-pressed={given === letter}
-                            title={submitted ? undefined : 'ПКМ — зачеркнуть вариант'}
+                            title={submitted ? undefined : 'ПКМ или режим «Зачеркнуть» — убрать лишний вариант'}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               toggleEliminated(question.n, letter);
                             }}
-                            onClick={() => onChange(question.n, letter)}
-                            className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
+                            onClick={() => {
+                              if (strikeMode) toggleEliminated(question.n, letter);
+                              else onChange(question.n, letter);
+                            }}
+                            className={`flex w-full min-h-[42px] sm:min-h-[38px] items-start gap-3 rounded-lg border px-3 py-2.5 sm:py-2 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
                               given === letter ? activeMcq : idleMcq
                             }`}
                           >
-                            <span className={`font-mono-tabular ${numCls}`}>{letter}</span>
+                            <span className={`font-mono-tabular font-semibold ${numCls}`}>{letter}</span>
                             <span>{option}</span>
                           </button>
                         );
@@ -307,25 +396,32 @@ export function QuestionGroupView({
                     </div>
                   )}
 
+                  {/* Full option labels inside select + 16px on mobile to avoid iOS Safari auto-zoom */}
                   {group.type === 'match' && group.choices && (
                     <select
                       value={given}
                       disabled={submitted}
                       onChange={(e) => onChange(question.n, e.target.value)}
                       aria-label={`Ответ на вопрос ${question.n}`}
-                      className={`rounded-lg border px-3 py-1.5 text-sm outline-none disabled:opacity-70 ${selectCls}`}
+                      className={`w-full sm:w-auto max-w-full rounded-lg border px-3 py-2 sm:py-1.5 text-base sm:text-sm outline-none disabled:opacity-70 ${selectCls}`}
                     >
-                      <option value="">Выберите…</option>
+                      <option value="">Выберите вариант…</option>
                       {group.choices.map((choice) => (
                         <option key={choice.key} value={choice.key}>
-                          {choice.key}
+                          {choice.key} — {choice.label.length > 56 ? `${choice.label.slice(0, 55)}…` : choice.label}
                         </option>
                       ))}
                     </select>
                   )}
 
                   {submitted && !ok && (
-                    <p className={isLight ? 'text-xs font-medium text-emerald-700' : 'text-xs text-emerald-700 dark:text-emerald-400'}>
+                    <p
+                      className={
+                        isLight
+                          ? 'text-xs font-medium text-emerald-700'
+                          : 'text-xs text-emerald-700 dark:text-emerald-400'
+                      }
+                    >
                       Правильный ответ: {serverReview ? serverReview.correctLabel : correctAnswerLabel(group, question)}
                     </p>
                   )}
@@ -348,14 +444,16 @@ export function QuestionGroupView({
                   )}
                 </div>
 
+                {/* tabIndex={-1} ensures Tab jumps directly between answer inputs without getting trapped on Flag */}
                 {onToggleFlag && !submitted && (
                   <button
                     type="button"
+                    tabIndex={-1}
                     onClick={() => onToggleFlag(question.n)}
                     aria-label={flagged?.[question.n] ? 'Снять отметку вопроса' : 'Отметить вопрос для проверки'}
                     aria-pressed={Boolean(flagged?.[question.n])}
                     title="Отметить для проверки"
-                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                    className={`mt-0.5 flex h-8 w-8 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer ${
                       flagged?.[question.n]
                         ? 'border-amber-400 bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                         : isLight
