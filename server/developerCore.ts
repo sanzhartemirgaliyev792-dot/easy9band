@@ -95,7 +95,7 @@ function buildReadingAnswerBank(): DeveloperReadingAnswerVariant[] {
       passageTitle: part.passage.title,
       items: part.groups.flatMap((g) =>
         g.questions.map((q) => {
-          const evidence = findEvidenceForQuestion(part, q);
+          const evidence = findEvidenceForQuestion(part, q, g);
           return {
             n: q.n,
             groupTitle: g.title,

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check, Flag, X } from 'lucide-react';
 import type { Question, QuestionGroup } from '../data/testTypes';
 import { isCorrect } from '../lib/scoring';
@@ -108,6 +109,12 @@ export function QuestionGroupView({
   devAnswers,
   showDevAnswers = false,
 }: QuestionGroupViewProps) {
+  const [eliminated, setEliminated] = useState<Record<string, boolean>>({});
+  const toggleEliminated = (n: number, key: string) => {
+    if (submitted) return;
+    setEliminated((prev) => ({ ...prev, [`${n}:${key}`]: !prev[`${n}:${key}`] }));
+  };
+
   const first = group.questions[0].n;
   const last = group.questions[group.questions.length - 1].n;
 
@@ -225,26 +232,36 @@ export function QuestionGroupView({
 
                   {(group.type === 'tfng' || group.type === 'ynng') && (
                     <div className="flex flex-wrap gap-2">
-                      {BINARY_OPTIONS[group.type].map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          disabled={submitted}
-                          aria-pressed={given === option}
-                          onClick={() => onChange(question.n, option)}
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
-                            given === option
-                              ? 'border-blue-500 bg-blue-600 text-white'
-                              : isLight
-                                ? 'border-neutral-300 bg-neutral-100 text-black hover:bg-neutral-200'
-                                : isDark
-                                  ? 'border-white/12 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.1]'
-                                  : 'border-neutral-300 bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:border-white/[0.1] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      ))}
+                      {BINARY_OPTIONS[group.type].map((option) => {
+                        const isElim = Boolean(eliminated[`${question.n}:${option}`]);
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            disabled={submitted}
+                            aria-pressed={given === option}
+                            title={submitted ? undefined : 'ПКМ — зачеркнуть вариант'}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              toggleEliminated(question.n, option);
+                            }}
+                            onClick={() => onChange(question.n, option)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
+                              given === option
+                                ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                                : isElim
+                                  ? 'border-transparent bg-transparent text-neutral-400 line-through dark:text-zinc-600'
+                                  : isLight
+                                    ? 'border-neutral-300 bg-neutral-100 text-black hover:bg-neutral-200'
+                                    : isDark
+                                      ? 'border-white/12 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.1]'
+                                      : 'border-neutral-300 bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:border-white/[0.1] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -252,16 +269,19 @@ export function QuestionGroupView({
                     <div className="space-y-1.5">
                       {question.options.map((option, index) => {
                         const letter = LETTERS[index];
+                        const isElim = Boolean(eliminated[`${question.n}:${letter}`]);
                         const activeMcq = isLight
-                          ? 'border-blue-600 bg-blue-50 text-black'
+                          ? 'border-[#8F1D22] bg-[#8F1D22]/10 text-black'
                           : isDark
-                            ? 'border-blue-500 bg-blue-600/20 text-white'
-                            : 'border-blue-500 bg-blue-600/15 text-neutral-950 dark:bg-blue-600/20 dark:text-zinc-50';
-                        const idleMcq = isLight
-                          ? 'border-neutral-300 bg-neutral-50 text-black hover:bg-neutral-100'
-                          : isDark
-                            ? 'border-white/10 bg-white/[0.03] text-zinc-200 hover:bg-white/[0.08]'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-900 hover:bg-neutral-100 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-zinc-300 dark:hover:bg-white/[0.06]';
+                            ? 'border-[#DF6C70] bg-[#DF6C70]/15 text-white'
+                            : 'border-[#8F1D22] bg-[#8F1D22]/10 text-neutral-950 dark:border-[#DF6C70] dark:bg-[#DF6C70]/15 dark:text-zinc-50';
+                        const idleMcq = isElim
+                          ? 'border-transparent bg-transparent text-neutral-400 line-through dark:text-zinc-600'
+                          : isLight
+                            ? 'border-neutral-300 bg-neutral-50 text-black hover:bg-neutral-100'
+                            : isDark
+                              ? 'border-white/10 bg-white/[0.03] text-zinc-200 hover:bg-white/[0.08]'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-900 hover:bg-neutral-100 dark:border-white/[0.08] dark:bg-white/[0.02] dark:text-zinc-300 dark:hover:bg-white/[0.06]';
 
                         return (
                           <button
@@ -269,6 +289,11 @@ export function QuestionGroupView({
                             type="button"
                             disabled={submitted}
                             aria-pressed={given === letter}
+                            title={submitted ? undefined : 'ПКМ — зачеркнуть вариант'}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              toggleEliminated(question.n, letter);
+                            }}
                             onClick={() => onChange(question.n, letter)}
                             className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
                               given === letter ? activeMcq : idleMcq

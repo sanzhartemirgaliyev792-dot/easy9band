@@ -44,15 +44,28 @@ import {
   SurfaceCard,
 } from './ui/DesignSystem';
 import { MAX_ESSAY_WORDS, MIN_ESSAY_WORDS, evaluateEssayRequest } from '../lib/evaluateClient';
-import { formatBandValue, getPreviousBandForModule, recordAttempt } from '../lib/progress';
+import { EXAM_STORAGE_KEY, hasActiveExamination } from '../lib/examStorage';
+import {
+  formatBandValue,
+  getPreviousBandForModule,
+  recordAttempt,
+  recordQuestionOutcomes,
+  type QuestionCategory,
+} from '../lib/progress';
 import { examOverallBand, roundToHalfBand } from '../lib/scoring';
-import { submitSchoolResult, validateSessionCode, type LiveTestStage, type StorageStatus } from '../lib/schoolClient';
+import {
+  hasSubmittedSessionOnDevice,
+  submitSchoolResult,
+  validateSessionCode,
+  type LiveTestStage,
+  type StorageStatus,
+} from '../lib/schoolClient';
 import { useActivityTracker, useBeforeUnload } from '../lib/useExamProtection';
 import { useLiveProgressReporter } from '../lib/useLiveProgress';
 import { markVariantSeen, pickVariant } from '../lib/variantPicker';
 import type { EvaluationResult, TaskType } from '../types/ielts';
 
-export const EXAM_STORAGE_KEY = 'easy9band_examination_v1';
+export { EXAM_STORAGE_KEY, hasActiveExamination };
 
 const READING_DURATION_MS = 60 * 60 * 1000;
 const WRITING_DURATION_MS = 60 * 60 * 1000;
@@ -81,6 +94,7 @@ interface ExamIntegrityMetrics {
 interface ExaminationState {
   stage: ExamStage;
   student: StudentInfo;
+  disableWritingAi?: boolean;
   startedAt: number | null;
   completedAt: number | null;
   sectionEndsAt: number | null;
@@ -112,6 +126,7 @@ function createEmptyExamState(): ExaminationState {
   return {
     stage: 'setup',
     student: { fullName: '', group: '', sessionCode: '' },
+    disableWritingAi: false,
     startedAt: null,
     completedAt: null,
     sectionEndsAt: null,
@@ -160,11 +175,6 @@ export function loadExaminationState(): ExaminationState | null {
   } catch {
     return null;
   }
-}
-
-export function hasActiveExamination(): boolean {
-  const saved = loadExaminationState();
-  return Boolean(saved && ACTIVE_STAGES.includes(saved.stage));
 }
 
 function saveExaminationState(state: ExaminationState) {
@@ -403,7 +413,7 @@ export function ExaminationScreen({
 
   // Последовательная автоматическая проверка Task 1 и Task 2 на экране результатов с джиттером 0–3.5с
   useEffect(() => {
-    if (state.stage !== 'results') return;
+    if (state.stage !== 'results' || state.disableWritingAi) return;
     const pending = (['task1', 'task2'] as const).filter(
       (task) => !state.writingResults[task] && !evalTriggeredRef.current[task],
     );
@@ -418,16 +428,26 @@ export function ExaminationScreen({
       return next;
     });
 
+    let cancelled = false;
     const jitterMs = Math.floor(Math.random() * 3500);
+    let timerId: number | undefined;
     void (async () => {
       if (jitterMs > 0) {
-        await new Promise((resolve) => window.setTimeout(resolve, jitterMs));
+        await new Promise<void>((resolve) => {
+          timerId = window.setTimeout(resolve, jitterMs);
+        });
       }
       for (const task of pending) {
+        if (cancelled) return;
         await evaluateWritingTask(task);
       }
     })();
-  }, [state.stage, state.writingResults, evaluateWritingTask]);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [state.stage, state.disableWritingAi, state.writingResults, evaluateWritingTask]);
 
   // Предварительное сохранение Listening + Reading сразу при завершении Writing (обновится после проверки эссе)
   useEffect(() => {
@@ -466,12 +486,24 @@ export function ExaminationScreen({
         wrongCount,
         totalQuestions: lg.total + rg.total,
         wordCounts: { task1: w1, task2: w2 },
-        summaryText: `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · Writing проверяется (${w1}/${w2} слов)`,
+        summaryText: state.disableWritingAi
+          ? `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · Writing на проверке преподавателя (${w1}/${w2} слов)`
+          : `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · Writing проверяется (${w1}/${w2} слов)`,
       },
       integrity: {
         tabSwitches: state.integrity.tabSwitches,
         pasteCount: state.integrity.pasteCount,
         pastedChars: state.integrity.pastedChars,
+      },
+      essays: {
+        task1: state.writingEssays.task1,
+        task2: state.writingEssays.task2,
+      },
+      wrongQuestions: {
+        listeningVariantId: state.listeningVariantId,
+        listeningWrong: lg.perQuestion.filter((q) => !q.correct).map((q) => q.n),
+        readingVariantId: state.readingVariantId,
+        readingWrong: rg.perQuestion.filter((q) => !q.correct).map((q) => q.n),
       },
     });
   }, [
@@ -497,6 +529,13 @@ export function ExaminationScreen({
       ? writingOverall(state.writingResults.task1.overallBand, state.writingResults.task2.overallBand)
       : null;
 
+  const manualWritingComplete = Boolean(
+    state.stage === 'results' &&
+      state.disableWritingAi &&
+      state.listeningGrade &&
+      state.readingGrade,
+  );
+
   const allCompleted = Boolean(
     state.stage === 'results' &&
       state.listeningGrade &&
@@ -509,7 +548,9 @@ export function ExaminationScreen({
   const overallBand =
     allCompleted && state.listeningGrade && state.readingGrade && writingBand !== null
       ? examOverallBand(state.listeningGrade.band, state.readingGrade.band, writingBand)
-      : null;
+      : manualWritingComplete && state.listeningGrade && state.readingGrade
+        ? roundToHalfBand((state.listeningGrade.band + state.readingGrade.band) / 2)
+        : null;
 
   const sendExamSchoolResult = useCallback(async () => {
     const current = stateRef.current;
@@ -517,9 +558,13 @@ export function ExaminationScreen({
     const rg = current.readingGrade;
     const t1 = current.writingResults.task1;
     const t2 = current.writingResults.task2;
-    if (!current.startedAt || !lg || !rg || !t1 || !t2) return;
-    const wBand = writingOverall(t1.overallBand, t2.overallBand);
-    const overall = examOverallBand(lg.band, rg.band, wBand);
+    if (!current.startedAt || !lg || !rg) return;
+    if (!current.disableWritingAi && (!t1 || !t2)) return;
+    const wBand = t1 && t2 ? writingOverall(t1.overallBand, t2.overallBand) : undefined;
+    const overall =
+      wBand !== undefined
+        ? examOverallBand(lg.band, rg.band, wBand)
+        : roundToHalfBand((lg.band + rg.band) / 2);
     const wrongCount = Math.max(0, lg.total - lg.raw) + Math.max(0, rg.total - rg.score);
     const w1 = countWords(current.writingEssays.task1 ?? '');
     const w2 = countWords(current.writingEssays.task2 ?? '');
@@ -535,9 +580,9 @@ export function ExaminationScreen({
       bands: {
         listening: lg.band,
         reading: rg.band,
-        writing: wBand,
-        writingTask1: t1.overallBand,
-        writingTask2: t2.overallBand,
+        ...(wBand !== undefined ? { writing: wBand } : {}),
+        ...(t1 ? { writingTask1: t1.overallBand } : {}),
+        ...(t2 ? { writingTask2: t2.overallBand } : {}),
         overall,
       },
       summary: {
@@ -546,12 +591,33 @@ export function ExaminationScreen({
         wrongCount,
         totalQuestions: lg.total + rg.total,
         wordCounts: { task1: w1, task2: w2 },
-        summaryText: `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · W ${formatBandValue(wBand)} · Ошибок в тестах: ${wrongCount}`,
+        summaryText:
+          wBand !== undefined
+            ? `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · W ${formatBandValue(wBand)} · Ошибок в тестах: ${wrongCount}`
+            : `L ${lg.raw}/${lg.total} (${formatBandValue(lg.band)}) · R ${rg.score}/${rg.total} (${formatBandValue(rg.band)}) · Эссе сданы преподавателю (${w1}/${w2} сл.)`,
       },
       integrity: {
         tabSwitches: current.integrity.tabSwitches,
         pasteCount: current.integrity.pasteCount,
         pastedChars: current.integrity.pastedChars,
+      },
+      essays: {
+        task1: current.writingEssays.task1,
+        task2: current.writingEssays.task2,
+        ...(t1?.examinerSummary ? { task1Summary: t1.examinerSummary } : {}),
+        ...(t2?.examinerSummary ? { task2Summary: t2.examinerSummary } : {}),
+        ...(t1?.criteria?.length
+          ? { task1Criteria: t1.criteria.map((c) => ({ name: c.name, band: c.band })) }
+          : {}),
+        ...(t2?.criteria?.length
+          ? { task2Criteria: t2.criteria.map((c) => ({ name: c.name, band: c.band })) }
+          : {}),
+      },
+      wrongQuestions: {
+        listeningVariantId: current.listeningVariantId,
+        listeningWrong: lg.perQuestion.filter((q) => !q.correct).map((q) => q.n),
+        readingVariantId: current.readingVariantId,
+        readingWrong: rg.perQuestion.filter((q) => !q.correct).map((q) => q.n),
       },
     });
     if (res.ok) {
@@ -563,14 +629,15 @@ export function ExaminationScreen({
     }
   }, []);
 
-  // Запись завершённого полного экзамена в общую статистику Home и журнал учителя
+  const examMistakesRecordedRef = useRef<string | null>(null);
+
+  // Запись завершённого полного экзамена в общую статистику Home, книгу ошибок и журнал учителя
   useEffect(() => {
     if (
-      !allCompleted ||
+      (!allCompleted && !manualWritingComplete) ||
       !state.startedAt ||
       !state.listeningGrade ||
-      !state.readingGrade ||
-      writingBand === null
+      !state.readingGrade
     ) {
       return;
     }
@@ -594,24 +661,70 @@ export function ExaminationScreen({
       total: state.readingGrade.total,
       label: `Examination · Reading${studentTag}`,
     });
-    recordAttempt({
-      dedupeKey: `exam-w:${stamp}`,
-      module: 'writing',
-      mode: 'mock',
-      band: writingBand,
-      label: `Examination · Writing${studentTag}`,
-    });
+    if (writingBand !== null) {
+      recordAttempt({
+        dedupeKey: `exam-w:${stamp}`,
+        module: 'writing',
+        mode: 'mock',
+        band: writingBand,
+        label: `Examination · Writing${studentTag}`,
+      });
+    }
 
     const examKey = `exam:${stamp}`;
+    if (examMistakesRecordedRef.current !== examKey) {
+      examMistakesRecordedRef.current = examKey;
+      const inferCategory = (ans: string): QuestionCategory => {
+        const up = ans.trim().toUpperCase();
+        if (['TRUE', 'FALSE', 'NOT GIVEN', 'YES', 'NO'].includes(up)) return 'TFNG / YNNG';
+        if (/^[A-H]$/.test(up)) return 'Matching';
+        return 'Gap-fill';
+      };
+      recordQuestionOutcomes(
+        'listening',
+        `Examination · Listening (${state.listeningVariantId})`,
+        state.listeningGrade.perQuestion.map((q) => ({
+          category: /^[A-F]\.\s/.test(q.correctLabel)
+            ? 'Multiple Choice'
+            : /^[A-H]\s—/.test(q.correctLabel)
+              ? 'Matching'
+              : 'Gap-fill',
+          questionNumber: q.n,
+          userAnswer: q.userAnswer,
+          correctAnswer: q.correctLabel || q.correctAnswer,
+          correct: q.correct,
+          prompt: q.prompt,
+          variantId: state.listeningVariantId,
+        })),
+      );
+      recordQuestionOutcomes(
+        'reading',
+        `Examination · Reading (${state.readingVariantId})`,
+        state.readingGrade.perQuestion.map((q) => ({
+          category: inferCategory(q.correctAnswer),
+          questionNumber: q.n,
+          userAnswer: q.userAnswer,
+          correctAnswer: q.correctAnswer,
+          correct: q.correct,
+          evidenceParagraph: q.evidenceParagraph,
+          evidenceSnippet: q.evidenceSnippet,
+          variantId: state.readingVariantId,
+        })),
+      );
+    }
+
     if (schoolResultSentRef.current !== examKey) {
       schoolResultSentRef.current = examKey;
       void sendExamSchoolResult();
     }
   }, [
     allCompleted,
+    manualWritingComplete,
     state.startedAt,
     state.listeningGrade,
     state.readingGrade,
+    state.listeningVariantId,
+    state.readingVariantId,
     state.student.fullName,
     writingBand,
     sendExamSchoolResult,
@@ -625,6 +738,8 @@ export function ExaminationScreen({
       return;
     }
     setNameError(null);
+    let sessionDisableAi = false;
+    let lockedVariants: { listening?: string; reading?: string; writing?: string } | undefined;
     if (cleanCode) {
       setValidatingSession(true);
       const check = await validateSessionCode(cleanCode);
@@ -633,22 +748,38 @@ export function ExaminationScreen({
         setSessionError(check.error || 'Код сессии недействителен.');
         return;
       }
+      if (check.session?.blockRepeat && hasSubmittedSessionOnDevice(cleanCode, 'examination')) {
+        setSessionError(
+          `В сессии «${cleanCode}» повторная сдача экзамена с одного устройства отключена преподавателем.`,
+        );
+        return;
+      }
+      sessionDisableAi = Boolean(check.session?.disableWritingAi);
+      lockedVariants = check.session?.fixedVariant;
     }
     setSessionError(null);
     const now = Date.now();
     evalTriggeredRef.current = { task1: false, task2: false };
     schoolResultSentRef.current = null;
     preliminarySentRef.current = null;
+    examMistakesRecordedRef.current = null;
     setSaveStatus('idle');
     setSaveError(null);
     resetActivityMetrics();
     const fresh = createEmptyExamState();
+    const listeningVariantId = lockedVariants?.listening ?? fresh.listeningVariantId;
+    const readingVariantId = lockedVariants?.reading ?? fresh.readingVariantId;
+    const writingVariantId = lockedVariants?.writing ?? fresh.writingVariantId;
     setState({
       ...fresh,
       stage: 'listening',
+      disableWritingAi: sessionDisableAi,
+      listeningVariantId,
+      readingVariantId,
+      writingVariantId,
       student: { fullName: trimmedName, group: groupInput.trim(), sessionCode: cleanCode },
       startedAt: now,
-      sectionEndsAt: now + getListeningWindowMs(fresh.listeningVariantId) + LISTENING_START_GRACE_SEC * 1000,
+      sectionEndsAt: now + getListeningWindowMs(listeningVariantId) + LISTENING_START_GRACE_SEC * 1000,
     });
   };
 
@@ -1245,7 +1376,7 @@ export function ExaminationScreen({
         </SurfaceCard>
 
         {/* Ожидание оценки Writing (Overall заблокирован, пока все 3 секции не готовы) */}
-        {!allCompleted && (
+        {!allCompleted && !manualWritingComplete && (
           <div className="space-y-4">
             {anyWritingLoading && (
               <LoadingState label="Проверяем Writing Task 1 и Task 2… Итоговый Overall откроется автоматически." />
@@ -1289,15 +1420,19 @@ export function ExaminationScreen({
           </div>
         )}
 
-        {/* Итоговый Overall (только когда все 3 раздела полностью завершены) */}
-        {allCompleted && listeningGrade && readingGrade && writingBand !== null && overallBand !== null && t1Result && t2Result && (
+        {/* Итоговый Overall (когда все 3 раздела завершены, либо L+R в сессии без AI-проверки эссе) */}
+        {(allCompleted || manualWritingComplete) && listeningGrade && readingGrade && overallBand !== null && (
           <PageTransition transitionKey="exam-overall-ready" className="space-y-6">
             <ResultHeroCard
-              title="Итоговый Overall Band Examination"
-              badgeText="без Speaking"
+              title={
+                manualWritingComplete
+                  ? 'Предварительный результат (L + R)'
+                  : 'Итоговый Overall Band Examination'
+              }
+              badgeText={manualWritingComplete ? 'Эссе отправлены преподавателю' : 'без Speaking'}
               band={overallBand}
               previousBand={(() => {
-                if (!state.startedAt) return null;
+                if (!state.startedAt || !allCompleted || writingBand === null) return null;
                 const prevL = getPreviousBandForModule('listening', listeningGrade.band, `exam-l:${state.startedAt}`);
                 const prevR = getPreviousBandForModule('reading', readingGrade.band, `exam-r:${state.startedAt}`);
                 const prevW = getPreviousBandForModule('writing', writingBand, `exam-w:${state.startedAt}`);
@@ -1305,7 +1440,11 @@ export function ExaminationScreen({
                   ? examOverallBand(prevL, prevR, prevW)
                   : null;
               })()}
-              subtitle="Среднее по трём модулям (Listening, Reading, Writing) с округлением до 0.5 по правилам IELTS."
+              subtitle={
+                manualWritingComplete
+                  ? 'AI-проверка Writing отключена в настройках этой сессии — ваши эссе сохранены и доступны преподавателю для ручной проверки.'
+                  : 'Среднее по трём модулям (Listening, Reading, Writing) с округлением до 0.5 по правилам IELTS.'
+              }
               bars={[
                 {
                   label: 'Listening',
@@ -1319,12 +1458,16 @@ export function ExaminationScreen({
                   percent: Math.round((readingGrade.band / 9) * 100),
                   toneBand: readingGrade.band,
                 },
-                {
-                  label: 'Writing',
-                  valueLabel: `Band ${formatBandValue(writingBand)} (T1 ${formatBandValue(t1Result.overallBand)} · T2 ${formatBandValue(t2Result.overallBand)})`,
-                  percent: Math.round((writingBand / 9) * 100),
-                  toneBand: writingBand,
-                },
+                ...(writingBand !== null && t1Result && t2Result
+                  ? [
+                      {
+                        label: 'Writing',
+                        valueLabel: `Band ${formatBandValue(writingBand)} (T1 ${formatBandValue(t1Result.overallBand)} · T2 ${formatBandValue(t2Result.overallBand)})`,
+                        percent: Math.round((writingBand / 9) * 100),
+                        toneBand: writingBand,
+                      },
+                    ]
+                  : []),
               ]}
             />
 
@@ -1349,7 +1492,13 @@ export function ExaminationScreen({
                     [
                       { id: 'listening', label: `Listening (${listeningGrade.raw}/${listeningGrade.total})` },
                       { id: 'reading', label: `Reading (${readingGrade.score}/${readingGrade.total})` },
-                      { id: 'writing', label: `Writing (${formatBandValue(writingBand)})` },
+                      {
+                        id: 'writing',
+                        label:
+                          writingBand !== null
+                            ? `Writing (${formatBandValue(writingBand)})`
+                            : 'Writing (отправлено)',
+                      },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -1475,16 +1624,36 @@ export function ExaminationScreen({
 
               {reviewTab === 'writing' && (
                 <div className="p-4 sm:p-6">
-                  <EvaluationPanel
-                    taskType={activeWritingTask}
-                    wordCount={countWords(state.writingEssays[activeWritingTask] ?? '')}
-                    isLoading={writingEvalLoading[activeWritingTask]}
-                    error={writingEvalError[activeWritingTask]}
-                    result={state.writingResults[activeWritingTask]}
-                    resultsByTask={state.writingResults}
-                    onSelectTask={setActiveWritingTask}
-                    onRetry={() => void evaluateWritingTask(activeWritingTask)}
-                  />
+                  {manualWritingComplete ? (
+                    <div className="space-y-4 font-reading text-sm text-[#1F1B16] dark:text-[#EFE9DE]">
+                      <p className="text-[#584F45] dark:text-[#ADA69B]">
+                        Тексты сохранены и переданы преподавателю:
+                      </p>
+                      <div className="rounded-xl border border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 p-4 space-y-2">
+                        <p className="font-semibold">Task 1 ({countWords(state.writingEssays.task1 ?? '')} слов)</p>
+                        <p className="whitespace-pre-line text-[#584F45] dark:text-[#ADA69B]">
+                          {state.writingEssays.task1 || '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 p-4 space-y-2">
+                        <p className="font-semibold">Task 2 ({countWords(state.writingEssays.task2 ?? '')} слов)</p>
+                        <p className="whitespace-pre-line text-[#584F45] dark:text-[#ADA69B]">
+                          {state.writingEssays.task2 || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <EvaluationPanel
+                      taskType={activeWritingTask}
+                      wordCount={countWords(state.writingEssays[activeWritingTask] ?? '')}
+                      isLoading={writingEvalLoading[activeWritingTask]}
+                      error={writingEvalError[activeWritingTask]}
+                      result={state.writingResults[activeWritingTask]}
+                      resultsByTask={state.writingResults}
+                      onSelectTask={setActiveWritingTask}
+                      onRetry={() => void evaluateWritingTask(activeWritingTask)}
+                    />
+                  )}
                 </div>
               )}
             </section>

@@ -19,6 +19,10 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const authHeader = request.headers.get('authorization');
-  const { status, body: payload } = await handleSessionsPost(body, authHeader);
+  const clientIp =
+    request.headers.get('x-forwarded-for') ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+  const { status, body: payload } = await handleSessionsPost(body, authHeader, { clientIp });
   return Response.json(payload, { status, headers: { 'Cache-Control': 'no-store' } });
 }

@@ -1,5 +1,6 @@
 import { READING_VARIANTS } from '../../src/mock/reading/variants.js';
 import type {
+  Group,
   MockReadingGradeItem,
   MockReadingGradeResult,
   Part,
@@ -76,9 +77,36 @@ function norm(s: string): string {
     .toLowerCase()
     .replace(/[“”″]/g, '"')
     .replace(/[‘’]/g, "'")
-    .replace(/[–—−]/g, '-')
-    .replace(/\s+/g, '')
+    .replace(/[–—−-]/g, ' ')
+    .replace(/^[\s.,;:!?'"()]+|[\s.,;:!?'"()]+$/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normCompact(s: string): string {
+  return norm(s).replace(/[^a-z0-9]/g, '');
+}
+
+function isReadingAnswerMatch(expected: string, given: string): boolean {
+  const nExp = norm(expected);
+  const nGiv = norm(given);
+  if (!nExp || !nGiv) return false;
+  if (nExp === nGiv) return true;
+  // Also allow space/hyphen/punctuation differences like "10mm" vs "10 mm", "notgiven" vs "NOT GIVEN"
+  const cExp = normCompact(expected);
+  const cGiv = normCompact(given);
+  return cExp.length > 0 && cExp === cGiv;
+}
+
+const ABBREV_PLACEHOLDER = '__DOT__';
+const ABBREV_RE = /\b(Dr|Mr|Mrs|Ms|Prof|St|Jr|Sr|vs|etc|No|Fig|Vol|approx|e\.g|i\.e|a\.m|p\.m|U\.S|U\.K)\./gi;
+
+export function splitSentencesSafe(text: string): string[] {
+  const masked = text.replace(ABBREV_RE, (m) => m.slice(0, -1) + ABBREV_PLACEHOLDER);
+  return masked
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.replaceAll(ABBREV_PLACEHOLDER, '.').trim())
+    .filter(Boolean);
 }
 
 function toPublicVariant(variant: ReadingVariant): PublicMockReadingVariant {
@@ -121,28 +149,69 @@ function extractTokens(text: string): string[] {
 export function findEvidenceForQuestion(
   part: Part,
   q: Question,
+  group?: Group,
 ): { evidenceParagraph?: string; evidenceSnippet?: string } {
   const paragraphs = part.passage.paragraphs;
   if (paragraphs.length === 0) return {};
 
-  const primaryAnswer = q.answer[0] ?? '';
+  const primaryAnswer = (q.answer[0] ?? '').trim();
 
-  // If answer is a paragraph label (e.g. A..H), return that paragraph directly
-  if (/^[A-H]$/.test(primaryAnswer.trim())) {
-    const matched = paragraphs.find((p) => p.label?.trim().toUpperCase() === primaryAnswer.trim());
+  // Only treat single-letter answer A-H as a paragraph label when the group is genuinely paragraph/section matching
+  const isParagraphMatchingGroup = group
+    ? group.input === 'letter' &&
+      !group.box &&
+      /\b(paragraph|section)s?\b/i.test(group.instruction)
+    : false;
+
+  if (isParagraphMatchingGroup && /^[A-H]$/i.test(primaryAnswer)) {
+    const matched = paragraphs.find(
+      (p) => p.label?.trim().toUpperCase() === primaryAnswer.toUpperCase(),
+    );
     if (matched) {
-      const firstSentence = matched.text.split(/(?<=[.!?])\s+/)[0] ?? matched.text.slice(0, 180);
+      const promptTokensForPara = extractTokens(q.text);
+      const sentences = splitSentencesSafe(matched.text);
+      let bestSent = sentences[0] ?? matched.text.slice(0, 180);
+      let bestSentScore = -1;
+      for (const s of sentences) {
+        const lower = s.toLowerCase();
+        let sc = 0;
+        for (const tok of promptTokensForPara) {
+          if (lower.includes(tok)) sc += 2;
+        }
+        if (sc > bestSentScore) {
+          bestSentScore = sc;
+          bestSent = s;
+        }
+      }
       return {
         evidenceParagraph: matched.label ? `Абзац ${matched.label}` : undefined,
-        evidenceSnippet: firstSentence,
+        evidenceSnippet: bestSent.length > 220 ? `${bestSent.slice(0, 217)}…` : bestSent,
       };
     }
   }
 
+  // Extract extra semantic tokens from correct MCQ option or box ending (e.g. "B  health, social harmony...")
+  let extraAnswerText = '';
+  if (group?.input === 'mcq' && group.mcqOptions?.[q.n]) {
+    const opt = group.mcqOptions[q.n].find(
+      (o) => o.value.toUpperCase() === primaryAnswer.toUpperCase(),
+    );
+    if (opt) extraAnswerText = opt.label;
+  } else if (group?.input === 'letter' && group.box && /^[A-Z]$/i.test(primaryAnswer)) {
+    const boxLine = group.box.find((line) =>
+      new RegExp(`^${primaryAnswer}\\b`, 'i').test(line.trim()),
+    );
+    if (boxLine) extraAnswerText = boxLine.replace(/^[A-Z]\s+/i, '');
+  }
+
+  // Check if the question explicitly references a paragraph ("According to Paragraph G...", "In Paragraph H...")
+  const explicitParaMatch = q.text.match(/\b(?:Paragraph|Section)\s+([A-H])\b/i);
+  const explicitParaLabel = explicitParaMatch ? explicitParaMatch[1].toUpperCase() : null;
+
   const promptTokens = extractTokens(q.text);
   const answerTokens =
-    /^(TRUE|FALSE|NOT GIVEN|YES|NO|[A-Z])$/i.test(primaryAnswer.trim())
-      ? []
+    /^(TRUE|FALSE|NOT GIVEN|YES|NO|[A-Z])$/i.test(primaryAnswer)
+      ? extractTokens(extraAnswerText)
       : extractTokens(primaryAnswer);
 
   let bestIdx = 0;
@@ -151,11 +220,14 @@ export function findEvidenceForQuestion(
   paragraphs.forEach((p, idx) => {
     const lower = p.text.toLowerCase();
     let score = 0;
+    if (explicitParaLabel && p.label?.trim().toUpperCase() === explicitParaLabel) {
+      score += 50;
+    }
     if (primaryAnswer.length >= 3 && !/^(TRUE|FALSE|NOT GIVEN|YES|NO|[A-Z])$/i.test(primaryAnswer)) {
       if (lower.includes(primaryAnswer.toLowerCase())) score += 8;
     }
     for (const tok of answerTokens) {
-      if (lower.includes(tok)) score += 4;
+      if (lower.includes(tok)) score += 3.5;
     }
     for (const tok of promptTokens) {
       if (lower.includes(tok)) score += 1.5;
@@ -169,7 +241,7 @@ export function findEvidenceForQuestion(
   if (bestScore <= 0) return {};
 
   const targetPara = paragraphs[bestIdx];
-  const sentences = targetPara.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const sentences = splitSentencesSafe(targetPara.text);
   let bestSentence = sentences[0] ?? targetPara.text.slice(0, 180);
   let bestSentenceScore = -1;
 
@@ -180,7 +252,7 @@ export function findEvidenceForQuestion(
       if (lower.includes(primaryAnswer.toLowerCase())) score += 8;
     }
     for (const tok of answerTokens) {
-      if (lower.includes(tok)) score += 4;
+      if (lower.includes(tok)) score += 3.5;
     }
     for (const tok of promptTokens) {
       if (lower.includes(tok)) score += 1.5;
@@ -202,7 +274,7 @@ function buildDevAnswers(variant: ReadingVariant): Record<number, DevReadingAnsw
   for (const part of variant.parts) {
     for (const group of part.groups) {
       for (const q of group.questions) {
-        const evidence = findEvidenceForQuestion(part, q);
+        const evidence = findEvidenceForQuestion(part, q, group);
         map[q.n] = {
           answer: q.answer[0] ?? '',
           allAnswers: [...q.answer],
@@ -324,8 +396,8 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
     part.groups.forEach((g) => {
       g.questions.forEach((q) => {
         const userAnswer = (cleanAnswers[q.n] ?? '').trim();
-        const correct = !!userAnswer && q.answer.some((expected) => norm(expected) === norm(userAnswer));
-        const evidence = findEvidenceForQuestion(part, q);
+        const correct = !!userAnswer && q.answer.some((expected) => isReadingAnswerMatch(expected, userAnswer));
+        const evidence = findEvidenceForQuestion(part, q, g);
         perQuestion.push({
           n: q.n,
           userAnswer,

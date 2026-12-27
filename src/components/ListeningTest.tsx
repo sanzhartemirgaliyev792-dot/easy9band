@@ -22,7 +22,12 @@ import {
   useNowTick,
   useSavedIndicator,
 } from '../lib/useExamProtection';
-import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../lib/schoolClient';
+import {
+  hasSubmittedSessionOnDevice,
+  submitSchoolResult,
+  validateSessionCode,
+  type StorageStatus,
+} from '../lib/schoolClient';
 import { useLiveProgressReporter } from '../lib/useLiveProgress';
 import { markVariantSeen, pickVariant } from '../lib/variantPicker';
 import { FeedbackForm } from './FeedbackForm';
@@ -103,6 +108,21 @@ const TRAINING_FLAGGED_STORAGE_KEY = 'easy9band_listening_flagged_v2';
 const MOCK_STORAGE_KEY = 'easy9band_mock_listening_answers_v1';
 const MOCK_FLAGGED_STORAGE_KEY = 'easy9band_mock_listening_flagged_v1';
 const MOCK_META_STORAGE_KEY = 'easy9band_mock_listening_meta_v1';
+const MOCK_RESULT_STORAGE_KEY = 'easy9band_mock_listening_result_v1';
+
+function readSavedMockResult(): ListeningExamGrade | null {
+  try {
+    const raw = localStorage.getItem(MOCK_RESULT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ListeningExamGrade;
+    if (parsed && typeof parsed.raw === 'number' && Array.isArray(parsed.perQuestion)) {
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 interface MockListeningMeta extends SchoolParticipantInput {
   started: boolean;
@@ -215,10 +235,14 @@ export function ListeningTest({
   const [preStartError, setPreStartError] = useState<string | null>(null);
   const [validatingSession, setValidatingSession] = useState(false);
 
-  const [submitted, setSubmitted] = useState(false);
+  const [savedResult] = useState<ListeningExamGrade | null>(() =>
+    isMock && !isExam && initialMockMeta.submitted ? readSavedMockResult() : null,
+  );
+  const [submitted, setSubmitted] = useState<boolean>(() => Boolean(savedResult));
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [gradeResult, setGradeResult] = useState<ListeningExamGrade | null>(null);
+  const [gradeResult, setGradeResult] = useState<ListeningExamGrade | null>(() => savedResult);
+  const [suggestedPartIdx, setSuggestedPartIdx] = useState<number | null>(null);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
@@ -235,7 +259,9 @@ export function ListeningTest({
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
-  const completedRef = useRef(false);
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
+  const completedRef = useRef(Boolean(savedResult));
   const examSessionRef = useRef(examSession);
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
@@ -425,6 +451,7 @@ export function ListeningTest({
       setSaveStatus('saving');
       setSaveError(null);
       const wrongCount = Math.max(0, grade.total - grade.raw);
+      const wrongNums = grade.perQuestion.filter((q) => !q.correct).map((q) => q.n);
       const sectionBrief = grade.perSection
         .map((s) => `${s.title}: ${s.raw}/${s.total}`)
         .join(', ');
@@ -449,6 +476,10 @@ export function ListeningTest({
           tabSwitches: activityRef.current.tabSwitches,
           pasteCount: 0,
           pastedChars: 0,
+        },
+        wrongQuestions: {
+          listeningVariantId: variantId || undefined,
+          listeningWrong: wrongNums,
         },
       });
       if (res.ok) {
@@ -496,6 +527,13 @@ export function ListeningTest({
 
       setGradeResult(payload);
       setSubmitted(true);
+      if (isMock) {
+        try {
+          localStorage.setItem(MOCK_RESULT_STORAGE_KEY, JSON.stringify(payload));
+        } catch {
+          // ignore
+        }
+      }
       recordAttempt({
         module: 'listening',
         mode: isMock ? 'mock' : 'training',
@@ -507,7 +545,7 @@ export function ListeningTest({
           : 'Listening Тренировка (40 вопросов)',
       });
       const categoryByN = new Map<number, QuestionCategory>();
-      for (const sec of sections) {
+      for (const sec of sectionsRef.current) {
         for (const group of sec.groups) {
           const cat: QuestionCategory =
             group.type === 'gap'
@@ -527,6 +565,8 @@ export function ListeningTest({
           userAnswer: item.userAnswer,
           correctAnswer: item.correctLabel || item.correctAnswer,
           correct: item.correct,
+          prompt: item.prompt,
+          variantId: variantId || undefined,
         })),
       );
       if (isMock) {
@@ -607,6 +647,16 @@ export function ListeningTest({
         setPreStartError(check.error || 'Код сессии недействителен.');
         return;
       }
+      if (check.session?.blockRepeat && hasSubmittedSessionOnDevice(cleanCode, 'mock-listening')) {
+        setPreStartError(
+          `В сессии «${cleanCode}» повторная сдача с одного устройства отключена преподавателем.`,
+        );
+        return;
+      }
+      const locked = check.session?.fixedVariant?.listening;
+      if (locked && locked !== variantId) {
+        setVariantId(locked);
+      }
     }
     setPreStartError(null);
     setAttemptId(String(Date.now()));
@@ -625,6 +675,7 @@ export function ListeningTest({
     setSaveStatus('idle');
     setSaveError(null);
     setSectionIndex(0);
+    setSuggestedPartIdx(null);
     setResetSignal((n) => n + 1);
     resetActivityMetrics();
     if (isMock) {
@@ -638,6 +689,7 @@ export function ListeningTest({
       localStorage.removeItem(flaggedStorageKey);
       if (isMock) {
         localStorage.removeItem(MOCK_META_STORAGE_KEY);
+        localStorage.removeItem(MOCK_RESULT_STORAGE_KEY);
       }
     } catch {
       // ignore
@@ -862,7 +914,7 @@ export function ListeningTest({
                 <span>{isMock ? 'Пройти заново' : 'Сброс'}</span>
               </AppButton>
             )}
-            {!isExam && isMock && submitted && onExit && (
+            {!isExam && isMock && onExit && (
               <AppButton variant="secondary" size="sm" onClick={onExit}>
                 В меню
               </AppButton>
@@ -871,10 +923,7 @@ export function ListeningTest({
               <AppButton
                 variant="primary"
                 disabled={submitting}
-                onClick={() => {
-                  if (isExam) setConfirmingSubmit(true);
-                  else void handleSubmit();
-                }}
+                onClick={() => setConfirmingSubmit(true)}
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 <span>{isExam ? 'Завершить Listening' : 'Проверить ответы'}</span>
@@ -996,10 +1045,28 @@ export function ListeningTest({
           resetSignal={resetSignal}
           disabled={submitted}
           allowSeek={Boolean(developerToken)}
-          strictPlayback={isExam}
+          strictPlayback={isExam || isMock}
           examAudioStartedAt={examSession?.audioStartedAt ?? null}
           onPlaybackStart={examSession?.onAudioStarted}
+          onEstimatedPartChange={(pIdx) => {
+            if (!submitted) setSuggestedPartIdx(pIdx);
+          }}
         />
+
+        {!submitted && suggestedPartIdx !== null && suggestedPartIdx !== sectionIndex && sections[suggestedPartIdx] && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#8F1D22]/25 bg-[#8F1D22]/[0.07] dark:border-[#DF6C70]/35 dark:bg-[#DF6C70]/12 px-4 py-2 text-xs text-[#1F1B16] dark:text-[#EFE9DE]">
+            <span>
+              По таймкоду запись ориентировочно перешла к <strong>Part {suggestedPartIdx + 1}</strong>.
+            </span>
+            <button
+              type="button"
+              onClick={() => setSectionIndex(suggestedPartIdx)}
+              className="rounded-[6px] bg-[#1F1B16] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
+            >
+              Перейти к Part {suggestedPartIdx + 1}
+            </button>
+          </div>
+        )}
 
         {/* Workspace */}
         <PageTransition transitionKey={section.id}>
@@ -1133,11 +1200,17 @@ export function ListeningTest({
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
         >
           <div className={`max-w-sm w-full rounded-2xl border p-6 space-y-4 shadow-xl ${cardCls}`}>
-            <h2 className="font-display text-lg font-semibold">Завершить раздел Listening?</h2>
+            <h2 className="font-display text-lg font-semibold">
+              {isExam ? 'Завершить раздел Listening?' : 'Сдать Listening на проверку?'}
+            </h2>
             <p className={`text-sm ${subtleTextCls}`}>
               {totalQuestions - totalAnswered > 0
-                ? `Без ответа осталось вопросов: ${totalQuestions - totalAnswered}. Перейти к следующему разделу (Reading)?`
-                : 'Сохранить ответы и перейти к следующему разделу (Reading)?'}
+                ? isExam
+                  ? `Без ответа осталось вопросов: ${totalQuestions - totalAnswered}. Перейти к следующему разделу (Reading)?`
+                  : `Без ответа осталось вопросов: ${totalQuestions - totalAnswered}. Завершить тест и посмотреть разбор?`
+                : isExam
+                  ? 'Сохранить ответы и перейти к следующему разделу (Reading)?'
+                  : 'Завершить тест и посмотреть результат и транскрипт?'}
             </p>
             <div className="flex justify-end gap-2.5 pt-1">
               <button
@@ -1153,9 +1226,9 @@ export function ListeningTest({
                   setConfirmingSubmit(false);
                   void handleSubmit();
                 }}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
+                className="rounded-lg bg-[#1F1B16] px-4 py-2 text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
               >
-                Перейти к Reading
+                {isExam ? 'Перейти к Reading' : 'Проверить ответы'}
               </button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { LISTENING_SECTIONS, LISTENING_VIDEO_ID } from '../../src/data/listening
 import { MOCK_LISTENING_VARIANTS } from '../../src/data/mockListening.js';
 import type { ListeningSection, Question, QuestionGroup } from '../../src/data/testTypes.js';
 import { LISTENING_BANDS, bandFromRaw, isCorrect } from '../../src/lib/scoring.js';
+import { splitSentencesSafe } from '../reading/mockReadingCore.js';
 import { verifyDeveloperAuth } from '../schoolCore.js';
 import { LISTENING_AUDIO_BLUEPRINTS, type ListeningVariantId } from './mockListeningScripts.js';
 
@@ -184,9 +185,17 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   }
 
   const isMock = mode === 'mock';
-  const mockVariant = isMock
-    ? resolveMockVariant(typeof variantId === 'string' ? variantId : null)
-    : null;
+  let mockVariant: (typeof MOCK_LISTENING_VARIANTS)[number] | null = null;
+  if (isMock) {
+    if (typeof variantId !== 'string' || !variantId.trim()) {
+      return { status: 400, body: { error: 'Не указан вариант Mock Listening (variantId).' } };
+    }
+    const exact = MOCK_LISTENING_VARIANTS.find((v) => v.id === variantId.trim());
+    if (!exact) {
+      return { status: 404, body: { error: `Вариант Mock Listening «${variantId}» не найден.` } };
+    }
+    mockVariant = exact;
+  }
   const sourceSections = mockVariant ? mockVariant.sections : LISTENING_SECTIONS;
 
   const cleanAnswers: Record<number, string> = {};
@@ -269,11 +278,10 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
           if (clean) bucket.push({ speaker: turn.speaker, text: clean, matchedQuestions: matchLine(clean) });
         }
       } else {
-        const sentences = seg.text
+        const cleanedMonologue = seg.text
           .replace(/<[^>]+>/g, '')
-          .replace(/\|([^|]+)\|/g, '$1')
-          .split(/(?<=[.!?])\s+/)
-          .filter(Boolean);
+          .replace(/\|([^|]+)\|/g, '$1');
+        const sentences = splitSentencesSafe(cleanedMonologue);
         for (const s of sentences) {
           bucket.push({ speaker: seg.speaker.name, text: s.trim(), matchedQuestions: matchLine(s) });
         }

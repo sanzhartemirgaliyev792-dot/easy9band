@@ -29,6 +29,17 @@ function getParagraphKey(label: string | undefined, idx: number): string {
   return label ? `Абзац ${label}` : `Абзац ${idx + 1}`;
 }
 
+const ABBREV_DOT = '__DOT__';
+const ABBREV_RE = /\b(Dr|Mr|Mrs|Ms|Prof|St|Jr|Sr|vs|etc|No|Fig|Vol|approx|e\.g|i\.e|a\.m|p\.m|U\.S|U\.K)\./gi;
+
+function splitSentencesSafe(text: string): string[] {
+  const masked = text.replace(ABBREV_RE, (m) => m.slice(0, -1) + ABBREV_DOT);
+  return masked
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.replaceAll(ABBREV_DOT, '.').trim())
+    .filter(Boolean);
+}
+
 export function ReadingReviewSplit({
   variant,
   gradeResult,
@@ -90,13 +101,23 @@ export function ReadingReviewSplit({
     }, 60);
   };
 
+  const scaledRawForTable =
+    gradeResult.total > 0 && gradeResult.total < 40
+      ? Math.round((gradeResult.score / gradeResult.total) * 40)
+      : gradeResult.score;
+  const isShortSubset = gradeResult.total > 0 && gradeResult.total < 40;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* LEFT COLUMN: Оценка + разбор вопросов */}
       <div className="lg:col-span-5 space-y-5">
         <ResultHeroCard
-          title={`Mock Reading · ${variant.title}`}
-          badgeText={totalHighlights > 0 ? `Выделений: ${totalHighlights}` : '40 вопросов'}
+          title={isShortSubset ? `Короткий Reading · ${variant.title}` : `Mock Reading · ${variant.title}`}
+          badgeText={
+            totalHighlights > 0
+              ? `${gradeResult.total} вопр. · Выделений: ${totalHighlights}`
+              : `${gradeResult.total} вопросов`
+          }
           band={gradeResult.band}
           previousBand={previousBand}
           secondaryMetricLabel="Верных"
@@ -111,14 +132,18 @@ export function ReadingReviewSplit({
             onClick={() => setShowTable((v) => !v)}
             className="font-display text-[11px] font-semibold uppercase tracking-[0.14em] text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF] underline underline-offset-4 cursor-pointer"
           >
-            {showTable ? 'Скрыть таблицу перевода баллов' : 'Показать таблицу перевода баллов (из 40)'}
+            {showTable
+              ? 'Скрыть таблицу перевода баллов'
+              : isShortSubset
+                ? `Таблица перевода (пересчёт ${gradeResult.score}/${gradeResult.total} → ${scaledRawForTable}/40)`
+                : 'Показать таблицу перевода баллов (из 40)'}
           </button>
         </div>
 
         {showTable && (
           <BandConversionTable
             type="reading"
-            highlightRaw={gradeResult.score}
+            highlightRaw={scaledRawForTable}
             contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
           />
         )}
@@ -322,7 +347,7 @@ export function ReadingReviewSplit({
                   const paraEvidence = allPartItems.filter(
                     (item) => item.evidenceParagraph === paraKey && item.evidenceSnippet,
                   );
-                  const sentences = para.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+                  const sentences = splitSentencesSafe(para.text);
 
                   return (
                     <p

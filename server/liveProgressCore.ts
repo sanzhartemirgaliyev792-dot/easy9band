@@ -4,13 +4,14 @@ import path from 'node:path';
 import { recordSiteActivity } from './activityLog.js';
 import {
   PUBLIC_SESSION_BUCKET,
+  canAuthAccessSessionCode,
   getKvConfig,
   getStorageStatus,
   isKnownSessionCode,
   kvCommand,
   kvPipeline,
   normalizeSessionCode,
-  verifyAdminAuth,
+  verifyAuthContext,
   type SchoolResultMode,
 } from './schoolCore.js';
 
@@ -245,34 +246,23 @@ async function readSessionProgressEntries(sessionCode: string): Promise<LiveStud
   if (kv) {
     try {
       const liveKey = `${LIVE_KEY_PREFIX}${sessionCode}`;
-      const res = await fetch(kv.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['HGETALL', liveKey]),
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const json = (await res.json()) as {
-          result?: string[] | Record<string, string> | null;
-        };
-        const entries: LiveStudentProgress[] = [];
-        if (Array.isArray(json.result)) {
-          for (let i = 0; i + 1 < json.result.length; i += 2) {
-            const parsed = parseEntry(json.result[i + 1]);
-            if (parsed) entries.push(parsed);
-          }
-        } else if (json.result && typeof json.result === 'object') {
-          for (const val of Object.values(json.result)) {
-            const parsed = parseEntry(val);
-            if (parsed) entries.push(parsed);
-          }
+      const raw = await kvCommand<string[] | Record<string, string> | null>(kv, [
+        'HGETALL',
+        liveKey,
+      ]);
+      const entries: LiveStudentProgress[] = [];
+      if (Array.isArray(raw)) {
+        for (let i = 0; i + 1 < raw.length; i += 2) {
+          const parsed = parseEntry(raw[i + 1]);
+          if (parsed) entries.push(parsed);
         }
-        return entries;
+      } else if (raw && typeof raw === 'object') {
+        for (const val of Object.values(raw)) {
+          const parsed = parseEntry(val);
+          if (parsed) entries.push(parsed);
+        }
       }
-      console.warn('External KV live progress read returned non-OK:', res.status);
+      return entries;
     } catch (err) {
       console.warn('External KV live progress read failed, falling back to local:', err);
     }
@@ -361,14 +351,14 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
     if (lastSeenStageMap.size > 2000) lastSeenStageMap.clear();
     lastSeenStageMap.set(participantId, stageSignature);
     if (stage !== 'completed') {
-      void recordSiteActivity({
+      await recordSiteActivity({
         category: 'test_start',
         action: prevStageSig ? `Переход на этап (${mode})` : `Старт теста (${mode})`,
         actor: studentName,
         sessionCode: displayCode,
         mode,
         detail: detail || `${mode} · ${stage}`,
-      });
+      }).catch(() => undefined);
     }
   }
 
@@ -382,8 +372,9 @@ export async function handleProgressGet(
   query: { sessionCode?: string | null },
   authHeader?: string | null,
 ): Promise<{ status: number; body: unknown }> {
-  if (!verifyAdminAuth(authHeader)) {
-    return { status: 401, body: { error: 'Требуется вход по PIN-коду организатора.' } };
+  const auth = verifyAuthContext(authHeader);
+  if (!auth) {
+    return { status: 401, body: { error: 'Требуется вход по коду доступа.' } };
   }
 
   const sessionCode = normalizeSessionCode(query.sessionCode);
@@ -393,6 +384,16 @@ export async function handleProgressGet(
       status: 200,
       body: { participants: [], serverNow: now, storageStatus: getStorageStatus() },
     };
+  }
+
+  if (auth.role === 'teacher') {
+    const allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    if (!allowed) {
+      return {
+        status: 403,
+        body: { error: 'Доступ запрещён: наблюдение доступно только по вашим сессиям.' },
+      };
+    }
   }
 
   const rawEntries = await readSessionProgressEntries(sessionCode);
@@ -424,6 +425,7 @@ export async function getAllLiveProgress(): Promise<LiveStudentProgress[]> {
   const entries: LiveStudentProgress[] = [];
 
   const kv = getKvConfig();
+  let kvSucceeded = false;
   if (kv) {
     try {
       const members = await kvCommand<string[] | null>(kv, ['SMEMBERS', LIVE_BUCKETS_SET_KEY]);
@@ -439,25 +441,46 @@ export async function getAllLiveProgress(): Promise<LiveStudentProgress[]> {
         bucketList.map((b) => ['HGETALL', `${LIVE_KEY_PREFIX}${b}`]),
       );
 
-      for (const raw of pipeResults) {
+      const emptyExpiredBuckets: string[] = [];
+      for (let idx = 0; idx < pipeResults.length; idx++) {
+        const raw = pipeResults[idx];
+        const bKey = bucketList[idx];
+        let bucketCount = 0;
         if (Array.isArray(raw)) {
           for (let i = 0; i + 1 < raw.length; i += 2) {
             const parsed = parseEntry(raw[i + 1]);
-            if (parsed) entries.push(parsed);
+            if (parsed) {
+              entries.push(parsed);
+              bucketCount += 1;
+            }
           }
         } else if (raw && typeof raw === 'object') {
           for (const val of Object.values(raw as Record<string, unknown>)) {
             const parsed = parseEntry(val);
-            if (parsed) entries.push(parsed);
+            if (parsed) {
+              entries.push(parsed);
+              bucketCount += 1;
+            }
           }
         }
+        if (bucketCount === 0 && bKey !== PUBLIC_SESSION_BUCKET) {
+          emptyExpiredBuckets.push(bKey);
+        }
       }
+
+      if (emptyExpiredBuckets.length > 0) {
+        await kvPipeline(
+          kv,
+          emptyExpiredBuckets.map((b) => ['SREM', LIVE_BUCKETS_SET_KEY, b]),
+        ).catch(() => undefined);
+      }
+      kvSucceeded = true;
     } catch (err) {
       console.warn('KV getAllLiveProgress failed, falling back to local:', err);
     }
   }
 
-  if (entries.length === 0) {
+  if (!kvSucceeded) {
     await hydrateAllLocalBuckets();
     for (const map of localLiveStore.values()) {
       for (const item of map.values()) {

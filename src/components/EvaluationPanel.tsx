@@ -115,7 +115,7 @@ interface EvaluationPanelProps {
   error: string | null;
   result: EvaluationResult | null;
   resultsByTask: Record<TaskType, EvaluationResult | null>;
-  onSelectTask: (task: TaskType) => void;
+  onSelectTask?: (task: TaskType) => void;
   onClearResults?: () => void;
   onRetry?: () => void;
   feedbackContext?: string;
@@ -369,7 +369,7 @@ export function EvaluationPanel({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => onSelectTask(item.key)}
+                  onClick={() => onSelectTask?.(item.key)}
                   className={`px-4 py-3 text-left transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-white dark:bg-white/[0.08]'
@@ -409,7 +409,7 @@ export function EvaluationPanel({
           <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-950 dark:text-white">
             Детальный разбор по критериям ({taskType === 'task1' ? 'Task 1' : 'Task 2'})
           </h2>
-          {!hasBothEvaluated && (
+          {!hasBothEvaluated && onSelectTask && (
             <button
               type="button"
               onClick={() => onSelectTask(otherTask)}

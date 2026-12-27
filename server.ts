@@ -109,7 +109,11 @@ async function createServer() {
   app.post('/api/sessions', async (req: Request, res: Response) => {
     const authHeader =
       typeof req.headers.authorization === 'string' ? req.headers.authorization : null;
-    const { status, body } = await handleSessionsPost(req.body, authHeader);
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for']
+        : req.ip) ?? 'unknown';
+    const { status, body } = await handleSessionsPost(req.body, authHeader, { clientIp });
     res.set('Cache-Control', 'no-store').status(status).json(body);
   });
 

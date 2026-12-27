@@ -1,6 +1,10 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { recordSiteActivity } from './activityLog.js';
-import { normalizeSessionCode, verifySessionForEvaluate } from './schoolCore.js';
+import { getKvConfig, kvPipeline, recordSiteActivity } from './activityLog.js';
+import {
+  normalizeSessionCode,
+  releaseSessionEvaluationQuota,
+  verifySessionForEvaluate,
+} from './schoolCore.js';
 
 const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
 
@@ -229,9 +233,11 @@ const MIN_ESSAY_WORDS = 10;
 const MAX_PROMPT_CHARS = 6_000;
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 час
+const RATE_WINDOW_SEC = 60 * 60;
 const MAX_REQUESTS_PER_CLIENT_HOUR = 10;
 const MAX_REQUESTS_PER_RAW_IP_HOUR = 10;
-const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 1200; // Запас на 500+ учеников × 2 эссе за одним школьным Wi-Fi
+const MAX_REQUESTS_PER_PUBLIC_IP_HOUR = 25; // Защита от обхода через смену X-Client-Id без школьной сессии
+const MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR = 1200; // Запас на 500+ учеников × 2 эссе за одним школьным Wi-Fi (только с активным кодом сессии)
 
 const RETRY_DELAYS_MS = [900, 1600, 2600, 3800, 4800] as const;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 24_000;
@@ -271,18 +277,18 @@ function pruneBucket(key: string, now: number): number[] {
   return fresh;
 }
 
-function checkAndReserveQuota(meta: EvaluateRequestMeta | undefined): {
+interface ReservedQuota {
   allowed: boolean;
   reservedKeys: string[];
+  kvKeys: string[];
   stamp: number;
-} {
-  const now = Date.now();
-  if (rateBuckets.size > 4000) {
-    for (const key of rateBuckets.keys()) {
-      pruneBucket(key, now);
-    }
-  }
+}
 
+async function checkAndReserveQuota(
+  meta: EvaluateRequestMeta | undefined,
+  hasVerifiedSchoolSession: boolean,
+): Promise<ReservedQuota> {
+  const now = Date.now();
   const ip = normalizeClientIp(meta?.clientIp);
   const clientId = normalizeClientId(meta?.clientId);
   const checks: { key: string; limit: number }[] = [];
@@ -290,16 +296,60 @@ function checkAndReserveQuota(meta: EvaluateRequestMeta | undefined): {
   if (clientId) {
     checks.push({ key: `client:${clientId}`, limit: MAX_REQUESTS_PER_CLIENT_HOUR });
     if (ip !== 'unknown') {
-      checks.push({ key: `ip-nat:${ip}`, limit: MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR });
+      checks.push({
+        key: hasVerifiedSchoolSession ? `ip-nat:${ip}` : `ip-pub:${ip}`,
+        limit: hasVerifiedSchoolSession
+          ? MAX_REQUESTS_PER_SHARED_NAT_IP_HOUR
+          : MAX_REQUESTS_PER_PUBLIC_IP_HOUR,
+      });
     }
   } else {
     checks.push({ key: `ip:${ip}`, limit: MAX_REQUESTS_PER_RAW_IP_HOUR });
   }
 
+  // Distributed Upstash Redis rate-limit across Vercel serverless instances
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const hourBucket = Math.floor(now / RATE_WINDOW_MS);
+      const kvKeys = checks.map((c) => `easy9band:rl:eval:${c.key}:${hourBucket}`);
+      const cmds: (string | number)[][] = [];
+      for (const k of kvKeys) {
+        cmds.push(['INCR', k]);
+        cmds.push(['EXPIRE', k, RATE_WINDOW_SEC + 120]);
+      }
+      const results = await kvPipeline(kv, cmds);
+      let exceeded = false;
+      for (let i = 0; i < checks.length; i++) {
+        const count = results[i * 2];
+        if (typeof count === 'number' && count > checks[i].limit) {
+          exceeded = true;
+          break;
+        }
+      }
+      if (exceeded) {
+        await kvPipeline(
+          kv,
+          kvKeys.map((k) => ['DECR', k]),
+        ).catch(() => undefined);
+        return { allowed: false, reservedKeys: [], kvKeys: [], stamp: now };
+      }
+      return { allowed: true, reservedKeys: [], kvKeys, stamp: now };
+    } catch (err) {
+      console.warn('KV rate-limit check failed, using in-memory fallback:', err);
+    }
+  }
+
+  if (rateBuckets.size > 4000) {
+    for (const key of rateBuckets.keys()) {
+      pruneBucket(key, now);
+    }
+  }
+
   for (const item of checks) {
     const entries = pruneBucket(item.key, now);
     if (entries.length >= item.limit) {
-      return { allowed: false, reservedKeys: [], stamp: now };
+      return { allowed: false, reservedKeys: [], kvKeys: [], stamp: now };
     }
   }
 
@@ -311,16 +361,26 @@ function checkAndReserveQuota(meta: EvaluateRequestMeta | undefined): {
     reservedKeys.push(item.key);
   }
 
-  return { allowed: true, reservedKeys, stamp: now };
+  return { allowed: true, reservedKeys, kvKeys: [], stamp: now };
 }
 
-function releaseQuota(reservedKeys: string[], stamp: number): void {
-  for (const key of reservedKeys) {
+async function releaseQuota(reserved: ReservedQuota | null): Promise<void> {
+  if (!reserved) return;
+  for (const key of reserved.reservedKeys) {
     const entries = rateBuckets.get(key);
     if (!entries) continue;
-    const idx = entries.lastIndexOf(stamp);
+    const idx = entries.lastIndexOf(reserved.stamp);
     if (idx >= 0) entries.splice(idx, 1);
     if (entries.length === 0) rateBuckets.delete(key);
+  }
+  if (reserved.kvKeys.length > 0) {
+    const kv = getKvConfig();
+    if (kv) {
+      await kvPipeline(
+        kv,
+        reserved.kvKeys.map((k) => ['DECR', k]),
+      ).catch(() => undefined);
+    }
   }
 }
 
@@ -446,7 +506,18 @@ export async function evaluateEssay(
   rawBody: unknown,
   meta?: EvaluateRequestMeta,
 ): Promise<EvaluateResult> {
-  let reserved: { allowed: boolean; reservedKeys: string[]; stamp: number } | null = null;
+  let reserved: ReservedQuota | null = null;
+  let countedSessionCode: string | undefined;
+
+  const rollbackAllQuotas = async () => {
+    await releaseQuota(reserved);
+    reserved = null;
+    if (countedSessionCode) {
+      const codeToRelease = countedSessionCode;
+      countedSessionCode = undefined;
+      await releaseSessionEvaluationQuota(codeToRelease);
+    }
+  };
 
   try {
     if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
@@ -498,9 +569,11 @@ export async function evaluateEssay(
         },
       };
     }
+    countedSessionCode = sessionCheck.countedSessionCode;
 
-    reserved = checkAndReserveQuota(meta);
+    reserved = await checkAndReserveQuota(meta, Boolean(countedSessionCode));
     if (!reserved.allowed) {
+      await rollbackAllQuotas();
       return {
         status: 429,
         body: {
@@ -513,7 +586,7 @@ export async function evaluateEssay(
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
-      releaseQuota(reserved.reservedKeys, reserved.stamp);
+      await rollbackAllQuotas();
       console.error('GEMINI_API_KEY is not set on the server.');
       return {
         status: 500,
@@ -556,7 +629,13 @@ export async function evaluateEssay(
         rule: 'This is a focused IELTS Task 2 drill: the candidate was asked to write ONLY the Conclusion (restate stance + synthesize main points without introducing any brand-new arguments). Do NOT penalize for being under 250 words. Strictly penalize introducing new ideas or verbatim repetition of the prompt. In rewrittenEssay, provide ONLY a Band 8.5+ Conclusion (1 concise paragraph).',
       },
     };
-    const activeDrill = rawDrill && rawDrill in drillRules ? drillRules[rawDrill] : null;
+    const activeDrill =
+      rawDrill &&
+      rawDrill in drillRules &&
+      ((taskType === 'task1' && rawDrill.startsWith('task1_')) ||
+        (taskType === 'task2' && rawDrill.startsWith('task2_')))
+        ? drillRules[rawDrill]
+        : null;
 
     const taskLabel = activeDrill
       ? activeDrill.label
@@ -627,7 +706,7 @@ export async function evaluateEssay(
           msg.includes('PERMISSION_DENIED');
 
         if (isAuthError) {
-          releaseQuota(reserved.reservedKeys, reserved.stamp);
+          await rollbackAllQuotas();
           return {
             status: errStatus || 401,
             body: {
@@ -649,7 +728,7 @@ export async function evaluateEssay(
           msg.includes('INVALID_ARGUMENT');
 
         if (isRequestError) {
-          releaseQuota(reserved.reservedKeys, reserved.stamp);
+          await rollbackAllQuotas();
           console.error(`Gemini non-retryable error (${errStatus || 'unknown'}):`, msg);
           return {
             status: 502,
@@ -682,7 +761,7 @@ export async function evaluateEssay(
       }
     }
 
-    releaseQuota(reserved.reservedKeys, reserved.stamp);
+    await rollbackAllQuotas();
     const finalMsg = lastError instanceof Error ? lastError.message : String(lastError);
     const finalStatus = getStatus(lastError);
     console.error('Evaluation failed after retries:', finalStatus, finalMsg);
@@ -711,9 +790,7 @@ export async function evaluateEssay(
       },
     };
   } catch (err: unknown) {
-    if (reserved?.allowed) {
-      releaseQuota(reserved.reservedKeys, reserved.stamp);
-    }
+    await rollbackAllQuotas();
     const message = err instanceof Error ? err.message : String(err);
     console.error('Evaluation unexpected failure:', message);
     return {

@@ -1,4 +1,4 @@
-export type ProgressModule = 'writing' | 'reading' | 'listening';
+export type ProgressModule = 'writing' | 'reading' | 'listening' | 'speaking';
 export type ProgressMode = 'mock' | 'training';
 
 export interface AttemptRecord {
@@ -30,6 +30,11 @@ export interface MistakeRecord {
   userAnswer: string;
   correctAnswer: string;
   sourceLabel: string;
+  prompt?: string;
+  evidenceParagraph?: string;
+  evidenceSnippet?: string;
+  variantId?: string;
+  resolved?: boolean;
   timestamp: number;
 }
 
@@ -43,8 +48,9 @@ const TARGET_KEY = 'easy9band_target_band_v1';
 const HISTORY_KEY = 'easy9band_progress_history_v1';
 const MISTAKES_KEY = 'easy9band_mistakes_v1';
 const CATEGORY_STATS_KEY = 'easy9band_category_stats_v1';
-const MAX_HISTORY = 40;
-const MAX_MISTAKES = 40;
+const SRS_KEY = 'easy9band_vocab_srs_v1';
+const MAX_HISTORY = 60;
+const MAX_MISTAKES = 80;
 
 export const TARGET_BAND_OPTIONS = [6.5, 7.0, 7.5, 8.0, 8.5] as const;
 
@@ -145,6 +151,10 @@ export function recordQuestionOutcomes(
     userAnswer: string;
     correctAnswer: string;
     correct: boolean;
+    prompt?: string;
+    evidenceParagraph?: string;
+    evidenceSnippet?: string;
+    variantId?: string;
   }[],
 ): void {
   try {
@@ -169,6 +179,11 @@ export function recordQuestionOutcomes(
           userAnswer: o.userAnswer || '—',
           correctAnswer: o.correctAnswer,
           sourceLabel,
+          ...(o.prompt ? { prompt: o.prompt.slice(0, 260) } : {}),
+          ...(o.evidenceParagraph ? { evidenceParagraph: o.evidenceParagraph } : {}),
+          ...(o.evidenceSnippet ? { evidenceSnippet: o.evidenceSnippet.slice(0, 260) } : {}),
+          ...(o.variantId ? { variantId: o.variantId } : {}),
+          resolved: false,
           timestamp: now,
         });
       }
@@ -184,6 +199,142 @@ export function recordQuestionOutcomes(
     }
   } catch {
     // ignore storage errors
+  }
+}
+
+export function markMistakeResolved(mistakeId: string, resolved = true): void {
+  try {
+    const existing = getMistakes();
+    const updated = existing.map((m) => (m.id === mistakeId ? { ...m, resolved } : m));
+    localStorage.setItem(MISTAKES_KEY, JSON.stringify(updated));
+  } catch {
+    // ignore
+  }
+}
+
+export function removeMistake(mistakeId: string): void {
+  try {
+    const existing = getMistakes().filter((m) => m.id !== mistakeId);
+    localStorage.setItem(MISTAKES_KEY, JSON.stringify(existing));
+  } catch {
+    // ignore
+  }
+}
+
+export interface ProgressBackupPayload {
+  version: 1;
+  exportedAt: string;
+  targetBand: number;
+  history: AttemptRecord[];
+  mistakes: MistakeRecord[];
+  categoryStats: Record<string, { wrong: number; total: number }>;
+  vocabSrs: Record<string, unknown>;
+}
+
+export function exportProgressBackup(): string {
+  let categoryStats: Record<string, { wrong: number; total: number }> = {};
+  let vocabSrs: Record<string, unknown> = {};
+  try {
+    const rawStats = localStorage.getItem(CATEGORY_STATS_KEY);
+    if (rawStats) categoryStats = JSON.parse(rawStats) as Record<string, { wrong: number; total: number }>;
+  } catch {
+    // ignore
+  }
+  try {
+    const rawSrs = localStorage.getItem(SRS_KEY);
+    if (rawSrs) vocabSrs = JSON.parse(rawSrs) as Record<string, unknown>;
+  } catch {
+    // ignore
+  }
+  const payload: ProgressBackupPayload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    targetBand: getTargetBand(),
+    history: getHistory(),
+    mistakes: getMistakes(),
+    categoryStats,
+    vocabSrs,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function importProgressBackup(rawText: string): {
+  ok: boolean;
+  importedAttempts: number;
+  importedMistakes: number;
+  error?: string;
+} {
+  try {
+    const parsed = JSON.parse(rawText.trim()) as Partial<ProgressBackupPayload>;
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) {
+      return { ok: false, importedAttempts: 0, importedMistakes: 0, error: 'Неподдерживаемый формат файла резервной копии.' };
+    }
+    if (typeof parsed.targetBand === 'number' && parsed.targetBand >= 5 && parsed.targetBand <= 9) {
+      setTargetBand(parsed.targetBand);
+    }
+
+    const existingHist = getHistory();
+    const existingIds = new Set(existingHist.map((h) => h.id));
+    const existingDedupe = new Set(existingHist.map((h) => h.dedupeKey).filter(Boolean));
+    const incomingHist = Array.isArray(parsed.history) ? parsed.history : [];
+    const addedHist = incomingHist.filter(
+      (h) =>
+        h &&
+        typeof h.id === 'string' &&
+        typeof h.band === 'number' &&
+        !existingIds.has(h.id) &&
+        (!h.dedupeKey || !existingDedupe.has(h.dedupeKey)),
+    );
+    const mergedHist = [...addedHist, ...existingHist]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_HISTORY);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(mergedHist));
+
+    const existingMist = getMistakes();
+    const existingMistIds = new Set(existingMist.map((m) => m.id));
+    const incomingMist = Array.isArray(parsed.mistakes) ? parsed.mistakes : [];
+    const addedMist = incomingMist.filter(
+      (m) => m && typeof m.id === 'string' && !existingMistIds.has(m.id),
+    );
+    const mergedMist = [...addedMist, ...existingMist]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_MISTAKES);
+    localStorage.setItem(MISTAKES_KEY, JSON.stringify(mergedMist));
+
+    if (parsed.categoryStats && typeof parsed.categoryStats === 'object') {
+      const rawCur = localStorage.getItem(CATEGORY_STATS_KEY);
+      const cur: Record<string, { wrong: number; total: number }> = rawCur
+        ? (JSON.parse(rawCur) as Record<string, { wrong: number; total: number }>)
+        : {};
+      for (const [cat, val] of Object.entries(parsed.categoryStats)) {
+        if (val && typeof val.wrong === 'number' && typeof val.total === 'number') {
+          const prev = cur[cat];
+          cur[cat] = prev
+            ? { wrong: Math.max(prev.wrong, val.wrong), total: Math.max(prev.total, val.total) }
+            : { wrong: val.wrong, total: val.total };
+        }
+      }
+      localStorage.setItem(CATEGORY_STATS_KEY, JSON.stringify(cur));
+    }
+
+    if (parsed.vocabSrs && typeof parsed.vocabSrs === 'object') {
+      const rawSrs = localStorage.getItem(SRS_KEY);
+      const curSrs: Record<string, unknown> = rawSrs ? (JSON.parse(rawSrs) as Record<string, unknown>) : {};
+      localStorage.setItem(SRS_KEY, JSON.stringify({ ...curSrs, ...parsed.vocabSrs }));
+    }
+
+    return {
+      ok: true,
+      importedAttempts: addedHist.length,
+      importedMistakes: addedMist.length,
+    };
+  } catch {
+    return {
+      ok: false,
+      importedAttempts: 0,
+      importedMistakes: 0,
+      error: 'Не удалось прочитать JSON. Убедитесь, что вставлен файл резервной копии easy9band.',
+    };
   }
 }
 
@@ -221,6 +372,7 @@ export function getSkillSummary(): Record<
     writing: { latestBand: null, bestBand: null, count: 0 },
     reading: { latestBand: null, bestBand: null, count: 0 },
     listening: { latestBand: null, bestBand: null, count: 0 },
+    speaking: { latestBand: null, bestBand: null, count: 0 },
   };
 
   for (const item of history) {

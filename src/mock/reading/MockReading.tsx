@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Clock,
   Eraser,
   Eye,
@@ -9,11 +8,10 @@ import {
   Flag,
   Highlighter,
   Loader2,
-  XCircle,
+  StickyNote,
 } from 'lucide-react';
-import { BandConversionTable } from '../../components/BandConversionTable';
 import { FeedbackForm } from '../../components/FeedbackForm';
-import { ResultHeroCard, type ResultBreakdownBar } from '../../components/ResultHeroCard';
+import type { ResultBreakdownBar } from '../../components/ResultHeroCard';
 import { ReadingReviewSplit } from './ReadingReviewSplit';
 import {
   SchoolPreStartFields,
@@ -36,7 +34,12 @@ import {
   recordQuestionOutcomes,
   type QuestionCategory,
 } from '../../lib/progress';
-import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
+import {
+  hasSubmittedSessionOnDevice,
+  submitSchoolResult,
+  validateSessionCode,
+  type StorageStatus,
+} from '../../lib/schoolClient';
 import { useLiveProgressReporter } from '../../lib/useLiveProgress';
 import {
   useActivityTracker,
@@ -54,7 +57,9 @@ import {
 } from './types';
 
 const SCOPE = 'mock-reading';
+const SHORT_SCOPE = 'short-reading';
 const STORAGE_KEY = 'mock_reading_attempt';
+const SHORT_STORAGE_KEY = 'short_reading_attempt';
 
 export interface ReadingExamSession {
   variantId: string;
@@ -76,6 +81,7 @@ interface Saved {
   answers: Record<number, string>;
   flagged: Record<number, boolean>;
   highlights: Record<string, string[]>;
+  highlightNotes?: Record<string, string>;
   submitted: boolean;
   gradeResult: MockReadingGradeResult | null;
   studentName?: string;
@@ -84,9 +90,9 @@ interface Saved {
   tabSwitches?: number;
 }
 
-function readRawSaved(): Saved | null {
+function readRawSaved(storageKey: string): Saved | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) return JSON.parse(raw) as Saved;
   } catch {
     // ignore
@@ -100,13 +106,20 @@ const fmtTime = (sec: number) =>
 function renderHighlightedText(
   text: string,
   terms: string[],
+  notesMap: Record<string, string>,
+  paraKey: string,
   onRemoveTerm: (term: string) => void,
 ) {
   if (terms.length === 0) return text;
   const escaped = terms
     .filter((t) => t.trim().length > 0)
     .sort((a, b) => b.length - a.length)
-    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    .map((t) => {
+      const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const startsWord = /^[a-zA-Z0-9]/.test(t);
+      const endsWord = /[a-zA-Z0-9]$/.test(t);
+      return `${startsWord ? '\\b' : ''}${esc}${endsWord ? '\\b' : ''}`;
+    });
   if (escaped.length === 0) return text;
 
   const regex = new RegExp(`(${escaped.join('|')})`, 'g');
@@ -114,14 +127,20 @@ function renderHighlightedText(
   return parts.map((chunk, idx) => {
     const matched = terms.find((t) => t === chunk);
     if (!matched) return <span key={idx}>{chunk}</span>;
+    const note = notesMap[`${paraKey}::${matched}`];
     return (
       <mark
         key={idx}
         onClick={() => onRemoveTerm(matched)}
-        title="Нажмите, чтобы снять выделение"
-        className="cursor-pointer rounded bg-amber-200/80 px-0.5 text-slate-900 hover:bg-amber-300/80"
+        title={note ? `Заметка: ${note} (нажмите, чтобы снять выделение)` : 'Нажмите, чтобы снять выделение'}
+        className="cursor-pointer rounded bg-amber-200/85 px-0.5 text-slate-900 hover:bg-amber-300/85"
       >
         {chunk}
+        {note && (
+          <span className="ml-0.5 inline-block rounded bg-amber-500/30 px-1 text-[10px] font-semibold text-amber-950 align-super">
+            ✎
+          </span>
+        )}
       </mark>
     );
   });
@@ -163,26 +182,30 @@ export function MockReading({
   const [run, setRun] = useState(0);
 
   const examVariantId = examSession?.variantId;
+  const activeStorageKey = isShortDrill ? SHORT_STORAGE_KEY : STORAGE_KEY;
+  const activeScope = isShortDrill ? SHORT_SCOPE : SCOPE;
 
   const loadVariant = useCallback(
-    async (excludeId?: string) => {
+    async (excludeId?: string, forcedVariantId?: string) => {
       setLoading(true);
       setError(null);
       try {
         let targetId: string;
         let saved: Saved | null = null;
 
-        if (examVariantId) {
+        if (forcedVariantId) {
+          targetId = forcedVariantId;
+        } else if (examVariantId) {
           targetId = examVariantId;
         } else if (isShortDrill) {
           const picked = pickVariant(
-            'short-reading',
+            SHORT_SCOPE,
             READING_VARIANT_IDS.map((id) => ({ id })),
             excludeId,
           );
           targetId = picked.id;
         } else {
-          saved = excludeId ? null : readRawSaved();
+          saved = excludeId ? null : readRawSaved(STORAGE_KEY);
           if (
             saved &&
             typeof saved.variantId === 'string' &&
@@ -220,7 +243,11 @@ export function MockReading({
         }
         setVariant(data.variant);
         setDevAnswers(data.devAnswers ?? null);
-        setInitialSaved(!examVariantId && saved && saved.variantId === data.variant.id ? saved : null);
+        setInitialSaved(
+          !examVariantId && !forcedVariantId && saved && saved.variantId === data.variant.id
+            ? saved
+            : null,
+        );
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Ошибка загрузки теста.');
       } finally {
@@ -265,19 +292,30 @@ export function MockReading({
     );
   }
 
+  const [pendingStartParticipant, setPendingStartParticipant] = useState<SchoolParticipantInput | null>(null);
+
   return (
     <MockReadingRun
       key={`${variant.id}-${run}`}
       variant={variant}
       initialSaved={initialSaved}
+      autoStartParticipant={pendingStartParticipant}
+      storageKey={activeStorageKey}
+      variantScope={activeScope}
       examSession={examSession}
       theme={activeTheme}
       onToggleTheme={handleToggleTheme}
       onExit={onExit}
       devAnswers={developerToken ? devAnswers : null}
       singlePartIndex={singlePartIndex}
+      onSwitchLockedVariant={(lockedVariantId, participantInfo) => {
+        setPendingStartParticipant(participantInfo);
+        setRun((r) => r + 1);
+        void loadVariant(undefined, lockedVariantId);
+      }}
       onRestart={() => {
         const currentId = variant.id;
+        setPendingStartParticipant(null);
         setRun((r) => r + 1);
         void loadVariant(currentId);
       }}
@@ -288,25 +326,34 @@ export function MockReading({
 function MockReadingRun({
   variant,
   initialSaved,
+  autoStartParticipant = null,
+  storageKey,
+  variantScope,
   examSession,
   theme,
   onToggleTheme,
   onExit,
   onRestart,
+  onSwitchLockedVariant,
   devAnswers,
   singlePartIndex = null,
 }: {
   variant: PublicMockReadingVariant;
   initialSaved: Saved | null;
+  autoStartParticipant?: SchoolParticipantInput | null;
+  storageKey: string;
+  variantScope: string;
   examSession?: ReadingExamSession;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onExit: () => void;
   onRestart: () => void;
+  onSwitchLockedVariant: (lockedId: string, participant: SchoolParticipantInput) => void;
   devAnswers: Record<number, DevReadingAnswerHint> | null;
   singlePartIndex?: number | null;
 }) {
   const isExam = Boolean(examSession);
+  const isShortDrill = singlePartIndex !== null && singlePartIndex !== undefined;
   const DURATION_SEC = variant.durationMinutes * 60;
   const ALL_QUESTIONS: PublicMockQuestion[] = useMemo(
     () => variant.parts.flatMap((p) => p.groups.flatMap((g) => g.questions)),
@@ -314,7 +361,11 @@ function MockReadingRun({
   );
 
   const [endsAt, setEndsAt] = useState<number | null>(
-    examSession ? examSession.endsAt : (initialSaved?.endsAt ?? null),
+    examSession
+      ? examSession.endsAt
+      : autoStartParticipant
+        ? Date.now() + DURATION_SEC * 1000
+        : (initialSaved?.endsAt ?? null),
   );
   const [answers, setAnswers] = useState<Record<number, string>>(
     examSession ? examSession.initialAnswers : (initialSaved?.answers ?? {}),
@@ -325,6 +376,11 @@ function MockReadingRun({
   const [highlights, setHighlights] = useState<Record<string, string[]>>(
     examSession ? (examSession.initialHighlights ?? {}) : (initialSaved?.highlights ?? {}),
   );
+  const [highlightNotes, setHighlightNotes] = useState<Record<string, string>>(
+    initialSaved?.highlightNotes ?? {},
+  );
+  const [eliminated, setEliminated] = useState<Record<string, boolean>>({});
+  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md');
   const [submitted, setSubmitted] = useState<boolean>(
     examSession ? false : (initialSaved?.submitted ?? false),
   );
@@ -336,7 +392,6 @@ function MockReadingRun({
   const [partIdx, setPartIdx] = useState(0);
   const [mobilePane, setMobilePane] = useState<'passage' | 'questions'>('passage');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
-  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong'>('all');
   const [showDevAnswers, setShowDevAnswers] = useState(false);
   const [selectionHint, setSelectionHint] = useState<{
     key: string;
@@ -344,10 +399,11 @@ function MockReadingRun({
     x: number;
     y: number;
   } | null>(null);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [participant, setParticipant] = useState<SchoolParticipantInput>({
-    studentName: initialSaved?.studentName ?? '',
-    studentGroup: initialSaved?.studentGroup ?? '',
-    sessionCode: initialSaved?.sessionCode ?? '',
+    studentName: autoStartParticipant?.studentName ?? initialSaved?.studentName ?? '',
+    studentGroup: autoStartParticipant?.studentGroup ?? initialSaved?.studentGroup ?? '',
+    sessionCode: autoStartParticipant?.sessionCode ?? initialSaved?.sessionCode ?? '',
   });
   const [preStartError, setPreStartError] = useState<string | null>(null);
   const [validatingSession, setValidatingSession] = useState(false);
@@ -374,7 +430,7 @@ function MockReadingRun({
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
 
-  // Сохранение состояния (в examSession передаём наружу в общее хранилище Examination)
+  // Сохранение состояния (Short Reading хранится отдельно и никогда не перезаписывает Mock Reading)
   useEffect(() => {
     if (isExam) {
       if (firstSyncRef.current) {
@@ -392,6 +448,7 @@ function MockReadingRun({
         answers,
         flagged,
         highlights,
+        highlightNotes,
         submitted,
         gradeResult,
         studentName: participant.studentName,
@@ -399,17 +456,19 @@ function MockReadingRun({
         sessionCode: participant.sessionCode,
         tabSwitches: activityMetrics.tabSwitches,
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(storageKey, JSON.stringify(payload));
     } catch {
       // ignore
     }
   }, [
     isExam,
+    storageKey,
     variant.id,
     endsAt,
     answers,
     flagged,
     highlights,
+    highlightNotes,
     submitted,
     gradeResult,
     participant,
@@ -417,11 +476,11 @@ function MockReadingRun({
   ]);
 
   useEffect(() => {
-    if (submitted) markVariantSeen(SCOPE, variant.id);
-  }, [submitted, variant.id]);
+    if (submitted) markVariantSeen(variantScope, variant.id);
+  }, [submitted, variant.id, variantScope]);
 
   useLiveProgressReporter({
-    enabled: !isExam && (endsAt !== null || submitted),
+    enabled: !isExam && !isShortDrill && (endsAt !== null || submitted),
     sessionCode: participant.sessionCode,
     attemptKey: `mr-${variant.id}-${endsAt ?? 'done'}`,
     studentName: participant.studentName,
@@ -437,10 +496,11 @@ function MockReadingRun({
 
   const sendSchoolResult = useCallback(
     async (grade: MockReadingGradeResult) => {
-      if (isExam) return;
+      if (isExam || isShortDrill) return;
       setSaveStatus('saving');
       setSaveError(null);
       const wrongCount = Math.max(0, grade.total - grade.score);
+      const wrongNums = grade.perQuestion.filter((q) => !q.correct).map((q) => q.n);
       const res = await submitSchoolResult({
         dedupeKey: `mock-reading:${variant.id}:${endsAt ?? 'done'}`,
         studentName: participant.studentName.trim() || 'Ученик (без имени)',
@@ -463,6 +523,10 @@ function MockReadingRun({
           pasteCount: 0,
           pastedChars: 0,
         },
+        wrongQuestions: {
+          readingVariantId: variant.id,
+          readingWrong: wrongNums,
+        },
       });
       if (res.ok) {
         setSaveStatus('saved');
@@ -474,6 +538,7 @@ function MockReadingRun({
     },
     [
       isExam,
+      isShortDrill,
       variant.id,
       endsAt,
       participant.studentName,
@@ -483,22 +548,25 @@ function MockReadingRun({
     ],
   );
 
-  // Запись прогресса только для standalone Mock Reading (Examination запишет общий итог в конце)
+  // Запись прогресса только для standalone Mock Reading / Short Reading
   useEffect(() => {
     if (isExam || !gradeResult) return;
-    const key = `mock-reading:${variant.id}:${endsAt ?? 'done'}`;
+    const key = `${isShortDrill ? 'short-reading' : 'mock-reading'}:${variant.id}:${endsAt ?? 'done'}`;
     recordAttempt({
       dedupeKey: key,
       module: 'reading',
-      mode: 'mock',
+      mode: isShortDrill ? 'training' : 'mock',
       band: gradeResult.band,
       raw: gradeResult.score,
       total: gradeResult.total,
-      label: `Mock Reading · ${gradeResult.title}`,
+      label: isShortDrill
+        ? `Короткий Reading · ${gradeResult.title}`
+        : `Mock Reading · ${gradeResult.title}`,
     });
     if (resultSentRef.current !== key) {
       resultSentRef.current = key;
       const categoryByN = new Map<number, QuestionCategory>();
+      const promptByN = new Map<number, string>();
       for (const part of variant.parts) {
         for (const group of part.groups) {
           const cat: QuestionCategory =
@@ -509,7 +577,10 @@ function MockReadingRun({
                 : group.input === 'letter'
                   ? 'Matching'
                   : 'Multiple Choice';
-          for (const q of group.questions) categoryByN.set(q.n, cat);
+          for (const q of group.questions) {
+            categoryByN.set(q.n, cat);
+            promptByN.set(q.n, q.text);
+          }
         }
       }
       recordQuestionOutcomes(
@@ -521,11 +592,17 @@ function MockReadingRun({
           userAnswer: item.userAnswer,
           correctAnswer: item.correctAnswer,
           correct: item.correct,
+          prompt: promptByN.get(item.n),
+          evidenceParagraph: item.evidenceParagraph,
+          evidenceSnippet: item.evidenceSnippet,
+          variantId: variant.id,
         })),
       );
-      void sendSchoolResult(gradeResult);
+      if (!isShortDrill) {
+        void sendSchoolResult(gradeResult);
+      }
     }
-  }, [isExam, gradeResult, variant.id, endsAt, sendSchoolResult]);
+  }, [isExam, isShortDrill, gradeResult, variant.id, variant.parts, endsAt, sendSchoolResult]);
 
   // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
@@ -552,7 +629,7 @@ function MockReadingRun({
         throw new Error(payload?.error || `Ошибка проверки (${res.status})`);
       }
 
-      markVariantSeen(SCOPE, variant.id);
+      markVariantSeen(variantScope, variant.id);
 
       if (examSessionRef.current) {
         setSubmitted(true);
@@ -567,7 +644,7 @@ function MockReadingRun({
     } finally {
       setSubmitting(false);
     }
-  }, [variant.id, isExam]);
+  }, [variant.id, isExam, singlePartIndex, variantScope]);
 
   // Автосдача по окончании времени
   useEffect(() => {
@@ -589,19 +666,47 @@ function MockReadingRun({
 
   const setAnswer = (n: number, v: string) => setAnswers((p) => ({ ...p, [n]: v }));
   const toggleFlag = (n: number) => setFlagged((p) => ({ ...p, [n]: !p[n] }));
+  const toggleEliminated = (n: number, val: string) =>
+    setEliminated((p) => ({ ...p, [`${n}:${val}`]: !p[`${n}:${val}`] }));
+
+  // Dismiss floating highlight popover on any scroll
+  useEffect(() => {
+    if (!selectionHint) return;
+    const hide = () => {
+      setSelectionHint(null);
+      setNoteDraft(null);
+    };
+    window.addEventListener('scroll', hide, true);
+    return () => window.removeEventListener('scroll', hide, true);
+  }, [selectionHint]);
 
   const start = async () => {
     const cleanCode = participant.sessionCode.trim().toUpperCase();
-    if (cleanCode && !participant.studentName.trim()) {
+    if (!isShortDrill && cleanCode && !participant.studentName.trim()) {
       setPreStartError('При вводе кода сессии обязательно укажите имя и фамилию ученика.');
       return;
     }
-    if (cleanCode) {
+    if (!isShortDrill && cleanCode) {
       setValidatingSession(true);
       const check = await validateSessionCode(cleanCode);
       setValidatingSession(false);
       if (!check.valid) {
         setPreStartError(check.error || 'Код сессии недействителен.');
+        return;
+      }
+      if (check.session?.blockRepeat && hasSubmittedSessionOnDevice(cleanCode, 'mock-reading')) {
+        setPreStartError(
+          `В сессии «${cleanCode}» повторная сдача с одного устройства отключена преподавателем.`,
+        );
+        return;
+      }
+      const locked = check.session?.fixedVariant?.reading;
+      if (locked && locked !== variant.id) {
+        onSwitchLockedVariant(locked, {
+          studentName: participant.studentName.trim(),
+          studentGroup: participant.studentGroup.trim(),
+          sessionCode: cleanCode,
+        });
         return;
       }
     }
@@ -611,7 +716,7 @@ function MockReadingRun({
 
   const restart = () => {
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(storageKey);
     } catch {
       // ignore
     }
@@ -644,7 +749,7 @@ function MockReadingRun({
     });
   };
 
-  const applyHighlight = () => {
+  const applyHighlight = (note?: string) => {
     if (!selectionHint) return;
     const { key, text } = selectionHint;
     setHighlights((prev) => {
@@ -652,8 +757,15 @@ function MockReadingRun({
       if (existing.includes(text)) return prev;
       return { ...prev, [key]: [...existing, text] };
     });
+    if (note && note.trim()) {
+      setHighlightNotes((prev) => ({
+        ...prev,
+        [`${key}::${text}`]: note.trim().slice(0, 180),
+      }));
+    }
     window.getSelection()?.removeAllRanges();
     setSelectionHint(null);
+    setNoteDraft(null);
   };
 
   const removeHighlightTerm = (key: string, term: string) => {
@@ -661,6 +773,11 @@ function MockReadingRun({
       ...prev,
       [key]: (prev[key] ?? []).filter((t) => t !== term),
     }));
+    setHighlightNotes((prev) => {
+      const copy = { ...prev };
+      delete copy[`${key}::${term}`];
+      return copy;
+    });
   };
 
   const shell =
@@ -668,7 +785,7 @@ function MockReadingRun({
   const card = 'rounded-xl border border-[#1F1B16]/12 bg-[#FDFBF7] shadow-xs dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18]';
   const isDark = theme === 'dark';
 
-  /* ---------- Стартовый экран (только для standalone Mock Reading) ---------- */
+  /* ---------- Стартовый экран (только для standalone Mock Reading / Short Reading) ---------- */
   if (!isExam && !endsAt && !submitted) {
     return (
       <div className={`${shell} flex items-center justify-center p-6`}>
@@ -676,28 +793,37 @@ function MockReadingRun({
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
-                easy9band · Строгий экзамен
+                {isShortDrill ? 'easy9band · Короткая тренировка' : 'easy9band · Строгий экзамен'}
               </p>
               <h1 className="mt-1 font-editorial text-2xl sm:text-3xl font-normal text-[#1F1B16] dark:text-[#EFE9DE]">
-                Mock Reading (Academic)
+                {isShortDrill
+                  ? `Короткий Reading · Part ${(singlePartIndex ?? 0) + 1}`
+                  : 'Mock Reading (Academic)'}
               </h1>
             </div>
             <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           </div>
-          <ul className="space-y-2.5 text-base text-slate-700 dark:text-zinc-200">
-            <li>• 3 академических текста, 40 экзаменационных вопросов</li>
+          <ul className="space-y-2.5 text-base text-[#584F45] dark:text-[#ADA69B]">
+            <li>
+              •{' '}
+              {isShortDrill
+                ? `1 академический текст (${ALL_QUESTIONS.length} вопросов) — формат одной части IELTS`
+                : '3 академических текста, 40 экзаменационных вопросов'}
+            </li>
             <li>• {variant.durationMinutes} минут без паузы, как на компьютерном IELTS</li>
-            <li>• Доступно выделение фрагментов текста и пометка вопросов флагом</li>
-            <li>• Ответы сохраняются автоматически и проверяются на сервере после сдачи</li>
+            <li>• Выделение текста, заметки и зачёркивание лишних вариантов (правый клик)</li>
+            <li>• После сдачи откроется Split Review с подсветкой предложений-доказательств</li>
           </ul>
-          <SchoolPreStartFields
-            value={participant}
-            onChange={(next) => {
-              setParticipant(next);
-              if (preStartError) setPreStartError(null);
-            }}
-            error={preStartError}
-          />
+          {!isShortDrill && (
+            <SchoolPreStartFields
+              value={participant}
+              onChange={(next) => {
+                setParticipant(next);
+                if (preStartError) setPreStartError(null);
+              }}
+              error={preStartError}
+            />
+          )}
           <div className="flex gap-3 pt-1">
             <AppButton
               variant="primary"
@@ -860,59 +986,91 @@ function MockReadingRun({
 
           {g.input === 'tfng' && (
             <div className="flex flex-wrap gap-2">
-              {options.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                    value === o.value
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]'
-                  }`}
-                >
-                  {o.label}
-                </button>
-              ))}
+              {options.map((o) => {
+                const isElim = Boolean(eliminated[`${q.n}:${o.value}`]);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    title="ПКМ — зачеркнуть вариант"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      toggleEliminated(q.n, o.value);
+                    }}
+                    onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
+                    className={`rounded-[6px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      value === o.value
+                        ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                        : isElim
+                          ? 'border-[#1F1B16]/10 bg-transparent text-[#6C6357]/60 line-through dark:border-[#EFE9DE]/10 dark:text-[#90897E]/50'
+                          : 'border-[#1F1B16]/16 bg-[#F2EDE3] text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:bg-[#191815] dark:text-[#EFE9DE] dark:hover:bg-[#262421]'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {g.input === 'letter' && (
             <div className="flex flex-wrap gap-1.5">
-              {options.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
-                  className={`h-8 w-8 rounded-lg border text-xs font-medium cursor-pointer ${
-                    value === o.value
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]'
-                  }`}
-                >
-                  {o.label}
-                </button>
-              ))}
+              {options.map((o) => {
+                const isElim = Boolean(eliminated[`${q.n}:${o.value}`]);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    title="ПКМ — зачеркнуть букву"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      toggleEliminated(q.n, o.value);
+                    }}
+                    onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
+                    className={`h-8 w-8 rounded-[6px] border text-xs font-medium cursor-pointer transition-colors ${
+                      value === o.value
+                        ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                        : isElim
+                          ? 'border-[#1F1B16]/10 bg-transparent text-[#6C6357]/60 line-through dark:border-[#EFE9DE]/10 dark:text-[#90897E]/50'
+                          : 'border-[#1F1B16]/16 bg-[#F2EDE3] text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:bg-[#191815] dark:text-[#EFE9DE] dark:hover:bg-[#262421]'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {g.input === 'mcq' && (
             <div className="space-y-1.5">
-              {options.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
-                  className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-sm cursor-pointer ${
-                    value === o.value
-                      ? 'border-blue-600 bg-blue-50 text-slate-900 dark:bg-blue-500/15 dark:text-white'
-                      : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-white/[0.12] dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.07]'
-                  }`}
-                >
-                  <span className="font-semibold text-blue-700 dark:text-blue-400">{o.value}</span>
-                  <span>{o.label}</span>
-                </button>
-              ))}
+              {options.map((o) => {
+                const isElim = Boolean(eliminated[`${q.n}:${o.value}`]);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    title="ПКМ — зачеркнуть вариант"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      toggleEliminated(q.n, o.value);
+                    }}
+                    onClick={() => setAnswer(q.n, value === o.value ? '' : o.value)}
+                    className={`flex w-full items-start gap-2.5 rounded-[8px] border px-3 py-2 text-left text-sm cursor-pointer transition-colors ${
+                      value === o.value
+                        ? 'border-[#8F1D22] bg-[#8F1D22]/10 text-[#1F1B16] dark:border-[#DF6C70] dark:bg-[#DF6C70]/15 dark:text-[#EFE9DE]'
+                        : isElim
+                          ? 'border-[#1F1B16]/10 bg-transparent text-[#6C6357]/60 line-through dark:border-[#EFE9DE]/10 dark:text-[#90897E]/50'
+                          : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421]'
+                    }`}
+                  >
+                    <span className="font-mono-tabular font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                      {o.value}
+                    </span>
+                    <span>{o.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -1049,10 +1207,29 @@ function MockReadingRun({
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-zinc-400">
+        <div className="flex items-center gap-2.5 text-xs text-[#584F45] dark:text-[#ADA69B]">
+          <div
+            className="inline-flex items-center rounded-[6px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] p-0.5"
+            aria-label="Размер шрифта текста"
+          >
+            {(['sm', 'md', 'lg'] as const).map((sz, i) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setFontSize(sz)}
+                className={`px-2 py-0.5 rounded-[4px] font-mono-tabular text-[11px] font-medium cursor-pointer transition-colors ${
+                  fontSize === sz
+                    ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                    : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                }`}
+              >
+                {i === 0 ? 'A−' : i === 1 ? 'A' : 'A+'}
+              </button>
+            ))}
+          </div>
           <span className="hidden md:inline-flex items-center gap-1">
             <Highlighter className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-            Выделите фразу в тексте мышкой, чтобы сделать пометку
+            Выделите текст для маркера/заметки · ПКМ по варианту — зачеркнуть
           </span>
           {partHighlightsCount > 0 && (
             <button
@@ -1066,10 +1243,10 @@ function MockReadingRun({
                   return copy;
                 })
               }
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-slate-700 hover:bg-slate-100 dark:border-white/[0.12] dark:text-zinc-200 dark:hover:bg-white/[0.06] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md border border-[#1F1B16]/14 px-2 py-1 text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
             >
               <Eraser className="h-3 w-3" />
-              Снять выделения ({partHighlightsCount})
+              Снять ({partHighlightsCount})
             </button>
           )}
         </div>
@@ -1117,7 +1294,15 @@ function MockReadingRun({
                 {part.passage.intro}
               </p>
             )}
-            <div className="space-y-4 text-[16px] sm:text-[16.5px] leading-[1.78] text-[#1F1B16] dark:text-[#E8E2D8]">
+            <div
+              className={`space-y-4 text-[#1F1B16] dark:text-[#E8E2D8] ${
+                fontSize === 'sm'
+                  ? 'text-[14.5px] leading-[1.72]'
+                  : fontSize === 'lg'
+                    ? 'text-[18.5px] leading-[1.82]'
+                    : 'text-[16px] sm:text-[16.5px] leading-[1.78]'
+              }`}
+            >
               {part.passage.paragraphs.map((p, i) => {
                 const pKey = `${partIdx}-${i}`;
                 const terms = highlights[pKey] ?? [];
@@ -1128,7 +1313,7 @@ function MockReadingRun({
                         {p.label}
                       </span>
                     )}
-                    {renderHighlightedText(p.text, terms, (term) =>
+                    {renderHighlightedText(p.text, terms, highlightNotes, pKey, (term) =>
                       removeHighlightTerm(pKey, term),
                     )}
                   </p>
@@ -1162,17 +1347,57 @@ function MockReadingRun({
         </section>
       </main>
 
-      {/* Всплывающая кнопка выделения */}
+      {/* Всплывающая панель выделения и заметок (скрывается при прокрутке) */}
       {selectionHint && (
-        <button
-          type="button"
-          onClick={applyHighlight}
+        <div
           style={{ left: `${selectionHint.x}px`, top: `${selectionHint.y}px` }}
-          className="fixed z-40 inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-slate-900 shadow-md hover:bg-amber-200 cursor-pointer"
+          className="fixed z-40 rounded-lg border border-amber-400 bg-amber-50 p-1.5 shadow-lg space-y-1.5 max-w-[260px]"
         >
-          <Highlighter className="h-3.5 w-3.5 text-amber-700" />
-          Выделить
-        </button>
+          {noteDraft === null ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => applyHighlight()}
+                className="inline-flex items-center gap-1 rounded-md bg-amber-200/80 px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-amber-300 cursor-pointer"
+              >
+                <Highlighter className="h-3.5 w-3.5 text-amber-800" />
+                Выделить
+              </button>
+              <button
+                type="button"
+                onClick={() => setNoteDraft('')}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-amber-100 cursor-pointer"
+              >
+                <StickyNote className="h-3.5 w-3.5 text-amber-700" />
+                + Заметка
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyHighlight(noteDraft);
+              }}
+              className="flex items-center gap-1"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Короткая заметка…"
+                maxLength={140}
+                className="w-40 rounded border border-amber-400 bg-white px-2 py-1 text-xs text-slate-900 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded bg-amber-600 px-2 py-1 text-xs font-semibold text-white hover:bg-amber-500 cursor-pointer"
+              >
+                ОК
+              </button>
+            </form>
+          )}
+        </div>
       )}
 
       {/* Навигатор по вопросам */}

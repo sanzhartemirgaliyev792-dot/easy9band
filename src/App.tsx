@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { HomeScreen, type ModuleTarget } from './components/HomeScreen';
-import { hasActiveExamination } from './components/ExaminationScreen';
+import { hasActiveExamination } from './lib/examStorage';
 import { AppButton, AppHeader, LoadingState, PageTransition } from './components/ui/DesignSystem';
 import type { AuthRole } from './lib/schoolClient';
 

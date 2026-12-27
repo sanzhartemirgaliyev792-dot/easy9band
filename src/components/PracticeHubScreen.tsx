@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   PenTool,
   RotateCcw,
   Shuffle,
+  Volume2,
 } from 'lucide-react';
 import { WRITING_VARIANTS } from '../mock/writing/variants';
 import {
@@ -128,6 +129,41 @@ function rateCard(prev: SrsEntry | undefined, quality: 'again' | 'hard' | 'good'
   return { intervalDays: days, ease: cur.ease + 0.15, nextDueAt: now + days * dayMs, reps: cur.reps + 1 };
 }
 
+const DRILL_DRAFT_STORAGE_KEY = 'easy9band_writing_drill_drafts_v1';
+
+function loadDrillDrafts(): Partial<Record<WritingDrillPart, string>> {
+  try {
+    const raw = localStorage.getItem(DRILL_DRAFT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<Record<WritingDrillPart, string>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function formatIntervalHint(days: number): string {
+  if (days <= 0) return '1 мин';
+  if (days === 1) return '1 дн';
+  return `${days} дн`;
+}
+
+function speakEnglishPhrase(text: string, accent: 'en-GB' | 'en-US') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = accent;
+    utter.rate = 0.94;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase().startsWith(accent.toLowerCase())) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (preferred) utter.voice = preferred;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore speech errors
+  }
+}
+
 export function PracticeHubScreen({
   theme,
   onToggleTheme,
@@ -136,10 +172,24 @@ export function PracticeHubScreen({
 }: PracticeHubScreenProps) {
   const [tab, setTab] = useState<PracticeTab>('reading');
 
-  // Writing micro-drill state
+  // Writing micro-drill state (drafts persisted locally so refresh never wipes work)
   const [drillId, setDrillId] = useState<WritingDrillPart>('task1_intro_overview');
   const [variantIdx, setVariantIdx] = useState<number>(() => Math.floor(Math.random() * WRITING_VARIANTS.length));
-  const [draft, setDraft] = useState('');
+  const [draftsByDrill, setDraftsByDrill] = useState<Partial<Record<WritingDrillPart, string>>>(() =>
+    loadDrillDrafts(),
+  );
+  const draft = draftsByDrill[drillId] ?? '';
+  const setDraft = (next: string) => {
+    setDraftsByDrill((prev) => {
+      const updated = { ...prev, [drillId]: next };
+      try {
+        localStorage.setItem(DRILL_DRAFT_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
   const [evaluating, setEvaluating] = useState(false);
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
@@ -149,6 +199,16 @@ export function PracticeHubScreen({
   const [srs, setSrs] = useState<SrsMap>(() => loadSrs());
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [clozeMode, setClozeMode] = useState(false);
+  const [speechAccent, setSpeechAccent] = useState<'en-GB' | 'en-US'>('en-GB');
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const activeDrill = WRITING_DRILLS.find((d) => d.id === drillId) ?? WRITING_DRILLS[0];
   const writingVariant = WRITING_VARIANTS[variantIdx % WRITING_VARIANTS.length];
@@ -157,7 +217,6 @@ export function PracticeHubScreen({
 
   const handleSwitchDrill = (next: WritingDrillPart) => {
     setDrillId(next);
-    setDraft('');
     setEvalResult(null);
     setEvalError(null);
   };
@@ -210,10 +269,18 @@ export function PracticeHubScreen({
     return vocabDeck.filter((c) => (srs[c.id]?.nextDueAt ?? 0) <= now).length;
   }, [vocabDeck, srs]);
 
-  const currentCard = vocabDeck[cardIdx % Math.max(1, vocabDeck.length)];
+  const masteredCount = useMemo(
+    () => vocabDeck.filter((c) => (srs[c.id]?.reps ?? 0) >= 2).length,
+    [vocabDeck, srs],
+  );
+
+  // When cards are due, always show vocabDeck[0] (sorted by urgency) so rating never skips the next due card
+  const effectiveIdx = dueCount > 0 ? 0 : cardIdx % Math.max(1, vocabDeck.length);
+  const currentCard = vocabDeck[effectiveIdx];
 
   const handleRateVocab = (quality: 'again' | 'hard' | 'good' | 'easy') => {
     if (!currentCard) return;
+    const wasAllReviewed = dueCount === 0;
     const nextMap: SrsMap = {
       ...srs,
       [currentCard.id]: rateCard(srs[currentCard.id], quality),
@@ -221,7 +288,12 @@ export function PracticeHubScreen({
     setSrs(nextMap);
     saveSrs(nextMap);
     setFlipped(false);
-    setCardIdx((i) => (i + 1) % Math.max(1, vocabDeck.length));
+    // Only advance cursor manually when practicing beyond due queue; otherwise index 0 naturally holds the next due card
+    if (wasAllReviewed) {
+      setCardIdx((i) => (i + 1) % Math.max(1, vocabDeck.length));
+    } else {
+      setCardIdx(0);
+    }
   };
 
   const handleResetSrs = () => {
@@ -298,7 +370,7 @@ export function PracticeHubScreen({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   {
-                    partIndex: Math.floor(Math.random() * 3),
+                    partIndex: -1,
                     badge: '.00 · Случайный',
                     title: 'Любой текст',
                     desc: 'Случайный отрывок из 18 академических статей · 20 минут.',
@@ -325,23 +397,27 @@ export function PracticeHubScreen({
                 ].map((card) => (
                   <SurfaceCard
                     key={card.badge}
-                    className="flex flex-col justify-between gap-5 hover:border-[#17181B]/35 dark:hover:border-[#ECEEEF]/25 transition-colors"
+                    className="flex flex-col justify-between gap-5 hover:border-[#1F1B16]/35 dark:hover:border-[#EFE9DE]/25 transition-colors"
                   >
                     <div className="space-y-2.5">
-                      <span className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[#828691] dark:text-[#787C87]">
+                      <span className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[#6C6357] dark:text-[#90897E]">
                         {card.badge}
                       </span>
-                      <h2 className="font-display text-base font-bold uppercase tracking-[0.06em]">
+                      <h2 className="font-editorial text-lg font-medium">
                         {card.title}
                       </h2>
-                      <p className="text-xs sm:text-sm text-[#5C606A] dark:text-[#989CA6] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#584F45] dark:text-[#ADA69B] leading-relaxed">
                         {card.desc}
                       </p>
                     </div>
                     <AppButton
                       variant={card.accent ? 'primary' : 'secondary'}
                       size="sm"
-                      onClick={() => onStartShortReading(card.partIndex)}
+                      onClick={() =>
+                        onStartShortReading(
+                          card.partIndex === -1 ? Math.floor(Math.random() * 3) : card.partIndex,
+                        )
+                      }
                       className="w-full"
                     >
                       <span>Начать (20 мин)</span>
@@ -482,7 +558,6 @@ export function PracticeHubScreen({
                     task1: activeDrill.taskType === 'task1' ? evalResult : null,
                     task2: activeDrill.taskType === 'task2' ? evalResult : null,
                   }}
-                  onSelectTask={() => {}}
                   onRetry={() => void handleEvaluateDrill()}
                   feedbackContext={`practice-${activeDrill.id}`}
                 />
@@ -530,15 +605,41 @@ export function PracticeHubScreen({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-3 text-xs text-[#5C606A] dark:text-[#989CA6]">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#584F45] dark:text-[#ADA69B]">
                   <span className="font-mono-tabular">
-                    На повторение:{' '}
-                    <strong className="text-[#17181B] dark:text-[#ECEEEF]">{dueCount}</strong>
+                    К повтору:{' '}
+                    <strong className="text-[#1F1B16] dark:text-[#EFE9DE]">{dueCount}</strong>
+                    {' · '}Освоено:{' '}
+                    <strong className="text-[#1F7A4A] dark:text-[#4CC38A]">
+                      {masteredCount}/{vocabDeck.length}
+                    </strong>
                   </span>
                   <button
                     type="button"
+                    onClick={() => {
+                      setClozeMode((v) => !v);
+                      setFlipped(false);
+                    }}
+                    className={`rounded-[6px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                      clozeMode
+                        ? 'border-[#8F1D22] bg-[#8F1D22]/10 text-[#8F1D22] dark:border-[#DF6C70] dark:bg-[#DF6C70]/15 dark:text-[#DF6C70]'
+                        : 'border-[#1F1B16]/14 text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/14 dark:text-[#ADA69B]'
+                    }`}
+                  >
+                    {clozeMode ? 'Режим: Контекст (пропуск)' : 'Режим: Карточка'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSpeechAccent((a) => (a === 'en-GB' ? 'en-US' : 'en-GB'))}
+                    className="rounded-[6px] border border-[#1F1B16]/14 px-2 py-1 font-mono-tabular text-[11px] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:hover:bg-[#262421] cursor-pointer"
+                    title="Акцент бесплатной озвучки браузера"
+                  >
+                    {speechAccent === 'en-GB' ? 'UK 🔊' : 'US 🔊'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleResetSrs}
-                    className="inline-flex items-center gap-1 hover:text-[#17181B] dark:hover:text-[#ECEEEF] cursor-pointer"
+                    className="inline-flex items-center gap-1 hover:text-[#1F1B16] dark:hover:text-[#EFE9DE] cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
                     <span>Сброс</span>
@@ -546,83 +647,132 @@ export function PracticeHubScreen({
                 </div>
               </div>
 
+              {dueCount === 0 && (
+                <div className="mx-auto max-w-2xl rounded-[8px] border border-[#1F7A4A]/30 bg-[#1F7A4A]/10 px-4 py-2.5 text-xs text-[#1F7A4A] dark:border-[#4CC38A]/30 dark:bg-[#4CC38A]/12 dark:text-[#4CC38A] flex items-center justify-between gap-2">
+                  <span>Все запланированные на сегодня карточки повторены! Ниже можно продолжить тренировку вне очереди.</span>
+                </div>
+              )}
+
               <div className="mx-auto max-w-2xl space-y-4">
-                <button
-                  type="button"
-                  onClick={() => setFlipped((v) => !v)}
-                  className="studio-panel w-full text-left rounded-[4px] border border-[#17181B]/12 bg-white dark:border-[#ECEEEF]/10 dark:bg-[#1D1F23] p-8 sm:p-10 min-h-[270px] flex flex-col justify-between transition-colors hover:border-[#17181B]/35 dark:hover:border-[#ECEEEF]/28 cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#828691] dark:text-[#6B707B]">
-                    <span className="font-display uppercase tracking-[0.18em] text-[10px] font-semibold text-[#17181B] dark:text-[#ECEEEF]">
+                <div className="studio-panel w-full text-left rounded-[10px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] p-7 sm:p-9 min-h-[280px] flex flex-col justify-between transition-colors">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#6C6357] dark:text-[#90897E]">
+                    <span className="font-mono-tabular uppercase tracking-[0.14em] text-[10px] font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
                       {currentCard.category}
                     </span>
-                    <span className="font-mono-tabular">
-                      {(cardIdx % vocabDeck.length) + 1} / {vocabDeck.length}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => speakEnglishPhrase(flipped ? currentCard.example : currentCard.term, speechAccent)}
+                        title="Озвучить в браузере (0 токенов)"
+                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/14 px-2 py-1 text-[11px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>{flipped ? 'Пример' : 'Озвучить'}</span>
+                      </button>
+                      <span className="font-mono-tabular">
+                        {effectiveIdx + 1} / {vocabDeck.length}
+                      </span>
+                    </div>
                   </div>
 
-                  {!flipped ? (
-                    <div className="py-8 text-center space-y-3">
-                      <p className="font-display text-2xl sm:text-3xl font-extrabold tracking-[0.02em] text-[#17181B] dark:text-[#ECEEEF]">
-                        {currentCard.term}
-                      </p>
-                      <p className="font-display text-[10px] uppercase tracking-[0.2em] text-[#828691] dark:text-[#6B707B]">
-                        Нажмите, чтобы увидеть перевод и пример Band 8+
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="py-4 space-y-4">
-                      <div>
-                        <p className="font-display text-xl sm:text-2xl font-extrabold text-[#17181B] dark:text-[#ECEEEF]">
-                          {currentCard.term}
-                        </p>
-                        <p className="mt-1 text-base font-medium text-[#5C606A] dark:text-[#D5D8DE]">
-                          {currentCard.ru}
-                        </p>
-                      </div>
+                  <button
+                    type="button"
+                    onClick={() => setFlipped((v) => !v)}
+                    className="w-full text-left py-6 cursor-pointer focus-visible:outline-none"
+                  >
+                    {!flipped ? (
+                      clozeMode ? (
+                        <div className="space-y-3 text-center">
+                          <p className="text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                            Подставьте академическую фразу (Band 8+) вместо «{currentCard.band6}»:
+                          </p>
+                          <p className="font-reading text-lg sm:text-xl leading-relaxed text-[#1F1B16] dark:text-[#EFE9DE]">
+                            «
+                            {currentCard.example.replace(
+                              new RegExp(
+                                currentCard.term
+                                  .split('/')[0]
+                                  .trim()
+                                  .replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                                'i',
+                              ),
+                              '____________',
+                            )}
+                            »
+                          </p>
+                          <p className="text-sm text-[#584F45] dark:text-[#ADA69B]">
+                            Подсказка: {currentCard.ru}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="py-4 text-center space-y-3">
+                          <p className="font-editorial text-2xl sm:text-3xl font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                            {currentCard.term}
+                          </p>
+                          <p className="font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]">
+                            Нажмите на карточку, чтобы увидеть перевод и пример Band 8+
+                          </p>
+                        </div>
+                      )
+                    ) : (
+                      <div className="space-y-4">
+                        <div>
+                          <p className="font-editorial text-xl sm:text-2xl font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                            {currentCard.term}
+                          </p>
+                          <p className="mt-1 text-base font-medium text-[#584F45] dark:text-[#ADA69B]">
+                            {currentCard.ru}
+                          </p>
+                        </div>
 
-                      <div className="rounded-[3px] border border-[#17181B]/10 bg-[#F2F3F5] dark:border-[#ECEEEF]/[0.08] dark:bg-[#141518] p-4 text-sm space-y-1.5">
-                        <p className="text-[#17181B] dark:text-[#ECEEEF] leading-relaxed">
-                          «{currentCard.example}»
-                        </p>
-                        <p className="text-xs text-[#828691] dark:text-[#787C87]">
-                          Вместо базового (Band 6): <span className="line-through">{currentCard.band6}</span>
-                        </p>
+                        <div className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] p-4 text-sm space-y-1.5">
+                          <p className="text-[#1F1B16] dark:text-[#EFE9DE] leading-relaxed">
+                            «{currentCard.example}»
+                          </p>
+                          <p className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                            Вместо базового (Band 6): <span className="line-through">{currentCard.band6}</span>
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </button>
 
-                  <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#828691] dark:text-[#6B707B]">
+                  <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]">
                     <span>0 токенов · SM-2</span>
-                    <span>{flipped ? 'Оцените сложность' : 'Показать ответ'}</span>
+                    <span>{flipped ? 'Оцените, насколько легко вспомнили' : 'Нажмите, чтобы перевернуть'}</span>
                   </div>
-                </button>
+                </div>
 
                 {flipped ? (
                   <div className="grid grid-cols-4 gap-2">
-                    {[
-                      { q: 'again' as const, label: 'Снова', hint: '1 мин', cls: 'border-rose-500/35 text-rose-600 dark:text-rose-400' },
-                      { q: 'hard' as const, label: 'Трудно', hint: '1 дн', cls: 'border-amber-500/35 text-amber-700 dark:text-amber-300' },
-                      { q: 'good' as const, label: 'Хорошо', hint: '3 дн', cls: 'border-emerald-500/35 text-emerald-700 dark:text-emerald-300' },
-                      { q: 'easy' as const, label: 'Легко', hint: '4+ дн', cls: 'border-[#17181B]/20 dark:border-[#ECEEEF]/20 text-[#17181B] dark:text-[#ECEEEF]' },
-                    ].map((btn) => (
-                      <button
-                        key={btn.q}
-                        type="button"
-                        onClick={() => handleRateVocab(btn.q)}
-                        className={`rounded-[3px] border bg-white dark:bg-[#1D1F23] py-2.5 px-2 text-center hover:bg-[#F2F3F5] dark:hover:bg-[#25282E] transition-colors cursor-pointer ${btn.cls}`}
-                      >
-                        <span className="block font-display text-xs font-bold uppercase tracking-[0.1em]">
-                          {btn.label}
-                        </span>
-                        <span className="block font-mono-tabular text-[11px] opacity-75">{btn.hint}</span>
-                      </button>
-                    ))}
+                    {([
+                      { q: 'again' as const, label: 'Снова', cls: 'border-rose-500/35 text-rose-600 dark:text-rose-400' },
+                      { q: 'hard' as const, label: 'Трудно', cls: 'border-amber-500/35 text-amber-700 dark:text-amber-300' },
+                      { q: 'good' as const, label: 'Хорошо', cls: 'border-emerald-500/35 text-emerald-700 dark:text-emerald-300' },
+                      { q: 'easy' as const, label: 'Легко', cls: 'border-[#1F1B16]/20 dark:border-[#EFE9DE]/20 text-[#1F1B16] dark:text-[#EFE9DE]' },
+                    ]).map((btn) => {
+                      const nextDays = rateCard(srs[currentCard.id], btn.q).intervalDays;
+                      return (
+                        <button
+                          key={btn.q}
+                          type="button"
+                          onClick={() => handleRateVocab(btn.q)}
+                          className={`rounded-[8px] border bg-[#FDFBF7] dark:bg-[#1C1A18] py-2.5 px-2 text-center hover:bg-[#EFE9DF] dark:hover:bg-[#262421] transition-colors cursor-pointer ${btn.cls}`}
+                        >
+                          <span className="block text-xs font-semibold">
+                            {btn.label}
+                          </span>
+                          <span className="block font-mono-tabular text-[11px] opacity-75">
+                            {formatIntervalHint(nextDays)}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
-                  <div className="flex items-center justify-center gap-2 text-xs text-[#828691] dark:text-[#6B707B]">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#17181B] dark:text-[#ECEEEF]" />
-                    <span>Прогресс сохраняется локально в этом браузере</span>
+                  <div className="flex items-center justify-center gap-2 text-xs text-[#6C6357] dark:text-[#90897E]">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#1F1B16] dark:text-[#EFE9DE]" />
+                    <span>Прогресс сохраняется локально · {IELTS_VOCAB_BANK.length} академических карточек</span>
                   </div>
                 )}
               </div>

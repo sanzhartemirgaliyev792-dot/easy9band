@@ -21,7 +21,12 @@ import {
   SurfaceCard,
 } from '../../components/ui/DesignSystem';
 import { getPreviousBandForModule, recordAttempt } from '../../lib/progress';
-import { submitSchoolResult, validateSessionCode, type StorageStatus } from '../../lib/schoolClient';
+import {
+  hasSubmittedSessionOnDevice,
+  submitSchoolResult,
+  validateSessionCode,
+  type StorageStatus,
+} from '../../lib/schoolClient';
 import { useLiveProgressReporter } from '../../lib/useLiveProgress';
 import {
   MAX_ESSAY_WORDS,
@@ -65,6 +70,7 @@ interface Saved {
   studentName?: string;
   studentGroup?: string;
   sessionCode?: string;
+  disableWritingAi?: boolean;
   tabSwitches?: number;
   pasteCount?: number;
   pastedChars?: number;
@@ -102,7 +108,26 @@ const fmtTime = (sec: number) =>
 /** Writing Overall по правилам IELTS: Task 1 = 1/3, Task 2 = 2/3, округление до 0.5 */
 function writingOverall(task1: number, task2: number): number {
   const weighted = (task1 + 2 * task2) / 3;
-  return Math.round(weighted * 2) / 2;
+  return Math.round(weighted * 2 + 1e-9) / 2;
+}
+
+function zeroEvaluation(taskType: TaskType): EvaluationResult {
+  const firstName = taskType === 'task1' ? 'Task Achievement' : 'Task Response';
+  return {
+    overallBand: 0,
+    cefrLevel: 'A2',
+    examinerSummary:
+      'Ответ не был написан (менее 10 слов). По правилам IELTS за невыполненное задание выставляется Band 0.0.',
+    criteria: [
+      { name: firstName, band: 0, feedback: 'Недостаточно текста для оценки выполнения задания.' },
+      { name: 'Coherence & Cohesion', band: 0, feedback: 'Структура и связность отсутствуют.' },
+      { name: 'Lexical Resource', band: 0, feedback: 'Недостаточно лексики для оценки.' },
+      { name: 'Grammatical Range & Accuracy', band: 0, feedback: 'Недостаточно предложений для оценки.' },
+    ],
+    corrections: [],
+    rewrittenEssay: '',
+    rewriteHighlights: [],
+  };
 }
 
 const fmtBand = (b: number) => (Number.isInteger(b) ? `${b}.0` : b.toFixed(1));
@@ -134,16 +159,28 @@ export function MockWriting({
     return pickVariant(SCOPE, WRITING_VARIANTS);
   });
   const [run, setRun] = useState(0);
+  const [autoStartConfig, setAutoStartConfig] = useState<{
+    participant: SchoolParticipantInput;
+    disableWritingAi: boolean;
+  } | null>(null);
 
   return (
     <MockWritingRun
       key={`${variant.id}-${run}`}
       variant={variant}
+      autoStartConfig={autoStartConfig}
       examSession={examSession}
       theme={activeTheme}
       onToggleTheme={handleToggleTheme}
       onExit={onExit}
+      onSwitchLockedVariant={(lockedId, cfg) => {
+        const target = WRITING_VARIANTS.find((v) => v.id === lockedId);
+        if (target) setVariant(target);
+        setAutoStartConfig(cfg);
+        setRun((r) => r + 1);
+      }}
       onRestart={() => {
+        setAutoStartConfig(null);
         setVariant((prev) => pickVariant(SCOPE, WRITING_VARIANTS, prev.id));
         setRun((r) => r + 1);
       }}
@@ -153,24 +190,35 @@ export function MockWriting({
 
 function MockWritingRun({
   variant,
+  autoStartConfig = null,
   examSession,
   theme,
   onToggleTheme,
   onExit,
   onRestart,
+  onSwitchLockedVariant,
 }: {
   variant: WritingVariant;
+  autoStartConfig?: { participant: SchoolParticipantInput; disableWritingAi: boolean } | null;
   examSession?: WritingExamSession;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onExit: () => void;
   onRestart: () => void;
+  onSwitchLockedVariant: (
+    lockedId: string,
+    cfg: { participant: SchoolParticipantInput; disableWritingAi: boolean },
+  ) => void;
 }) {
   const isExam = Boolean(examSession);
   const DURATION_SEC = variant.durationMinutes * 60;
   const [saved] = useState<Saved>(() => loadSaved(variant.id));
   const [endsAt, setEndsAt] = useState<number | null>(
-    examSession ? examSession.endsAt : saved.endsAt,
+    examSession
+      ? examSession.endsAt
+      : autoStartConfig
+        ? Date.now() + DURATION_SEC * 1000
+        : saved.endsAt,
   );
   const [essays, setEssays] = useState<Essays>(
     examSession ? examSession.initialEssays : saved.essays,
@@ -183,10 +231,15 @@ function MockWritingRun({
   const [mobilePane, setMobilePane] = useState<'prompt' | 'editor'>('prompt');
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
+  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md');
+  const [dismissed20MinCue, setDismissed20MinCue] = useState(false);
+  const [disableWritingAi, setDisableWritingAi] = useState<boolean>(
+    autoStartConfig?.disableWritingAi ?? Boolean(saved.disableWritingAi),
+  );
   const [participant, setParticipant] = useState<SchoolParticipantInput>({
-    studentName: saved.studentName ?? '',
-    studentGroup: saved.studentGroup ?? '',
-    sessionCode: saved.sessionCode ?? '',
+    studentName: autoStartConfig?.participant.studentName ?? saved.studentName ?? '',
+    studentGroup: autoStartConfig?.participant.studentGroup ?? saved.studentGroup ?? '',
+    sessionCode: autoStartConfig?.participant.sessionCode ?? saved.sessionCode ?? '',
   });
   const [preStartError, setPreStartError] = useState<string | null>(null);
   const [validatingSession, setValidatingSession] = useState(false);
@@ -240,6 +293,7 @@ function MockWritingRun({
           studentName: participant.studentName,
           studentGroup: participant.studentGroup,
           sessionCode: participant.sessionCode,
+          disableWritingAi,
           tabSwitches: activityMetrics.tabSwitches,
           pasteCount: activityMetrics.pasteCount,
           pastedChars: activityMetrics.pastedChars,
@@ -256,6 +310,7 @@ function MockWritingRun({
     submitted,
     results,
     participant,
+    disableWritingAi,
     activityMetrics.tabSwitches,
     activityMetrics.pasteCount,
     activityMetrics.pastedChars,
@@ -286,11 +341,13 @@ function MockWritingRun({
   });
 
   const sendSchoolResult = useCallback(
-    async (b1: number, b2: number) => {
+    async (b1: number, b2: number, manualOnly = false) => {
       if (isExam) return;
-      const overall = writingOverall(b1, b2);
+      const overall = manualOnly ? 0 : writingOverall(b1, b2);
       const w1 = countWords(essaysRef.current.task1);
       const w2 = countWords(essaysRef.current.task2);
+      const t1Res = results.task1;
+      const t2Res = results.task2;
       setSaveStatus('saving');
       setSaveError(null);
       const res = await submitSchoolResult({
@@ -300,20 +357,36 @@ function MockWritingRun({
         sessionCode: participant.sessionCode.trim().toUpperCase(),
         mode: 'mock-writing',
         completedAt: new Date().toISOString(),
-        bands: {
-          writing: overall,
-          writingTask1: b1,
-          writingTask2: b2,
-          overall,
-        },
+        bands: manualOnly
+          ? { overall: 0 }
+          : {
+              writing: overall,
+              writingTask1: b1,
+              writingTask2: b2,
+              overall,
+            },
         summary: {
           wordCounts: { task1: w1, task2: w2 },
-          summaryText: `Writing (${variant.title}): Band ${fmtBand(overall)} (T1 ${fmtBand(b1)} / ${w1} сл., T2 ${fmtBand(b2)} / ${w2} сл.)`,
+          summaryText: manualOnly
+            ? `Writing (${variant.title}): отправлено на проверку преподавателю (T1 ${w1} сл., T2 ${w2} сл.)`
+            : `Writing (${variant.title}): Band ${fmtBand(overall)} (T1 ${fmtBand(b1)} / ${w1} сл., T2 ${fmtBand(b2)} / ${w2} сл.)`,
         },
         integrity: {
           tabSwitches: activityMetrics.tabSwitches,
           pasteCount: activityMetrics.pasteCount,
           pastedChars: activityMetrics.pastedChars,
+        },
+        essays: {
+          task1: essaysRef.current.task1,
+          task2: essaysRef.current.task2,
+          ...(t1Res?.examinerSummary ? { task1Summary: t1Res.examinerSummary } : {}),
+          ...(t2Res?.examinerSummary ? { task2Summary: t2Res.examinerSummary } : {}),
+          ...(t1Res?.criteria?.length
+            ? { task1Criteria: t1Res.criteria.map((c) => ({ name: c.name, band: c.band })) }
+            : {}),
+          ...(t2Res?.criteria?.length
+            ? { task2Criteria: t2Res.criteria.map((c) => ({ name: c.name, band: c.band })) }
+            : {}),
         },
       });
       if (res.ok) {
@@ -329,6 +402,8 @@ function MockWritingRun({
       variant.id,
       variant.title,
       endsAt,
+      results.task1,
+      results.task2,
       participant.studentName,
       participant.studentGroup,
       participant.sessionCode,
@@ -340,11 +415,18 @@ function MockWritingRun({
 
   // Запись итогового Writing Overall в общую историю прогресса (только standalone Mock)
   useEffect(() => {
-    if (isExam) return;
+    if (isExam || !submitted) return;
+    const key = `mock-writing:${variant.id}:${endsAt ?? 'done'}`;
+    if (disableWritingAi) {
+      if (resultSentRef.current !== key) {
+        resultSentRef.current = key;
+        void sendSchoolResult(0, 0, true);
+      }
+      return;
+    }
     const b1 = results.task1?.overallBand;
     const b2 = results.task2?.overallBand;
-    if (!submitted || typeof b1 !== 'number' || typeof b2 !== 'number') return;
-    const key = `mock-writing:${variant.id}:${endsAt ?? 'done'}`;
+    if (typeof b1 !== 'number' || typeof b2 !== 'number') return;
     recordAttempt({
       dedupeKey: key,
       module: 'writing',
@@ -354,21 +436,19 @@ function MockWritingRun({
     });
     if (resultSentRef.current !== key) {
       resultSentRef.current = key;
-      void sendSchoolResult(b1, b2);
+      void sendSchoolResult(b1, b2, false);
     }
-  }, [isExam, submitted, results.task1, results.task2, variant.id, variant.title, endsAt, sendSchoolResult]);
+  }, [isExam, submitted, disableWritingAi, results.task1, results.task2, variant.id, variant.title, endsAt, sendSchoolResult]);
 
   // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
   const evaluate = async (task: TaskType) => {
+    if (disableWritingAi) return;
     const text = essaysRef.current[task];
     const words = countWords(text);
     if (words < MIN_ESSAY_WORDS) {
       setEvaluating((p) => ({ ...p, [task]: false }));
-      setErrors((p) => ({
-        ...p,
-        [task]: `Эссе слишком короткое для проверки (меньше ${MIN_ESSAY_WORDS} слов).`,
-      }));
+      setResults((p) => ({ ...p, [task]: zeroEvaluation(task) }));
       return;
     }
     if (words > MAX_ESSAY_WORDS) {
@@ -428,8 +508,10 @@ function MockWritingRun({
       return;
     }
     setSubmitted(true);
-    // последовательная проверка, чтобы не создавать двойную нагрузку на AI и счётчик сессии
-    void evaluateSequential(['task1', 'task2']);
+    if (!disableWritingAi) {
+      // последовательная проверка, чтобы не создавать двойную нагрузку на AI и счётчик сессии
+      void evaluateSequential(['task1', 'task2']);
+    }
   };
 
   // автосдача по окончании времени
@@ -458,6 +540,7 @@ function MockWritingRun({
       setPreStartError('При вводе кода сессии обязательно укажите имя и фамилию ученика.');
       return;
     }
+    let sessionDisableAi = false;
     if (cleanCode) {
       setValidatingSession(true);
       const check = await validateSessionCode(cleanCode);
@@ -466,7 +549,27 @@ function MockWritingRun({
         setPreStartError(check.error || 'Код сессии недействителен.');
         return;
       }
+      if (check.session?.blockRepeat && hasSubmittedSessionOnDevice(cleanCode, 'mock-writing')) {
+        setPreStartError(
+          `В сессии «${cleanCode}» повторная сдача с одного устройства отключена преподавателем.`,
+        );
+        return;
+      }
+      sessionDisableAi = Boolean(check.session?.disableWritingAi);
+      const locked = check.session?.fixedVariant?.writing;
+      if (locked && locked !== variant.id) {
+        onSwitchLockedVariant(locked, {
+          participant: {
+            studentName: participant.studentName.trim(),
+            studentGroup: participant.studentGroup.trim(),
+            sessionCode: cleanCode,
+          },
+          disableWritingAi: sessionDisableAi,
+        });
+        return;
+      }
     }
+    setDisableWritingAi(sessionDisableAi);
     setPreStartError(null);
     setEndsAt(Date.now() + DURATION_SEC * 1000);
   };
@@ -623,11 +726,29 @@ function MockWritingRun({
         />
 
         <PageTransition transitionKey="mock-writing-results" className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
-          {anyLoading && !both && (
+          {disableWritingAi && (
+            <SurfaceCard className="space-y-3">
+              <h2 className="font-editorial text-xl font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                Работы сданы на проверку преподавателю
+              </h2>
+              <p className="text-sm text-[#584F45] dark:text-[#ADA69B]">
+                В этой школьной сессии автоматическая AI-проверка эссе отключена преподавателем. Оба текста (Task 1: {words1} сл., Task 2: {words2} сл.) отправлены в ведомость класса.
+              </p>
+              <SchoolSaveStatusBanner
+                status={saveStatus}
+                error={saveError}
+                storageStatus={storageStatus}
+                sessionCode={participant.sessionCode.trim().toUpperCase()}
+                onRetry={() => void sendSchoolResult(0, 0, true)}
+              />
+            </SurfaceCard>
+          )}
+
+          {!disableWritingAi && anyLoading && !both && (
             <LoadingState label="Проверяем Task 1 и Task 2, это может занять до минуты…" />
           )}
 
-          {(['task1', 'task2'] as const).some((t) => !results[t] && !evaluating[t]) && (
+          {!disableWritingAi && (['task1', 'task2'] as const).some((t) => !results[t] && !evaluating[t]) && (
             <SurfaceCard className="border-amber-500/40 bg-amber-50/50 dark:bg-amber-500/[0.08] space-y-3">
               {(['task1', 'task2'] as const).map(
                 (t) =>
@@ -676,16 +797,18 @@ function MockWritingRun({
             </>
           )}
 
-          <EvaluationPanel
-            taskType={activeTask}
-            wordCount={activeTask === 'task1' ? words1 : words2}
-            isLoading={evaluating[activeTask]}
-            error={errors[activeTask]}
-            result={results[activeTask]}
-            resultsByTask={results}
-            onSelectTask={setActiveTask}
-            onRetry={() => void evaluate(activeTask)}
-          />
+          {!disableWritingAi && (
+            <EvaluationPanel
+              taskType={activeTask}
+              wordCount={activeTask === 'task1' ? words1 : words2}
+              isLoading={evaluating[activeTask]}
+              error={errors[activeTask]}
+              result={results[activeTask]}
+              resultsByTask={results}
+              onSelectTask={setActiveTask}
+              onRetry={() => void evaluate(activeTask)}
+            />
+          )}
 
           <FeedbackForm
             context="mock-writing"
@@ -703,6 +826,14 @@ function MockWritingRun({
   const timerLow = secondsLeft <= 300;
 
   const exceedsLimit = words > MAX_ESSAY_WORDS;
+  const anyExceedsLimit = words1 > MAX_ESSAY_WORDS || words2 > MAX_ESSAY_WORDS;
+  const show20MinCue =
+    !dismissed20MinCue &&
+    activeTask === 'task1' &&
+    endsAt !== null &&
+    secondsLeft <= 40 * 60 &&
+    secondsLeft > 5 * 60 &&
+    words2 < 30;
 
   return (
     <div className={`${shell} flex h-screen flex-col`}>
@@ -735,6 +866,25 @@ function MockWritingRun({
         </div>
 
         <div className="flex items-center gap-2">
+          <div
+            className="hidden sm:inline-flex items-center rounded-[6px] border border-[#1F1B16]/14 bg-[#F2EDE3] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] p-0.5"
+            aria-label="Размер шрифта"
+          >
+            {(['sm', 'md', 'lg'] as const).map((sz, i) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setFontSize(sz)}
+                className={`px-2 py-0.5 rounded-[4px] font-mono-tabular text-[11px] font-medium cursor-pointer transition-colors ${
+                  fontSize === sz
+                    ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                    : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                }`}
+              >
+                {i === 0 ? 'A−' : i === 1 ? 'A' : 'A+'}
+              </button>
+            ))}
+          </div>
           <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
           <button
             type="button"
@@ -745,6 +895,33 @@ function MockWritingRun({
           </button>
         </div>
       </header>
+
+      {show20MinCue && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/40 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-500/12 px-4 py-2 text-xs text-amber-950 dark:text-amber-200">
+          <span>
+            <strong>Ориентир тайминга (40:00 осталось):</strong> прошло 20 минут — рекомендуем перейти к Task 2 (он даёт 2/3 балла Writing).
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTask('task2');
+                setDismissed20MinCue(true);
+              }}
+              className="rounded-[5px] bg-[#1F1B16] px-2.5 py-1 font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
+            >
+              К Task 2
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissed20MinCue(true)}
+              className="underline opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              Скрыть
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 border-b border-[#1F1B16]/10 bg-[#F2EDE3] dark:border-[#EFE9DE]/10 dark:bg-[#191815] px-3 sm:px-4 py-2.5 sm:py-3">
         {(['task1', 'task2'] as const).map((t) => {
@@ -868,7 +1045,13 @@ function MockWritingRun({
             }}
             spellCheck={false}
             placeholder="Пишите ответ здесь…"
-            className="font-reading min-h-[320px] flex-1 w-full resize-none rounded-xl border border-[#1F1B16]/16 bg-[#FDFBF7] p-5 text-[16px] leading-[1.78] text-[#1F1B16] placeholder:text-[#6C6357] focus:border-[#8F1D22] focus:outline-none dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#E8E2D8] dark:placeholder:text-[#90897E] dark:focus:border-[#DF6C70]"
+            className={`font-reading min-h-[320px] flex-1 w-full resize-none rounded-xl border border-[#1F1B16]/16 bg-[#FDFBF7] p-5 text-[#1F1B16] placeholder:text-[#6C6357] focus:border-[#8F1D22] focus:outline-none dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#E8E2D8] dark:placeholder:text-[#90897E] dark:focus:border-[#DF6C70] ${
+              fontSize === 'sm'
+                ? 'text-[14.5px] leading-[1.7]'
+                : fontSize === 'lg'
+                  ? 'text-[18.5px] leading-[1.82]'
+                  : 'text-[16px] leading-[1.78]'
+            }`}
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <p
@@ -918,29 +1101,43 @@ function MockWritingRun({
         >
           <div className={`${card} max-w-sm w-full p-6 space-y-4 shadow-xl`}>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-zinc-100">
-              Сдать работу?
+              {anyExceedsLimit ? 'Превышен лимит слов' : 'Сдать работу?'}
             </h2>
-            <p className="text-sm text-slate-700 dark:text-zinc-300">
-              Вернуться к редактированию текста после отправки на проверку будет нельзя.
-            </p>
+            {anyExceedsLimit ? (
+              <p className="text-sm text-rose-700 dark:text-rose-300 leading-relaxed">
+                {words1 > MAX_ESSAY_WORDS
+                  ? `Task 1 содержит ${words1} слов (максимум ${MAX_ESSAY_WORDS}). `
+                  : ''}
+                {words2 > MAX_ESSAY_WORDS
+                  ? `Task 2 содержит ${words2} слов (максимум ${MAX_ESSAY_WORDS}). `
+                  : ''}
+                Сократите текст до {MAX_ESSAY_WORDS} слов, иначе AI-проверка не сможет его принять.
+              </p>
+            ) : (
+              <p className="text-sm text-slate-700 dark:text-zinc-300">
+                Вернуться к редактированию текста после отправки на проверку будет нельзя.
+              </p>
+            )}
             <div className="flex justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmingSubmit(false)}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-white/[0.14] dark:text-zinc-200 dark:hover:bg-white/[0.06] cursor-pointer"
               >
-                Отмена
+                {anyExceedsLimit ? 'Вернуться и сократить' : 'Отмена'}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmingSubmit(false);
-                  finishTest();
-                }}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 cursor-pointer"
-              >
-                Сдать и проверить
-              </button>
+              {!anyExceedsLimit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingSubmit(false);
+                    finishTest();
+                  }}
+                  className="rounded-lg bg-[#1F1B16] px-4 py-2 text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
+                >
+                  Сдать и проверить
+                </button>
+              )}
             </div>
           </div>
         </div>

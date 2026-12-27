@@ -279,18 +279,20 @@ export async function recordStudentFeedback(input: {
   };
 
   const kv = getKvConfig();
+  let savedToKv = false;
   if (kv) {
     try {
       await kvPipeline(kv, [
         ['LPUSH', FEEDBACK_LIST_KEY, JSON.stringify(record)],
         ['LTRIM', FEEDBACK_LIST_KEY, 0, MAX_FEEDBACKS - 1],
       ]);
+      savedToKv = true;
     } catch (err) {
       console.warn('KV feedback push failed, falling back to local:', err);
     }
   }
 
-  if (!kv) {
+  if (!savedToKv) {
     await withLocalActivityLock((store) => {
       store.feedbacks.unshift(record);
       if (store.feedbacks.length > MAX_FEEDBACKS) {

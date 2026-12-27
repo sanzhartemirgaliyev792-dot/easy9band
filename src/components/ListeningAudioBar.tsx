@@ -36,6 +36,8 @@ interface ListeningAudioBarProps {
   examAudioStartedAt?: number | null;
   /** Вызывается один раз при первом успешном запуске записи */
   onPlaybackStart?: (startedAtMs: number) => void;
+  /** Опциональный колбэк ориентировочной части (0..3) по прогрессу аудио */
+  onEstimatedPartChange?: (partIdx: number) => void;
 }
 
 interface PlayerErrorState {
@@ -96,6 +98,7 @@ export function ListeningAudioBar({
   strictPlayback = false,
   examAudioStartedAt = null,
   onPlaybackStart,
+  onEstimatedPartChange,
 }: ListeningAudioBarProps) {
   const isNativeAudio = Boolean(audioSrc);
   const isStrict = strictPlayback && !allowSeek;
@@ -142,6 +145,12 @@ export function ListeningAudioBar({
     el.volume = volumeRef.current / 100;
     el.muted = isMutedRef.current;
     el.load();
+
+    // iOS/Safari fallback: preload="metadata" may wait for a user gesture before firing loadedmetadata
+    const readyFallback = window.setTimeout(() => {
+      setIsReady(true);
+    }, 3500);
+    return () => window.clearTimeout(readyFallback);
   }, [isNativeAudio, audioSrc, reloadKey]);
 
   // Initialize YouTube IFrame Player only when audioSrc is NOT used
@@ -475,6 +484,25 @@ export function ListeningAudioBar({
   };
 
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  // Approximate IELTS Listening part splits (Part 1: 0–22%, Part 2: 22–48%, Part 3: 48–74%, Part 4: 74–100%)
+  const estimatedPartIdx =
+    duration > 60 && (isPlaying || hasStarted)
+      ? progressPercent < 22
+        ? 0
+        : progressPercent < 48
+          ? 1
+          : progressPercent < 74
+            ? 2
+            : 3
+      : null;
+
+  const lastNotifiedPartRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (estimatedPartIdx !== null && estimatedPartIdx !== lastNotifiedPartRef.current) {
+      lastNotifiedPartRef.current = estimatedPartIdx;
+      onEstimatedPartChange?.(estimatedPartIdx);
+    }
+  }, [estimatedPartIdx, onEstimatedPartChange]);
 
   const statusText = error
     ? 'Ошибка аудио'
@@ -491,14 +519,14 @@ export function ListeningAudioBar({
               : 'Готово к запуску';
 
   const containerClass = isDark
-    ? 'border-[#ECEEEF]/10 bg-[#1D1F23] text-[#ECEEEF]'
-    : 'border-[#17181B]/12 bg-white text-[#17181B]';
+    ? 'border-[#EFE9DE]/12 bg-[#1C1A18] text-[#EFE9DE] rounded-[10px]'
+    : 'border-[#1F1B16]/12 bg-[#FDFBF7] text-[#1F1B16] rounded-[10px]';
 
-  const subtleTextClass = isDark ? 'text-[#989CA6]' : 'text-[#5C606A]';
-  const trackBgClass = isDark ? 'bg-[#ECEEEF]/12' : 'bg-[#E7E9ED]';
+  const subtleTextClass = isDark ? 'text-[#ADA69B]' : 'text-[#584F45]';
+  const trackBgClass = isDark ? 'bg-[#EFE9DE]/14' : 'bg-[#EFE9DF]';
   const controlBtnClass = isDark
-    ? 'border-[#ECEEEF]/16 bg-[#1D1F23] text-[#ECEEEF] hover:border-[#ECEEEF]/45 hover:bg-[#25282E]'
-    : 'border-[#17181B]/18 bg-white text-[#17181B] hover:border-[#17181B] hover:bg-[#F2F3F5]';
+    ? 'border-[#EFE9DE]/16 bg-[#1C1A18] text-[#EFE9DE] hover:border-[#EFE9DE]/40 hover:bg-[#262421]'
+    : 'border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] hover:border-[#1F1B16] hover:bg-[#EFE9DF]';
 
   return (
     <section
@@ -657,12 +685,21 @@ export function ListeningAudioBar({
                 aria-valuemin={0}
                 aria-valuemax={Math.round(duration)}
                 aria-valuenow={Math.round(currentTime)}
-                className={`relative h-[3px] flex-1 overflow-hidden select-none pointer-events-none ${trackBgClass}`}
+                className={`relative h-[5px] rounded-full flex-1 overflow-hidden select-none pointer-events-none ${trackBgClass}`}
               >
                 <div
-                  className="h-full bg-[#17181B] dark:bg-[#ECEEEF] transition-[width] duration-200"
+                  className="h-full bg-[#8F1D22] dark:bg-[#DF6C70] transition-[width] duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
+                {isNativeAudio &&
+                  [22, 48, 74].map((mark) => (
+                    <span
+                      key={mark}
+                      aria-hidden="true"
+                      style={{ left: `${mark}%` }}
+                      className="absolute top-0 bottom-0 w-[1.5px] bg-[#FDFBF7]/70 dark:bg-[#161513]/70"
+                    />
+                  ))}
               </div>
             )}
 

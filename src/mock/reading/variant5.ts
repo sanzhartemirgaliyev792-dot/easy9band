@@ -142,27 +142,27 @@ export const READING_VARIANT_5: ReadingVariant = {
           mcqOptions: {
             20: abcd(
               'It damages whale ear bones permanently during their first migration.',
-              'It shrinks the distance across which whales can hear each other’s calls.',
               'It forces whales to switch entirely to ultrasonic clicks above 20,000 hertz.',
+              'It shrinks the distance across which whales can hear each other’s calls.',
               'It increases water temperature along busy shipping lanes.',
             ),
             21: abcd(
-              'They rely solely on moonlight and ocean currents to find coral.',
               'Boat noise can drown out reef sounds and prevent them from finding healthy habitat.',
+              'They rely solely on moonlight and ocean currents to find coral.',
               'Snapping shrimp deliberately silence their clicks whenever larvae approach.',
               'Larvae swim faster toward motorboat engines than toward natural reef sounds.',
             ),
             22: abcd(
               'Slowing container ships raises fuel consumption while slightly lowering noise.',
-              'Redesigned propellers and modest speed reductions lower noise immediately.',
-              'Bubble curtains are effective only for deep-ocean seismic airgun arrays.',
               'Underwater acoustic smog takes decades to fade after ships stop running.',
+              'Bubble curtains are effective only for deep-ocean seismic airgun arrays.',
+              'Redesigned propellers and modest speed reductions lower noise immediately.',
             ),
           },
           questions: [
-            { n: 20, text: 'According to Paragraph C, what is the main effect of "acoustic masking" on baleen whales?', answer: ['B'] },
-            { n: 21, text: 'What did Stephen Simpson’s experiments reveal in Paragraph F?', answer: ['B'] },
-            { n: 22, text: 'What practical solutions are highlighted in Paragraph G?', answer: ['B'] },
+            { n: 20, text: 'According to Paragraph C, what is the main effect of "acoustic masking" on baleen whales?', answer: ['C'] },
+            { n: 21, text: 'What did Stephen Simpson’s experiments reveal in Paragraph F?', answer: ['A'] },
+            { n: 22, text: 'What practical solutions are highlighted in Paragraph G?', answer: ['D'] },
           ],
         },
         {
@@ -263,16 +263,16 @@ export const READING_VARIANT_5: ReadingVariant = {
               'Cairo Geniza letters functioned as legally binding state warrants.',
             ),
             38: abcd(
-              'Central government inspectors set strict daily quotas for every village.',
               'Graduated sanctions began lightly before escalating to harsher fines.',
+              'Central government inspectors set strict daily quotas for every village.',
               'Fishermen operated anonymously so rivals could not observe their catch.',
               'Privatizing common pastures was essential before rules could work.',
             ),
             39: abcd(
               'Genuine five-star reviews take too long for busy consumers to type.',
-              'Top-heavy scoring masks real quality differences among service providers.',
-              'Platform algorithms delete negative comments posted by verified buyers.',
               'Most digital consumers refuse to read written feedback before buying.',
+              'Platform algorithms delete negative comments posted by verified buyers.',
+              'Top-heavy scoring masks real quality differences among service providers.',
             ),
             40: abcd(
               'Large volumes of online data automatically produce stronger cooperation than small networks.',
@@ -283,8 +283,8 @@ export const READING_VARIANT_5: ReadingVariant = {
           },
           questions: [
             { n: 37, text: 'Why was cheating irrational for Maghribi agents according to Paragraph C?', answer: ['B'] },
-            { n: 38, text: 'Which feature characterized successful self-governing commons in Ostrom’s research (Paragraph D)?', answer: ['B'] },
-            { n: 39, text: 'What problem does "grade inflation" cause on rating platforms in Paragraph F?', answer: ['B'] },
+            { n: 38, text: 'Which feature characterized successful self-governing commons in Ostrom’s research (Paragraph D)?', answer: ['A'] },
+            { n: 39, text: 'What problem does "grade inflation" cause on rating platforms in Paragraph F?', answer: ['D'] },
             { n: 40, text: 'What overarching conclusion does Paragraph G draw about trust?', answer: ['C'] },
           ],
         },

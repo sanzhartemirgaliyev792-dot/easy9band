@@ -11,10 +11,15 @@ export function isCorrect(group: QuestionGroup, question: Question, given: strin
   if (group.type === 'gap') {
     const normalizedGiven = normalizeAnswer(given);
     if (!normalizedGiven) return false;
-    return [question.answer, ...(question.accept ?? [])].some((a) => normalizeAnswer(a) === normalizedGiven);
+    const stripZeroDecimals = (s: string) => s.replace(/^(\d+)\.00$/, '$1');
+    const cleanGivenNum = normalizeAnswer(stripZeroDecimals(given.trim()));
+    return [question.answer, ...(question.accept ?? [])].some((a) => {
+      const normA = normalizeAnswer(a);
+      return normA === normalizedGiven || normA === cleanGivenNum;
+    });
   }
 
-  return given === question.answer;
+  return given.trim().toUpperCase() === question.answer.trim().toUpperCase();
 }
 
 type BandTable = ReadonlyArray<readonly [minRaw: number, band: number]>;

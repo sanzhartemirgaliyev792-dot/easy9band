@@ -32,7 +32,8 @@ const VISIBILITY_MIN_GAP_MS = 15_000;
  */
 export function useLiveProgressReporter(input: UseLiveProgressInput): void {
   const cleanCode = input.sessionCode.trim().toUpperCase();
-  const isActive = input.enabled;
+  // Send 0 requests when no school sessionCode is entered (saves Vercel/Upstash free-tier quota)
+  const isActive = input.enabled && cleanCode.length > 0;
 
   const latestRef = useRef(input);
   latestRef.current = input;

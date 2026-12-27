@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Download,
   Headphones,
   Lock,
   Menu,
@@ -9,13 +10,16 @@ import {
   Pause,
   PenTool,
   Play,
+  RotateCcw,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
 import {
   TARGET_BAND_OPTIONS,
   clearHistory,
+  exportProgressBackup,
   formatBandValue,
   getActiveAttempt,
   getHistory,
@@ -23,14 +27,23 @@ import {
   getMistakes,
   getSkillSummary,
   getTargetBand,
+  importProgressBackup,
   setTargetBand,
   type ProgressModule,
 } from '../lib/progress';
 import type { AuthRole } from '../lib/schoolClient';
-import { ExamCriteriaModal } from './ExamCriteriaModal';
-import { TeacherSessionsModal } from './TeacherSessionsModal';
 import { ThemeToggleButton } from './ThemeToggleButton';
 import { AppButton, BrandLogo, PageTransition } from './ui/DesignSystem';
+
+const ExamCriteriaModal = lazy(() =>
+  import('./ExamCriteriaModal').then((m) => ({ default: m.ExamCriteriaModal })),
+);
+const TeacherSessionsModal = lazy(() =>
+  import('./TeacherSessionsModal').then((m) => ({ default: m.TeacherSessionsModal })),
+);
+const MistakeDrillModal = lazy(() =>
+  import('./MistakeDrillModal').then((m) => ({ default: m.MistakeDrillModal })),
+);
 
 export type ModuleTarget = 'writing' | 'reading' | 'listening';
 
@@ -618,6 +631,7 @@ function SpeakingArtifact() {
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const playbackRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!running) return;
@@ -660,6 +674,10 @@ function SpeakingArtifact() {
 
   useEffect(() => {
     return () => {
+      if (playbackRef.current) {
+        playbackRef.current.pause();
+        playbackRef.current = null;
+      }
       if (recordedUrl) URL.revokeObjectURL(recordedUrl);
     };
   }, [recordedUrl]);
@@ -690,7 +708,13 @@ function SpeakingArtifact() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(stream);
+      const mimeType =
+        typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recorderRef.current = recorder;
       setRecSeconds(0);
       if (recordedUrl) {
@@ -702,7 +726,7 @@ function SpeakingArtifact() {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
         setRecordedUrl(URL.createObjectURL(blob));
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((t) => t.stop());
@@ -801,7 +825,12 @@ function SpeakingArtifact() {
                 variant="secondary"
                 size="sm"
                 onClick={() => {
+                  if (playbackRef.current) {
+                    playbackRef.current.pause();
+                    playbackRef.current = null;
+                  }
                   const audio = new Audio(recordedUrl);
+                  playbackRef.current = audio;
                   void audio.play().catch(() => setRecNotice('Не удалось воспроизвести запись'));
                 }}
               >
@@ -861,7 +890,46 @@ export function HomeScreen({
 
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [criteriaModalOpen, setCriteriaModalOpen] = useState(false);
+  const [mistakeDrillOpen, setMistakeDrillOpen] = useState(false);
+  const [transferPanelOpen, setTransferPanelOpen] = useState(false);
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const refreshLocalProgress = () => {
+    setTargetBandState(getTargetBand());
+    setHistory(getHistory());
+    setSummary(getSkillSummary());
+    setMistakes(getMistakes());
+    setMistakeStats(getMistakeCategoryStats());
+  };
+
+  const handleDownloadBackup = () => {
+    const json = exportProgressBackup();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `easy9band-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setTransferNotice('Файл резервной копии скачан — откройте его на другом устройстве для переноса прогресса.');
+  };
+
+  const handleImportBackupFile = async (file: File | null) => {
+    if (!file) return;
+    const text = await file.text();
+    const res = importProgressBackup(text);
+    if (res.ok) {
+      refreshLocalProgress();
+      setTransferNotice(
+        `Прогресс объединён: добавлено попыток — ${res.importedAttempts}, ошибок — ${res.importedMistakes}.`,
+      );
+    } else {
+      setTransferNotice(res.error ?? 'Ошибка импорта файла.');
+    }
+  };
 
   // Lazy-load secondary hero image only when theme switches or toggle is hovered
   const [loadedHeroThemes, setLoadedHeroThemes] = useState<{ light: boolean; dark: boolean }>(() => ({
@@ -943,8 +1011,8 @@ export function HomeScreen({
       setSessionCodeError('Введите код сессии от преподавателя (например, SCH-4821)');
       return;
     }
-    if (!/^[A-Z0-9-]{4,12}$/.test(clean)) {
-      setSessionCodeError('Код должен содержать от 4 до 12 латинских букв, цифр или дефис');
+    if (!/^[A-Z0-9-]{4,24}$/.test(clean)) {
+      setSessionCodeError('Код должен содержать от 4 до 24 латинских букв, цифр или дефис');
       return;
     }
     setSessionCodeError(null);
@@ -978,16 +1046,20 @@ export function HomeScreen({
   const demoAverageBand =
     Math.round((demoValues.reduce((a, b) => a + b, 0) / demoValues.length) * 2) / 2;
 
-  const realSkillBands = PROGRESS_MODULES.map((m) => summary[m.id].latestBand).filter(
-    (b): b is number => b !== null,
-  );
+  const realSkillBands = (['listening', 'reading', 'writing', 'speaking'] as const)
+    .map((id) => summary[id].latestBand)
+    .filter((b): b is number => b !== null);
   const averageBand = showDemoMode
     ? demoAverageBand
     : realSkillBands.length > 0
       ? Math.round((realSkillBands.reduce((a, b) => a + b, 0) / realSkillBands.length) * 2) / 2
       : null;
 
-  const totalAttemptsCount = PROGRESS_MODULES.reduce((acc, m) => acc + summary[m.id].count, 0);
+  const totalAttemptsCount = (['listening', 'reading', 'writing', 'speaking'] as const).reduce(
+    (acc, id) => acc + summary[id].count,
+    0,
+  );
+  const unresolvedMistakesCount = mistakes.filter((m) => !m.resolved).length;
   const targetPinPct = Math.min(100, (targetBand / 9) * 100);
 
   return (
@@ -1183,6 +1255,8 @@ export function HomeScreen({
                   onClick={() => {
                     if (activeAttempt.module === 'examination') {
                       onStartExamination();
+                    } else if (activeAttempt.module === 'speaking') {
+                      onStartSpeaking();
                     } else {
                       onStartModule(activeAttempt.module);
                     }
@@ -1661,7 +1735,7 @@ export function HomeScreen({
                         if (sessionCodeError) setSessionCodeError(null);
                       }}
                       placeholder="SCH-4821"
-                      maxLength={12}
+                      maxLength={24}
                       autoComplete="off"
                       spellCheck={false}
                       className="h-9 w-36 sm:w-40 px-3 rounded-[8px] border border-[#1F1B16]/18 bg-[#F7F4EE] font-mono-tabular text-sm uppercase tracking-[0.04em] text-[#1F1B16] placeholder:text-[#6C6357] focus:outline-none focus:border-[#8F1D22] dark:border-[#EFE9DE]/18 dark:bg-[#161513] dark:text-[#EFE9DE] dark:placeholder:text-[#90897E] dark:focus:border-[#DF6C70]"
@@ -1726,25 +1800,74 @@ export function HomeScreen({
                     </span>
                   </div>
 
-                  {hasRealProgress ? (
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={handleClearHistory}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6C6357] hover:text-[#8F1D22] dark:text-[#90897E] dark:hover:text-[#DF6C70] transition-colors cursor-pointer"
+                      onClick={() => {
+                        setTransferPanelOpen((v) => !v);
+                        setTransferNotice(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>Очистить историю</span>
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>Перенос прогресса</span>
                     </button>
-                  ) : (
-                    <AppButton
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setPreviewDemoLedger((v) => !v)}
-                    >
-                      {showDemoMode ? 'Вернуться к пустому старту' : 'Показать пример ведомости'}
-                    </AppButton>
-                  )}
+
+                    {hasRealProgress ? (
+                      <button
+                        type="button"
+                        onClick={handleClearHistory}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6C6357] hover:text-[#8F1D22] dark:text-[#90897E] dark:hover:text-[#DF6C70] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Очистить историю</span>
+                      </button>
+                    ) : (
+                      <AppButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPreviewDemoLedger((v) => !v)}
+                      >
+                        {showDemoMode ? 'Вернуться к пустому старту' : 'Показать пример ведомости'}
+                      </AppButton>
+                    )}
+                  </div>
                 </div>
+
+                {transferPanelOpen && (
+                  <div className="px-5 sm:px-6 py-4 border-b border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 bg-[#FDFBF7] dark:bg-[#161513] flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1 max-w-xl">
+                      <p className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                        Резервная копия прогресса (JSON · 0 токенов · без аккаунта)
+                      </p>
+                      <p className="text-[#584F45] dark:text-[#ADA69B]">
+                        Сохраняет историю Band, книгу ошибок, цель и прогресс карточек Anki для переноса на другой браузер или устройство.
+                      </p>
+                      {transferNotice && (
+                        <p className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">{transferNotice}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AppButton variant="secondary" size="sm" onClick={handleDownloadBackup}>
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Скачать бэкап</span>
+                      </AppButton>
+                      <label className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[#1F1B16]/18 bg-[#FDFBF7] px-3.5 text-[13px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer">
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Импортировать JSON</span>
+                        <input
+                          type="file"
+                          accept="application/json,.json"
+                          className="sr-only"
+                          onChange={(e) => {
+                            void handleImportBackupFile(e.target.files?.[0] ?? null);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
 
                 {/* Ruled 3-Column Metrics Strip */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#1F1B16]/16 dark:border-[#EFE9DE]/16">
@@ -1765,7 +1888,7 @@ export function HomeScreen({
                       {showDemoMode
                         ? '+0.5 vs прошлая попытка (пример)'
                         : averageBand !== null
-                          ? `По последним попыткам · ${realSkillBands.length} из 3 секций`
+                          ? `По последним попыткам · ${realSkillBands.length} из 4 секций`
                           : 'Пройдите первую секцию для расчёта'}
                     </div>
                   </div>
@@ -1875,49 +1998,56 @@ export function HomeScreen({
                         );
                       })}
 
-                      {/* Speaking Row — explicitly included in all 4 sections */}
-                      <div className="grid grid-cols-[100px_1fr_52px] items-center gap-3 sm:gap-4">
-                        <div className="flex items-center gap-2 text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                          <SkillIcon
-                            id="speaking"
-                            className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]"
-                          />
-                          <span>Speaking</span>
-                        </div>
+                      {/* Speaking Row — reflects real Speaking self-evaluation or opens trainer */}
+                      {(() => {
+                        const spVal = showDemoMode ? DEMO_SCORES.speaking : summary.speaking.latestBand;
+                        const spScale = spVal !== null ? Math.min(1, spVal / 9) : 0;
+                        const spBelow = spVal !== null && spVal < targetBand;
+                        return (
+                          <div className="grid grid-cols-[100px_1fr_52px] items-center gap-3 sm:gap-4">
+                            <div className="flex items-center gap-2 text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                              <SkillIcon
+                                id="speaking"
+                                className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]"
+                              />
+                              <span>Speaking</span>
+                            </div>
 
-                        {showDemoMode ? (
-                          <div className="relative h-2.5 rounded-[3px] bg-[#EFE9DF] dark:bg-[#262421]">
-                            <div
-                              className={`h-full w-full rounded-[3px] origin-left transition-transform duration-300 ${
-                                DEMO_SCORES.speaking < targetBand
-                                  ? 'bg-[#8F1D22] dark:bg-[#DF6C70]'
-                                  : 'bg-[#1F1B16]/80 dark:bg-[#EFE9DE]/80'
-                              }`}
-                              style={{ transform: `scaleX(${(DEMO_SCORES.speaking / 9).toFixed(3)})` }}
-                            />
-                            <span
-                              aria-hidden="true"
-                              style={{ left: `${targetPinPct.toFixed(2)}%` }}
-                              className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-[#8F1D22] dark:bg-[#DF6C70] transition-[left] duration-200"
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between gap-2 text-xs text-[#6C6357] dark:text-[#90897E]">
-                            <span>Тренажёр Cue Card · самопроверка с диктофоном</span>
-                            <button
-                              type="button"
-                              onClick={onStartSpeaking}
-                              className="font-mono-tabular text-[#8F1D22] dark:text-[#DF6C70] hover:underline whitespace-nowrap cursor-pointer"
-                            >
-                              Открыть →
-                            </button>
-                          </div>
-                        )}
+                            {spVal !== null ? (
+                              <div className="relative h-2.5 rounded-[3px] bg-[#EFE9DF] dark:bg-[#262421]">
+                                <div
+                                  className={`h-full w-full rounded-[3px] origin-left transition-transform duration-300 ${
+                                    spBelow
+                                      ? 'bg-[#8F1D22] dark:bg-[#DF6C70]'
+                                      : 'bg-[#1F1B16]/80 dark:bg-[#EFE9DE]/80'
+                                  }`}
+                                  style={{ transform: `scaleX(${spScale.toFixed(3)})` }}
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  style={{ left: `${targetPinPct.toFixed(2)}%` }}
+                                  className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-[#8F1D22] dark:bg-[#DF6C70] transition-[left] duration-200"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2 text-xs text-[#6C6357] dark:text-[#90897E]">
+                                <span>Тренажёр Cue Card · WPM и самооценка</span>
+                                <button
+                                  type="button"
+                                  onClick={onStartSpeaking}
+                                  className="font-mono-tabular text-[#8F1D22] dark:text-[#DF6C70] hover:underline whitespace-nowrap cursor-pointer"
+                                >
+                                  Открыть →
+                                </button>
+                              </div>
+                            )}
 
-                        <div className="font-mono-tabular text-sm font-medium text-right text-[#1F1B16] dark:text-[#EFE9DE]">
-                          {showDemoMode ? formatBandValue(DEMO_SCORES.speaking) : '—'}
-                        </div>
-                      </div>
+                            <div className="font-mono-tabular text-sm font-medium text-right text-[#1F1B16] dark:text-[#EFE9DE]">
+                              {spVal !== null ? formatBandValue(spVal) : '—'}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div
@@ -1973,24 +2103,36 @@ export function HomeScreen({
 
                   {/* Right: Error Book Ledger */}
                   <div className="lg:col-span-5 p-6 sm:p-7 bg-[#F2EDE3] dark:bg-[#191815]">
-                    <div className="flex items-center justify-between gap-3 mb-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
                       <h3 className="text-[15px] font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
                         Книга ошибок
                       </h3>
-                      {mistakes.length > 3 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllMistakes((v) => !v)}
-                          className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] hover:underline cursor-pointer"
-                        >
-                          {showAllMistakes ? 'Свернуть' : `Все (${mistakes.length})`}
-                        </button>
-                      )}
-                      {showDemoMode && (
-                        <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-                          Нажмите для разбора
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2.5">
+                        {!showDemoMode && unresolvedMistakesCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setMistakeDrillOpen(true)}
+                            className="inline-flex items-center gap-1 rounded-[6px] bg-[#8F1D22] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] hover:bg-[#741519] dark:bg-[#DF6C70] dark:text-[#161513] cursor-pointer transition-colors"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Повторить ({unresolvedMistakesCount})</span>
+                          </button>
+                        )}
+                        {mistakes.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllMistakes((v) => !v)}
+                            className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] hover:underline cursor-pointer"
+                          >
+                            {showAllMistakes ? 'Свернуть' : `Все (${mistakes.length})`}
+                          </button>
+                        )}
+                        {showDemoMode && (
+                          <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                            Нажмите для разбора
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {showDemoMode ? (
@@ -2143,24 +2285,43 @@ export function HomeScreen({
         </div>
       </footer>
 
-      <ExamCriteriaModal
-        isOpen={criteriaModalOpen}
-        onClose={() => setCriteriaModalOpen(false)}
-      />
+      {criteriaModalOpen && (
+        <Suspense fallback={null}>
+          <ExamCriteriaModal
+            isOpen={criteriaModalOpen}
+            onClose={() => setCriteriaModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <TeacherSessionsModal
-        isOpen={teacherModalOpen}
-        onClose={() => setTeacherModalOpen(false)}
-        adminToken={adminToken}
-        adminRole={adminRole}
-        onAuthChange={onAuthChange}
-        onLaunchSection={(target) => {
-          setTeacherModalOpen(false);
-          if (target === 'examination') onStartExamination();
-          else if (target === 'speaking') onStartSpeaking();
-          else onStartModule(target);
-        }}
-      />
+      {teacherModalOpen && (
+        <Suspense fallback={null}>
+          <TeacherSessionsModal
+            isOpen={teacherModalOpen}
+            onClose={() => setTeacherModalOpen(false)}
+            adminToken={adminToken}
+            adminRole={adminRole}
+            onAuthChange={onAuthChange}
+            onLaunchSection={(target) => {
+              setTeacherModalOpen(false);
+              if (target === 'examination') onStartExamination();
+              else if (target === 'speaking') onStartSpeaking();
+              else onStartModule(target);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {mistakeDrillOpen && (
+        <Suspense fallback={null}>
+          <MistakeDrillModal
+            isOpen={mistakeDrillOpen}
+            mistakes={mistakes}
+            onClose={() => setMistakeDrillOpen(false)}
+            onMistakesUpdated={refreshLocalProgress}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

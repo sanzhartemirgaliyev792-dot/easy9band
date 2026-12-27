@@ -81,15 +81,26 @@ export interface DeveloperAnswersResponse {
   reading: DeveloperReadingAnswerVariant[];
 }
 
+export interface SchoolSessionVariantLock {
+  listening?: string;
+  reading?: string;
+  writing?: string;
+}
+
 export interface SchoolSessionView {
   code: string;
   schoolName: string;
   active: boolean;
   restrictEvaluate: boolean;
+  disableWritingAi?: boolean;
+  fixedVariant?: SchoolSessionVariantLock;
+  expiresAt?: string;
+  blockRepeat?: boolean;
   maxEvaluations: number | null;
   evaluationsUsed: number;
   createdAt: string;
   closedAt?: string;
+  ownerSecret?: string;
   resultsCount?: number;
   lastResultAt?: string;
 }
@@ -109,6 +120,22 @@ export type SchoolResultMode =
   | 'mock-listening'
   | 'mock-reading'
   | 'mock-writing';
+
+export interface SchoolResultEssays {
+  task1?: string;
+  task2?: string;
+  task1Summary?: string;
+  task2Summary?: string;
+  task1Criteria?: { name: string; band: number }[];
+  task2Criteria?: { name: string; band: number }[];
+}
+
+export interface SchoolResultWrongQuestions {
+  listeningVariantId?: string;
+  listeningWrong?: number[];
+  readingVariantId?: string;
+  readingWrong?: number[];
+}
 
 export interface SchoolResultPayload {
   dedupeKey: string;
@@ -138,6 +165,8 @@ export interface SchoolResultPayload {
     pasteCount: number;
     pastedChars: number;
   };
+  essays?: SchoolResultEssays;
+  wrongQuestions?: SchoolResultWrongQuestions;
 }
 
 export interface SchoolResultRecord extends SchoolResultPayload {
@@ -189,9 +218,51 @@ async function parseJson<T>(res: Response): Promise<T> {
   return data;
 }
 
+export interface ValidatedSessionInfo {
+  code: string;
+  schoolName: string;
+  active: boolean;
+  restrictEvaluate: boolean;
+  disableWritingAi?: boolean;
+  fixedVariant?: SchoolSessionVariantLock;
+  expiresAt?: string;
+  blockRepeat?: boolean;
+}
+
+const SUBMITTED_SESSIONS_KEY = 'easy9band_submitted_sessions_v1';
+
+export function hasSubmittedSessionOnDevice(sessionCode: string, mode: SchoolResultMode): boolean {
+  const clean = sessionCode.trim().toUpperCase();
+  if (!clean) return false;
+  try {
+    const raw = localStorage.getItem(SUBMITTED_SESSIONS_KEY);
+    if (!raw) return false;
+    const map = JSON.parse(raw) as Record<string, string[]>;
+    return Array.isArray(map[clean]) && map[clean].includes(mode);
+  } catch {
+    return false;
+  }
+}
+
+export function markSessionSubmittedOnDevice(sessionCode: string, mode: SchoolResultMode): void {
+  const clean = sessionCode.trim().toUpperCase();
+  if (!clean) return;
+  try {
+    const raw = localStorage.getItem(SUBMITTED_SESSIONS_KEY);
+    const map: Record<string, string[]> = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+    const list = Array.isArray(map[clean]) ? map[clean] : [];
+    if (!list.includes(mode)) {
+      map[clean] = [...list, mode];
+      localStorage.setItem(SUBMITTED_SESSIONS_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export async function validateSessionCode(code: string): Promise<{
   valid: boolean;
-  session?: { code: string; schoolName: string; active: boolean; restrictEvaluate: boolean };
+  session?: ValidatedSessionInfo;
   error?: string;
 }> {
   const clean = code.trim().toUpperCase();
@@ -202,7 +273,7 @@ export async function validateSessionCode(code: string): Promise<{
     });
     const data = (await res.json().catch(() => null)) as {
       valid?: boolean;
-      session?: { code: string; schoolName: string; active: boolean; restrictEvaluate: boolean };
+      session?: ValidatedSessionInfo;
       error?: string;
     } | null;
     if (!res.ok || !data?.valid) {
@@ -220,8 +291,32 @@ export async function validateSessionCode(code: string): Promise<{
   }
 }
 
+const TEACHER_OWNER_ID_KEY = 'easy9band_teacher_owner_id_v1';
+
+export function getOrCreateTeacherOwnerId(): string {
+  try {
+    const existing = localStorage.getItem(TEACHER_OWNER_ID_KEY);
+    if (existing && /^tch_[a-zA-Z0-9_-]{12,64}$/.test(existing)) {
+      return existing;
+    }
+    const bytes = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const next = `tch_${hex}`;
+    localStorage.setItem(TEACHER_OWNER_ID_KEY, next);
+    return next;
+  } catch {
+    return `tch_${Date.now().toString(16)}${Math.random().toString(16).slice(2, 18)}`;
+  }
+}
+
 export async function fetchTeacherAuthStatus(): Promise<{
   pinConfigured: boolean;
+  developerConfigured?: boolean;
   devMode: boolean;
   storageStatus: StorageStatus;
 }> {
@@ -229,30 +324,51 @@ export async function fetchTeacherAuthStatus(): Promise<{
   return parseJson(res);
 }
 
-export async function loginTeacherAdmin(pin: string): Promise<{
+export async function loginTeacherAdmin(
+  pin: string,
+  loginMode: 'teacher' | 'developer' = 'teacher',
+): Promise<{
   token: string;
   role: AuthRole;
+  ownerId?: string;
   devMode: boolean;
   storageStatus: StorageStatus;
 }> {
+  const ownerId = loginMode === 'teacher' ? getOrCreateTeacherOwnerId() : undefined;
   const res = await fetch('/api/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'login', pin }),
+    body: JSON.stringify({ action: 'login', pin, loginMode, ownerId }),
   });
-  return parseJson(res);
+  const data = await parseJson<{
+    token: string;
+    role: AuthRole;
+    ownerId?: string;
+    devMode: boolean;
+    storageStatus: StorageStatus;
+  }>(res);
+  if (data.role === 'teacher' && data.ownerId) {
+    try {
+      localStorage.setItem(TEACHER_OWNER_ID_KEY, data.ownerId);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return data;
 }
 
-export async function claimDeveloperKey(secret: string): Promise<{
-  token: string;
-  role: AuthRole;
-  devMode: boolean;
-  storageStatus: StorageStatus;
-}> {
+export async function attachTeacherSession(
+  token: string,
+  code: string,
+  ownerSecret: string,
+): Promise<{ session: SchoolSessionView; storageStatus: StorageStatus }> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'claim-developer-key', secret }),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action: 'attach', code, ownerSecret }),
   });
   return parseJson(res);
 }
@@ -301,6 +417,10 @@ export async function createTeacherSession(
     schoolName: string;
     code?: string;
     restrictEvaluate?: boolean;
+    disableWritingAi?: boolean;
+    fixedVariant?: SchoolSessionVariantLock;
+    expiresInMinutes?: number | null;
+    blockRepeat?: boolean;
     maxEvaluations?: number | null;
   },
 ): Promise<{ session: SchoolSessionView; storageStatus: StorageStatus }> {
@@ -317,7 +437,12 @@ export async function createTeacherSession(
 
 export async function toggleTeacherSession(
   token: string,
-  input: { code: string; active?: boolean; restrictEvaluate?: boolean },
+  input: {
+    code: string;
+    active?: boolean;
+    restrictEvaluate?: boolean;
+    disableWritingAi?: boolean;
+  },
 ): Promise<{ session: SchoolSessionView; storageStatus: StorageStatus }> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
@@ -474,6 +599,9 @@ export async function submitSchoolResult(payload: SchoolResultPayload): Promise<
       } | null;
 
       if (res.ok && data?.ok) {
+        if (payload.sessionCode.trim()) {
+          markSessionSubmittedOnDevice(payload.sessionCode, payload.mode);
+        }
         return { ok: true, storageStatus: data.storageStatus };
       }
 
