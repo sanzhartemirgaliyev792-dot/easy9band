@@ -103,6 +103,7 @@ export async function kvCommand<T = unknown>(
     },
     body: JSON.stringify(command),
     cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) {
     throw new Error(`KV command ${command[0]} failed with HTTP ${res.status}`);
@@ -127,12 +128,20 @@ export async function kvPipeline(
     },
     body: JSON.stringify(commands),
     cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) {
     throw new Error(`KV pipeline failed with HTTP ${res.status}`);
   }
   const json = (await res.json()) as { result?: unknown; error?: string }[];
-  if (!Array.isArray(json)) return [];
+  if (!Array.isArray(json) || json.length !== commands.length) {
+    throw new Error('KV pipeline returned malformed response array');
+  }
+  for (let i = 0; i < json.length; i++) {
+    if (json[i]?.error) {
+      throw new Error(`KV pipeline command[${i}] error: ${json[i].error}`);
+    }
+  }
   return json.map((item) => item?.result ?? null);
 }
 

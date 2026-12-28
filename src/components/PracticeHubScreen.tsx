@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +20,7 @@ import {
 import {
   IELTS_VOCAB_BANK,
   VOCAB_CATEGORIES,
+  maskVocabTermInExample,
   type VocabCategory,
 } from '../data/ieltsVocabBank';
 import type { EvaluationResult } from '../types/ielts';
@@ -195,6 +196,7 @@ export function PracticeHubScreen({
   const [evaluating, setEvaluating] = useState(false);
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
+  const evalRequestIdRef = useRef(0);
 
   // Vocab SRS state
   const [vocabCat, setVocabCat] = useState<VocabCategory | 'all'>('all');
@@ -219,20 +221,25 @@ export function PracticeHubScreen({
   const wordCount = countEssayWords(draft);
 
   const handleSwitchDrill = (next: WritingDrillPart) => {
+    evalRequestIdRef.current += 1;
     setDrillId(next);
+    setEvaluating(false);
     setEvalResult(null);
     setEvalError(null);
   };
 
   const handleNextWritingTopic = () => {
+    evalRequestIdRef.current += 1;
     setVariantIdx((i) => (i + 1) % WRITING_VARIANTS.length);
     setDraft('');
+    setEvaluating(false);
     setEvalResult(null);
     setEvalError(null);
   };
 
   const handleEvaluateDrill = async () => {
     if (evaluating) return;
+    const reqId = ++evalRequestIdRef.current;
     setEvaluating(true);
     setEvalError(null);
     try {
@@ -243,11 +250,15 @@ export function PracticeHubScreen({
         essayText: draft,
         drillPart: activeDrill.id,
       });
+      if (reqId !== evalRequestIdRef.current) return;
       setEvalResult(res);
     } catch (err) {
+      if (reqId !== evalRequestIdRef.current) return;
       setEvalError(err instanceof Error ? err.message : 'Не удалось проверить ответ.');
     } finally {
-      setEvaluating(false);
+      if (reqId === evalRequestIdRef.current) {
+        setEvaluating(false);
+      }
     }
   };
 
@@ -698,18 +709,7 @@ export function PracticeHubScreen({
                             Подставьте академическую фразу (Band 8+) вместо «{currentCard.band6}»:
                           </p>
                           <p className="font-reading text-lg sm:text-xl leading-relaxed text-[#1F1B16] dark:text-[#EFE9DE]">
-                            «
-                            {currentCard.example.replace(
-                              new RegExp(
-                                currentCard.term
-                                  .split('/')[0]
-                                  .trim()
-                                  .replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-                                'i',
-                              ),
-                              '____________',
-                            )}
-                            »
+                            «{maskVocabTermInExample(currentCard)}»
                           </p>
                           <p className="text-sm text-[#584F45] dark:text-[#ADA69B]">
                             Подсказка: {currentCard.ru}

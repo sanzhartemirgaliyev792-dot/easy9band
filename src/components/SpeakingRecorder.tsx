@@ -124,6 +124,7 @@ export function SpeakingRecorder({
   const recognitionSessionIdRef = useRef(0);
   const restartTimerRef = useRef<number | null>(null);
   const evalTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   const recordingActiveRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -164,11 +165,25 @@ export function SpeakingRecorder({
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       recordingActiveRef.current = false;
       if (evalTimerRef.current !== null) {
         window.clearTimeout(evalTimerRef.current);
         evalTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current) {
+        mediaRecorderRef.current.onstop = null;
+        mediaRecorderRef.current.ondataavailable = null;
+        if (mediaRecorderRef.current.state !== 'inactive') {
+          try {
+            mediaRecorderRef.current.stop();
+          } catch {
+            // ignore
+          }
+        }
+        mediaRecorderRef.current = null;
       }
       stopStream();
     };
@@ -355,6 +370,10 @@ export function SpeakingRecorder({
 
       recorder.onstop = () => {
         recordingActiveRef.current = false;
+        if (!isMountedRef.current) {
+          stopStream();
+          return;
+        }
 
         // Flush any unfinalized interim phrase so the last spoken words are never lost
         if (interimTranscriptRef.current.trim()) {

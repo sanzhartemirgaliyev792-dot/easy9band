@@ -24,14 +24,16 @@ function normAnswer(raw: string): string {
     .trim();
 }
 
-function matchesExpected(user: string, expected: string): boolean {
+function matchesExpected(user: string, expected: string, category?: QuestionCategory): boolean {
   const u = normAnswer(user);
   const e = normAnswer(expected);
   if (!u || !e) return false;
   if (u === e) return true;
-  // Support letter answers where correctLabel is "B. something" or "C — something"
-  const leadingLetter = expected.trim().match(/^([A-H])(?:\.|[\s—-]|$)/i)?.[1]?.toLowerCase();
-  if (leadingLetter && u === leadingLetter) return true;
+  // Support letter answers ONLY for letter-based categories where correctLabel is "B. something", "C — something", or "D"
+  if (category === 'Multiple Choice' || category === 'Matching') {
+    const leadingLetter = expected.trim().match(/^([A-H])(?:\.\s|\s[—-]\s|$)/)?.[1]?.toLowerCase();
+    if (leadingLetter && u === leadingLetter) return true;
+  }
   return u.replace(/[^a-z0-9]/g, '') === e.replace(/[^a-z0-9]/g, '');
 }
 
@@ -49,6 +51,7 @@ export function MistakeDrillModal({
   const [answerInput, setAnswerInput] = useState('');
   const [checked, setChecked] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [showEvidence, setShowEvidence] = useState(false);
+  const [lockedMistake, setLockedMistake] = useState<MistakeRecord | null>(null);
 
   const unresolved = useMemo(
     () =>
@@ -62,7 +65,10 @@ export function MistakeDrillModal({
 
   if (!isOpen) return null;
 
-  const current = unresolved[idx % Math.max(1, unresolved.length)];
+  const current =
+    checked !== 'idle' && lockedMistake
+      ? lockedMistake
+      : unresolved[idx % Math.max(1, unresolved.length)];
   const expectedUp = (current?.correctAnswer ?? '').trim().toUpperCase();
   const quickChoices =
     expectedUp === 'TRUE' || expectedUp === 'FALSE'
@@ -77,7 +83,8 @@ export function MistakeDrillModal({
     if (!current) return;
     const val = (candidate ?? answerInput).trim();
     if (!val) return;
-    const ok = matchesExpected(val, current.correctAnswer);
+    const ok = matchesExpected(val, current.correctAnswer, current.category);
+    setLockedMistake(current);
     setChecked(ok ? 'correct' : 'wrong');
     setShowEvidence(true);
     if (ok) {
@@ -87,14 +94,16 @@ export function MistakeDrillModal({
   };
 
   const handleNext = () => {
+    const wasCorrect = checked === 'correct';
+    setLockedMistake(null);
     setAnswerInput('');
     setChecked('idle');
     setShowEvidence(false);
-    if (checked === 'correct') {
-      // Current item was just removed from `unresolved`, so keep idx anchored cleanly
-      setIdx((prev) => (unresolved.length <= 1 ? 0 : prev % Math.max(1, unresolved.length - 1)));
+    if (wasCorrect) {
+      // Current item was already removed from `unresolved` during handleCheck; clamp idx cleanly
+      setIdx((prev) => (unresolved.length <= 1 ? 0 : prev % unresolved.length));
     } else {
-      setIdx((prev) => (prev + 1) % Math.max(1, unresolved.length));
+      setIdx((prev) => (unresolved.length <= 1 ? 0 : (prev + 1) % unresolved.length));
     }
   };
 
@@ -137,6 +146,7 @@ export function MistakeDrillModal({
                 onClick={() => {
                   setCategoryFilter('all');
                   setIdx(0);
+                  setLockedMistake(null);
                   setChecked('idle');
                   setAnswerInput('');
                 }}
@@ -155,6 +165,7 @@ export function MistakeDrillModal({
                   onClick={() => {
                     setCategoryFilter(cat);
                     setIdx(0);
+                    setLockedMistake(null);
                     setChecked('idle');
                     setAnswerInput('');
                   }}

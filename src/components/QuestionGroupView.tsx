@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Flag, Strikethrough, X } from 'lucide-react';
 import type { Question, QuestionGroup } from '../data/testTypes';
 import { isCorrect } from '../lib/scoring';
+import { useFocusMode } from '../lib/focusMode';
 
 export type ContrastOverride = 'black-on-white' | 'white-on-black';
 
@@ -16,9 +17,10 @@ interface QuestionGroupViewProps {
   reviewByNumber?: Record<number, { correct: boolean; correctLabel: string }>;
   devAnswers?: Record<number, { answer: string; label: string }>;
   showDevAnswers?: boolean;
+  disableStickyChoicesMobile?: boolean;
 }
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const BINARY_OPTIONS: Record<string, string[]> = {
   tfng: ['TRUE', 'FALSE', 'NOT GIVEN'],
   ynng: ['YES', 'NO', 'NOT GIVEN'],
@@ -129,7 +131,9 @@ export function QuestionGroupView({
   reviewByNumber,
   devAnswers,
   showDevAnswers = false,
+  disableStickyChoicesMobile = false,
 }: QuestionGroupViewProps) {
+  const { isFocusMode } = useFocusMode();
   const [eliminated, setEliminated] = useState<Record<string, boolean>>({});
   const [strikeMode, setStrikeMode] = useState(false);
   const [choicesCollapsed, setChoicesCollapsed] = useState(false);
@@ -225,7 +229,15 @@ export function QuestionGroupView({
       {/* Sticky choices reference box for Matching so A–H options stay visible while scrolling */}
       {group.type === 'match' && group.choices && (
         <div
-          className={`sticky top-[68px] z-10 rounded-xl border backdrop-blur-xs shadow-xs ${matchBoxCls}`}
+          className={`${
+            disableStickyChoicesMobile
+              ? isFocusMode
+                ? 'lg:sticky lg:top-2'
+                : 'lg:sticky lg:top-[68px]'
+              : isFocusMode
+                ? 'sticky top-2'
+                : 'sticky top-[68px]'
+          } z-10 rounded-xl border backdrop-blur-xs shadow-xs ${matchBoxCls}`}
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-black/5 dark:border-white/10">
             <span className={`text-xs font-semibold ${headingCls}`}>

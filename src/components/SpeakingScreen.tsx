@@ -623,6 +623,7 @@ export function SpeakingScreen() {
       </PageTransition>
 
       <SpeakingRecorder
+        key={`${activePart}-${activePart === 'part1' ? part1Topic.id : cueTopic.id}`}
         part={activePart}
         topicLabel={
           activePart === 'part1'

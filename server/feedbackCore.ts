@@ -1,4 +1,5 @@
 import { recordStudentFeedback } from './activityLog.js';
+import { checkEndpointRateLimit, normalizeIpValue } from './httpUtils.js';
 
 interface FeedbackBody {
   rating?: unknown;
@@ -11,9 +12,8 @@ export interface FeedbackResult {
   body: unknown;
 }
 
-const FEEDBACK_WINDOW_MS = 60 * 60 * 1000;
-const MAX_FEEDBACK_PER_HOUR = 20;
-const feedbackBuckets = new Map<string, number[]>();
+const FEEDBACK_WINDOW_SEC = 60 * 60;
+const MAX_FEEDBACK_PER_IP_HOUR = 10;
 
 function sanitizeText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
@@ -34,26 +34,31 @@ export async function submitFeedback(
     return { status: 400, body: { error: 'Выберите оценку от 1 до 5.' } };
   }
 
-  const ip = (meta?.clientIp?.split(',')[0]?.trim() || 'unknown').slice(0, 64);
+  const ip = normalizeIpValue(meta?.clientIp);
   const clientId =
     typeof meta?.clientId === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(meta.clientId.trim())
       ? meta.clientId.trim()
       : null;
-  const key = clientId ? `fb-client:${clientId}` : `fb-ip:${ip}`;
 
-  const now = Date.now();
-  const list = (feedbackBuckets.get(key) ?? []).filter((ts) => now - ts < FEEDBACK_WINDOW_MS);
-  if (list.length >= MAX_FEEDBACK_PER_HOUR) {
-    return { status: 429, body: { error: 'Слишком много отзывов за час. Попробуйте позже.' } };
+  // Always enforce distributed IP rate limit (X-Client-Id can never bypass IP throttling)
+  const ipRl = await checkEndpointRateLimit({
+    namespace: 'feedback-ip',
+    key: ip,
+    limit: MAX_FEEDBACK_PER_IP_HOUR,
+    windowSec: FEEDBACK_WINDOW_SEC,
+  });
+  if (!ipRl.allowed) {
+    return {
+      status: ipRl.status ?? 429,
+      body: { error: 'Слишком много отзывов за час. Попробуйте позже.' },
+    };
   }
-  list.push(now);
-  feedbackBuckets.set(key, list);
 
   const comment = sanitizeText(body.comment, 1000);
   const context = sanitizeText(body.context, 120) || 'result';
 
   const entry = {
-    ts: new Date(now).toISOString(),
+    ts: new Date().toISOString(),
     rating,
     context,
     comment,

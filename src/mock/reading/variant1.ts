@@ -145,7 +145,7 @@ export const READING_VARIANT_1: ReadingVariant = {
           input: 'text',
           questions: [
             { n: 20, text: 'New mineral surfaces lack ________, which plants need to make proteins.', answer: ['nitrogen'] },
-            { n: 21, text: 'Certain plants, such as ________ and lupins, host bacteria in their roots.', answer: ['alder'] },
+            { n: 21, text: 'Certain plants, such as ________ and lupins, host bacteria in their roots.', answer: ['alder trees', 'alder'] },
             { n: 22, text: 'These plants host ________ in their roots that turn atmospheric nitrogen into a usable form.', answer: ['bacteria'] },
             { n: 23, text: 'As plant material decays and enriches the ground, the soil becomes darker, retains more ________, and can support more demanding species.', answer: ['water'] },
           ],

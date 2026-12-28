@@ -382,7 +382,7 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
       : null;
 
   const cleanAnswers: Record<number, string> = {};
-  for (const [k, v] of Object.entries(answers)) {
+  for (const [k, v] of Object.entries(answers).slice(0, 100)) {
     const num = Number(k);
     if (Number.isInteger(num) && typeof v === 'string') {
       cleanAnswers[num] = v.slice(0, MAX_ANSWER_LENGTH);

@@ -10,6 +10,7 @@ import {
   recordSiteActivity,
   type StorageStatus,
 } from './activityLog.js';
+import { checkEndpointRateLimit, normalizeIpValue } from './httpUtils.js';
 
 export { getKvConfig, getStorageStatus, kvCommand, kvPipeline, type StorageStatus };
 
@@ -407,13 +408,19 @@ export function normalizeSessionCode(raw: unknown): string {
     .slice(0, 24);
 }
 
+const SESSION_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
 function generateSessionCode(existingCodes: Set<string>): string {
   for (let i = 0; i < 20; i++) {
-    const digits = crypto.randomInt(1000, 9999);
-    const candidate = `SCH-${digits}`;
+    const bytes = crypto.randomBytes(6);
+    let suffix = '';
+    for (let j = 0; j < 6; j++) {
+      suffix += SESSION_CODE_ALPHABET[bytes[j] % SESSION_CODE_ALPHABET.length];
+    }
+    const candidate = `SCH-${suffix}`;
     if (!existingCodes.has(candidate)) return candidate;
   }
-  return `SCH-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  return `SCH-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 const DEFAULT_TEACHER_CODE_SALT = 'easy9band:teacher_code:v1';
@@ -479,11 +486,12 @@ function getSigningSecret(role: AuthRole): string {
     return crypto.createHmac('sha256', base).update('easy9band:token:developer:v2').digest('hex');
   }
 
+  // Never fall back to hardcoded source constants or the shared login PIN for HMAC signing
   const base =
     process.env.AUTH_SIGNING_SECRET?.trim() ||
     getKvConfig()?.token ||
-    process.env.TEACHER_ACCESS_CODE?.trim() ||
-    DEFAULT_TEACHER_CODE_HASH;
+    process.env.DEVELOPER_SECRET_KEY?.trim() ||
+    DEV_EPHEMERAL_SECRET;
   return crypto.createHmac('sha256', base).update('easy9band:token:teacher:v2').digest('hex');
 }
 
@@ -625,7 +633,10 @@ function canAccessSession(auth: AuthContext, session: SchoolSession): boolean {
   return Array.isArray(session.ownerIds) && session.ownerIds.includes(auth.ownerId);
 }
 
-async function readSessionByCode(code: string): Promise<SchoolSession | null> {
+async function readSessionByCode(
+  code: string,
+  options?: { throwOnKvError?: boolean },
+): Promise<SchoolSession | null> {
   const clean = normalizeSessionCode(code);
   if (!clean) return null;
   const kv = getKvConfig();
@@ -636,6 +647,7 @@ async function readSessionByCode(code: string): Promise<SchoolSession | null> {
       return parseJsonSafe<SchoolSession>(raw);
     } catch (err) {
       console.warn('KV readSessionByCode failed:', err);
+      if (options?.throwOnKvError) throw err;
       return null;
     }
   }
@@ -684,35 +696,15 @@ function sanitizeVariantLock(raw: unknown): SchoolSessionVariantLock | undefined
 }
 
 async function checkAuthRateLimit(clientIp?: string): Promise<boolean> {
-  const ip = (clientIp?.split(',')[0]?.trim() || 'unknown').slice(0, 64);
-  const kv = getKvConfig();
-  if (kv) {
-    try {
-      const bucket = Math.floor(Date.now() / (AUTH_RATE_WINDOW_SEC * 1000));
-      const key = `easy9band:rl:auth:${ip}:${bucket}`;
-      const [count] = await kvPipeline(kv, [
-        ['INCR', key],
-        ['EXPIRE', key, AUTH_RATE_WINDOW_SEC + 60],
-      ]);
-      if (typeof count === 'number' && count > MAX_AUTH_ATTEMPTS_PER_WINDOW) {
-        return false;
-      }
-      return true;
-    } catch {
-      // fall through to local check
-    }
-  }
-  const now = Date.now();
-  const windowMs = AUTH_RATE_WINDOW_SEC * 1000;
-  const list = (localAuthAttempts.get(ip) ?? []).filter((ts) => now - ts < windowMs);
-  if (list.length >= MAX_AUTH_ATTEMPTS_PER_WINDOW) {
-    localAuthAttempts.set(ip, list);
-    return false;
-  }
-  list.push(now);
-  localAuthAttempts.set(ip, list);
-  if (localAuthAttempts.size > 2000) localAuthAttempts.clear();
-  return true;
+  const ip = normalizeIpValue(clientIp);
+  const res = await checkEndpointRateLimit({
+    namespace: 'auth',
+    key: ip,
+    limit: MAX_AUTH_ATTEMPTS_PER_WINDOW,
+    windowSec: AUTH_RATE_WINDOW_SEC,
+    failClosedInProd: true,
+  });
+  return res.allowed;
 }
 
 function sanitizeSessionForResponse(
@@ -742,23 +734,41 @@ function sanitizeSessionForResponse(
 export async function handleSessionsGet(
   query: { action?: string | null; code?: string | null },
   authHeader?: string | null,
+  meta?: { clientIp?: string },
 ): Promise<{ status: number; body: unknown }> {
   const storageStatus = getStorageStatus();
 
   if (query.action === 'auth-status') {
     const developerConfigured = await isDeveloperKeyConfiguredAsync();
+    const isAuthed = Boolean(verifyAuthContext(authHeader));
     return {
       status: 200,
       body: {
         pinConfigured: isPinConfigured(),
         developerConfigured,
         devMode: isDevModeAllowed(),
-        storageStatus,
+        ...(isAuthed ? { storageStatus } : {}),
       },
     };
   }
 
   if (query.code !== undefined && query.code !== null && query.code.trim() !== '') {
+    const rl = await checkEndpointRateLimit({
+      namespace: 'session-lookup',
+      key: normalizeIpValue(meta?.clientIp),
+      limit: 25,
+      windowSec: 15 * 60,
+    });
+    if (!rl.allowed) {
+      return {
+        status: rl.status ?? 429,
+        body: {
+          valid: false,
+          error: 'Слишком много проверок кода сессии. Подождите немного и попробуйте снова.',
+        },
+      };
+    }
+
     const code = normalizeSessionCode(query.code);
     let found: SchoolSession | undefined;
 
@@ -905,7 +915,11 @@ export async function handleSessionsGet(
         },
       };
     } catch (err) {
-      console.warn('KV sessions list failed, falling back to local store:', err);
+      console.warn('KV sessions list failed:', err);
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при загрузке сессий. Попробуйте снова.' },
+      };
     }
   }
 
@@ -1086,10 +1100,12 @@ export async function handleSessionsPost(
         nextOwners.add(auth.ownerId);
         target.ownerIds = Array.from(nextOwners);
         await kvCommand(kv, ['HSET', SESSIONS_HASH_KEY, code, JSON.stringify(target)]);
+        const attachedCountRaw = await kvCommand<number>(kv, ['HLEN', resultsHashKey(code)]);
+        const attachedCount = typeof attachedCountRaw === 'number' ? attachedCountRaw : 0;
         return {
           status: 200,
           body: {
-            session: sanitizeSessionForResponse(target, { resultsCount: 0 }),
+            session: sanitizeSessionForResponse(target, { resultsCount: attachedCount }),
             storageStatus: getStorageStatus(),
           },
         };
@@ -1114,12 +1130,13 @@ export async function handleSessionsPost(
       if (target.ownerId) nextOwners.add(target.ownerId);
       nextOwners.add(auth.ownerId!);
       target.ownerIds = Array.from(nextOwners);
+      const localCount = store.results.filter((r) => normalizeSessionCode(r.sessionCode) === code).length;
       return {
         nextStore: store,
         result: {
           status: 200,
           body: {
-            session: sanitizeSessionForResponse(target, { resultsCount: 0 }),
+            session: sanitizeSessionForResponse(target, { resultsCount: localCount }),
             storageStatus: getStorageStatus(),
           },
         },
@@ -1157,19 +1174,27 @@ export async function handleSessionsPost(
     if (kv) {
       try {
         await ensureKvMigrated(kv);
-        const existingKeysRaw = await kvCommand<string[] | null>(kv, ['HKEYS', SESSIONS_HASH_KEY]);
-        const existing = new Set(Array.isArray(existingKeysRaw) ? existingKeysRaw : []);
-        const code = customCode || generateSessionCode(existing);
+        const [existingKeysRaw, archivedKeysRaw] = await kvPipeline(kv, [
+          ['HKEYS', SESSIONS_HASH_KEY],
+          ['SMEMBERS', RESULT_SESSIONS_SET_KEY],
+        ]);
+        const existing = new Set<string>(Array.isArray(existingKeysRaw) ? (existingKeysRaw as string[]) : []);
+        const archived = new Set<string>(
+          Array.isArray(archivedKeysRaw) ? (archivedKeysRaw as string[]).map((c) => normalizeSessionCode(c)) : [],
+        );
+        const reservedCodes = new Set<string>([...existing, ...archived]);
+        const code = customCode || generateSessionCode(reservedCodes);
         if (code.length < 4) {
           return {
             status: 400,
             body: { error: 'Код сессии должен содержать минимум 4 символа.' },
           };
         }
-        if (existing.has(code)) {
+        // Prevent cross-tenant IDOR: never allow reusing a code that still has archived results
+        if (existing.has(code) || archived.has(code)) {
           return {
             status: 409,
-            body: { error: `Код сессии «${code}» уже существует.` },
+            body: { error: `Код сессии «${code}» уже занят или используется в архиве результатов.` },
           };
         }
 
@@ -1219,7 +1244,10 @@ export async function handleSessionsPost(
     }
 
     return withLocalStoreLock<{ status: number; body: unknown }>(async (store) => {
-      const existing = new Set(store.sessions.map((s) => s.code));
+      const existing = new Set<string>([
+        ...store.sessions.map((s) => s.code),
+        ...store.results.map((r) => normalizeSessionCode(r.sessionCode)).filter(Boolean),
+      ]);
       const code = customCode || generateSessionCode(existing);
       if (code.length < 4) {
         return {
@@ -1228,7 +1256,7 @@ export async function handleSessionsPost(
       }
       if (existing.has(code)) {
         return {
-          result: { status: 409, body: { error: `Код сессии «${code}» уже существует.` } },
+          result: { status: 409, body: { error: `Код сессии «${code}» уже занят или используется в архиве.` } },
         };
       }
 
@@ -1440,7 +1468,11 @@ export async function handleSessionsPost(
           body: { settings: nextSettings, storageStatus: getStorageStatus() },
         };
       } catch (err) {
-        console.warn('KV settings write failed, falling back to local:', err);
+        console.warn('KV settings write failed:', err);
+        return {
+          status: 503,
+          body: { error: 'Не удалось сохранить глобальные настройки в базу данных. Попробуйте снова.' },
+        };
       }
     }
 
@@ -1489,8 +1521,13 @@ export async function verifySessionForEvaluate(sessionCodeRaw?: unknown): Promis
           };
         }
         return { allowed: true };
-      } catch {
-        return { allowed: true };
+      } catch (err) {
+        console.warn('KV settings check failed in verifySessionForEvaluate:', err);
+        return {
+          allowed: false,
+          status: 503,
+          error: 'Сервис проверки настроек квоты временно недоступен. Попробуйте через пару секунд.',
+        };
       }
     }
     const store = await readLocalStore();
@@ -1758,10 +1795,35 @@ function mergeUpsertRecord(
   };
 }
 
-export async function handleResultsPost(rawBody: unknown): Promise<{
+const MAX_RESULTS_PER_SESSION = 600;
+const MAX_PUBLIC_RESULTS_KV = 1000;
+
+function sanitizeRawScoreFraction(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return /^\d{1,2}\s*\/\s*\d{1,2}$/.test(trimmed) ? trimmed.replace(/\s+/g, '') : undefined;
+}
+
+export async function handleResultsPost(
+  rawBody: unknown,
+  meta?: { clientIp?: string },
+): Promise<{
   status: number;
   body: unknown;
 }> {
+  const rl = await checkEndpointRateLimit({
+    namespace: 'results-post',
+    key: normalizeIpValue(meta?.clientIp),
+    limit: 30,
+    windowSec: 15 * 60,
+  });
+  if (!rl.allowed) {
+    return {
+      status: rl.status ?? 429,
+      body: { error: 'Слишком много отправок результатов. Подождите немного.' },
+    };
+  }
+
   if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
     return { status: 400, body: { error: 'Некорректный формат результата.' } };
   }
@@ -1812,8 +1874,16 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
 
   // When a school sessionCode is provided, verify the session exists and is open (15 min grace after close/expiry)
   const RESULT_CLOSE_GRACE_MS = 15 * 60 * 1000;
+  let targetSession: SchoolSession | null = null;
   if (!isPublicSubmission) {
-    const targetSession = await readSessionByCode(sessionCode);
+    try {
+      targetSession = await readSessionByCode(sessionCode, { throwOnKvError: true });
+    } catch {
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при проверке сессии. Нажмите «Повторить».' },
+      };
+    }
     if (!targetSession) {
       return {
         status: 404,
@@ -1834,6 +1904,9 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
     }
   }
 
+  const listeningRawClean = sanitizeRawScoreFraction(rawSummary.listeningRaw);
+  const readingRawClean = sanitizeRawScoreFraction(rawSummary.readingRaw);
+
   const record: SchoolResultRecord = {
     id: `res_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
     dedupeKey,
@@ -1841,10 +1914,8 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
     studentGroup,
     sessionCode: storedSessionCode,
     mode,
-    completedAt:
-      typeof body.completedAt === 'string' && !Number.isNaN(Date.parse(body.completedAt))
-        ? body.completedAt
-        : new Date().toISOString(),
+    // Always stamp completedAt on the server to prevent forged future timestamps
+    completedAt: new Date().toISOString(),
     bands: {
       ...(clampBand(rawBands.listening) !== undefined
         ? { listening: clampBand(rawBands.listening) }
@@ -1864,12 +1935,8 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
       overall,
     },
     summary: {
-      ...(typeof rawSummary.listeningRaw === 'string'
-        ? { listeningRaw: rawSummary.listeningRaw.slice(0, 40) }
-        : {}),
-      ...(typeof rawSummary.readingRaw === 'string'
-        ? { readingRaw: rawSummary.readingRaw.slice(0, 40) }
-        : {}),
+      ...(listeningRawClean ? { listeningRaw: listeningRawClean } : {}),
+      ...(readingRawClean ? { readingRaw: readingRawClean } : {}),
       ...(typeof rawSummary.wrongCount === 'number'
         ? { wrongCount: clampInt(rawSummary.wrongCount) }
         : {}),
@@ -1915,7 +1982,6 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
         const prevRaw = await kvCommand<string | null>(kv, ['HGET', hashKey, fieldKey]);
         const prev = parseJsonSafe<SchoolResultRecord>(prevRaw);
         if (prev) {
-          // Guard against overwriting another student's record on dedupeKey collision
           if (
             prev.studentName.trim().toLowerCase() === record.studentName.trim().toLowerCase() &&
             prev.mode === record.mode
@@ -1924,6 +1990,43 @@ export async function handleResultsPost(rawBody: unknown): Promise<{
             updated = true;
           } else {
             fieldKey = record.id;
+          }
+        }
+      }
+
+      if (!updated) {
+        const currentLen = await kvCommand<number>(kv, ['HLEN', hashKey]);
+        const cap = isPublicSubmission ? MAX_PUBLIC_RESULTS_KV : MAX_RESULTS_PER_SESSION;
+        if (typeof currentLen === 'number' && currentLen >= cap) {
+          return {
+            status: 429,
+            body: { error: 'Достигнут максимальный лимит результатов в этой сессии.' },
+          };
+        }
+
+        // Server-side enforcement of blockRepeat (prevents Incognito/localStorage bypass)
+        if (targetSession?.blockRepeat) {
+          const existingVals = await kvCommand<string[] | null>(kv, ['HVALS', hashKey]);
+          if (Array.isArray(existingVals)) {
+            const normName = record.studentName.trim().toLowerCase();
+            const normGroup = record.studentGroup.trim().toLowerCase();
+            const duplicate = existingVals.some((raw) => {
+              const r = parseJsonSafe<SchoolResultRecord>(raw);
+              return (
+                r &&
+                r.mode === record.mode &&
+                r.studentName.trim().toLowerCase() === normName &&
+                r.studentGroup.trim().toLowerCase() === normGroup
+              );
+            });
+            if (duplicate) {
+              return {
+                status: 403,
+                body: {
+                  error: `В сессии «${sessionCode}» повторная сдача отключена преподавателем (результат для «${record.studentName}» уже записан).`,
+                },
+              };
+            }
           }
         }
       }
@@ -2063,7 +2166,11 @@ export async function handleResultsGet(
         },
       };
     } catch (err) {
-      console.warn('KV results read failed, falling back to local store:', err);
+      console.warn('KV results read failed:', err);
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при загрузке результатов. Попробуйте снова.' },
+      };
     }
   }
 

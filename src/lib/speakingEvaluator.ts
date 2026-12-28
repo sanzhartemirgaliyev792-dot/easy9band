@@ -1,5 +1,5 @@
 import { IELTS_VOCAB_BANK } from '../data/ieltsVocabBank';
-import { roundToHalfBand } from './scoring';
+import { floorToHalfBand, roundToHalfBand } from './scoring';
 
 export type SpeakingPartId = 'part1' | 'part2' | 'part3';
 
@@ -713,13 +713,13 @@ export function detectRealSpeakingUpgrades(transcript: string): TranscriptUpgrad
     });
   }
 
-  // Prioritize grammar slips first, then lexical upgrades, then repetitions (cap at 6 concise cards)
+  // Prioritize grammar slips first, then lexical upgrades, then repetitions
   const order: Record<TranscriptUpgradeMatch['kind'], number> = {
     grammar: 0,
     lexical: 1,
     repetition: 2,
   };
-  return results.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, 6);
+  return results.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
 export function analyzeSpeakingMetrics(
@@ -734,10 +734,10 @@ export function analyzeSpeakingMetrics(
   const uniqueWords = new Set(words).size;
   const lexicalDiversity = wordCount > 0 ? Math.round((uniqueWords / wordCount) * 100) : 0;
 
-  const safeTotal = Math.max(0, Math.round(totalDurationSec));
+  const safeTotal = Number.isFinite(totalDurationSec) && totalDurationSec > 0 ? Math.round(totalDurationSec) : 0;
   const safeActive =
-    typeof activeDurationSec === 'number' && activeDurationSec >= 5
-      ? Math.min(safeTotal || activeDurationSec, Math.round(activeDurationSec))
+    typeof activeDurationSec === 'number' && Number.isFinite(activeDurationSec) && activeDurationSec >= 5
+      ? Math.min(safeTotal > 0 ? safeTotal : Math.round(activeDurationSec), Math.round(activeDurationSec))
       : safeTotal;
 
   const hesitation = detectHesitationRepeats(clean);
@@ -814,9 +814,10 @@ export function evaluateSpeakingResponse(params: {
   const words = clean ? lower.match(/[a-z']+/g) ?? [] : [];
 
   const metrics = analyzeSpeakingMetrics(clean, totalDurationSec, activeDurationSec, confidenceSamples);
-  const upgrades = detectRealSpeakingUpgrades(clean);
-  const grammarSlipsCount = upgrades.filter((u) => u.kind === 'grammar').length;
-  const lexicalClichésCount = upgrades.filter((u) => u.kind === 'lexical').length;
+  const allUpgrades = detectRealSpeakingUpgrades(clean);
+  const grammarSlipsCount = allUpgrades.filter((u) => u.kind === 'grammar').length;
+  const lexicalClichésCount = allUpgrades.filter((u) => u.kind === 'lexical').length;
+  const upgrades = allUpgrades.slice(0, 6);
 
   // Anti-spam check: repeating the same few words cannot earn a high band
   const isSpamRepetition = metrics.wordCount >= 15 && metrics.lexicalDiversity < 28;
@@ -949,7 +950,8 @@ export function evaluateSpeakingResponse(params: {
   if (isSpamRepetition) pron = 4.0;
   pron = clampBand(pron, 4.0, 8.0);
 
-  const overallBand = roundToHalfBand((fc + lr + gra + pron) / 4);
+  // Official IELTS Speaking rounds criteria average DOWN to nearest 0.5 (.25 -> .0, .75 -> .5)
+  const overallBand = floorToHalfBand((fc + lr + gra + pron) / 4);
 
   // Human-readable Russian justifications grounded in actual metrics
   const fcSummary = [
@@ -962,7 +964,7 @@ export function evaluateSpeakingResponse(params: {
       ? `запинки/самоповторы: ${metrics.hesitationRepeats}`
       : null,
     metrics.fillerCount === 0 && metrics.hesitationRepeats === 0 ? 'без запинок и слов-паразитов' : null,
-    part === 'part2' && metrics.wordCount < 115 ? 'для Part 2 ответ коротковат (цель 130+ слов)' : null,
+    part === 'part2' && fluentWordCount < 115 ? 'для Part 2 ответ коротковат (цель 130+ слов)' : null,
   ]
     .filter(Boolean)
     .join(' · ');

@@ -101,8 +101,8 @@
   <rect class="slot" x="94" y="368" width="88" height="56" rx="8" />
   <text class="slot-letter" x="138" y="396">B</text>
 
-  <rect class="slot" x="220" y="254" width="88" height="56" rx="8" />
-  <text class="slot-letter" x="264" y="282">C</text>
+  <rect class="slot" x="220" y="212" width="88" height="52" rx="8" />
+  <text class="slot-letter" x="264" y="238">C</text>
 
   <rect class="slot" x="396" y="34" width="88" height="56" rx="8" />
   <text class="slot-letter" x="440" y="62">D</text>

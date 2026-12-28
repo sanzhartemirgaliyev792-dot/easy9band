@@ -84,6 +84,7 @@ export interface ReadingExamSession {
 
 interface Saved {
   variantId: string;
+  singlePartIndex?: number | null;
   endsAt: number | null;
   answers: Record<number, string>;
   flagged: Record<number, boolean>;
@@ -221,12 +222,24 @@ export function MockReading({
         } else if (examVariantId) {
           targetId = examVariantId;
         } else if (isShortDrill) {
-          const picked = pickVariant(
-            SHORT_SCOPE,
-            READING_VARIANT_IDS.map((id) => ({ id })),
-            excludeId,
-          );
-          targetId = picked.id;
+          const rawShort = excludeId ? null : readRawSaved(SHORT_STORAGE_KEY);
+          if (
+            rawShort &&
+            rawShort.singlePartIndex === singlePartIndex &&
+            typeof rawShort.variantId === 'string' &&
+            rawShort.variantId.length > 0 &&
+            (rawShort.endsAt !== null || rawShort.submitted)
+          ) {
+            saved = rawShort;
+            targetId = rawShort.variantId;
+          } else {
+            const picked = pickVariant(
+              SHORT_SCOPE,
+              READING_VARIANT_IDS.map((id) => ({ id })),
+              excludeId,
+            );
+            targetId = picked.id;
+          }
         } else {
           saved = excludeId ? null : readRawSaved(STORAGE_KEY);
           if (
@@ -478,6 +491,7 @@ function MockReadingRun({
     try {
       const payload: Saved = {
         variantId: variant.id,
+        singlePartIndex,
         endsAt,
         answers,
         flagged,
@@ -498,6 +512,7 @@ function MockReadingRun({
     isExam,
     storageKey,
     variant.id,
+    singlePartIndex,
     endsAt,
     answers,
     flagged,
@@ -1005,7 +1020,11 @@ function MockReadingRun({
   if (submitted && !isExam) {
     const totalHighlights = Object.values(highlights).reduce((acc, arr) => acc + arr.length, 0);
     const previousBand = gradeResult
-      ? getPreviousBandForModule('reading', gradeResult.band, `mock-reading:${variant.id}:${endsAt ?? 'done'}`)
+      ? getPreviousBandForModule(
+          'reading',
+          gradeResult.band,
+          `${isShortDrill ? 'short-reading' : 'mock-reading'}:${variant.id}:${endsAt ?? 'done'}`,
+        )
       : null;
 
     const partBars: ResultBreakdownBar[] = gradeResult
@@ -1015,7 +1034,7 @@ function MockReadingRun({
           const total = items.length || 1;
           const pct = Math.round((correct / total) * 100);
           return {
-            label: `Part ${idx + 1} · ${p.passage.title}`,
+            label: `Part ${(singlePartIndex ?? idx) + 1} · ${p.passage.title}`,
             valueLabel: `${correct} / ${total} (${pct}%)`,
             percent: pct,
           };
@@ -1045,6 +1064,7 @@ function MockReadingRun({
             <ReadingReviewSplit
               variant={variant}
               gradeResult={gradeResult}
+              singlePartIndex={singlePartIndex}
               previousBand={previousBand}
               totalHighlights={totalHighlights}
               partBars={partBars}
@@ -1070,7 +1090,7 @@ function MockReadingRun({
           {gradeResult && (
             <div className="max-w-3xl">
               <FeedbackForm
-                context="mock-reading"
+                context={isShortDrill ? 'short-reading' : 'mock-reading'}
                 contrastMode={isDark ? 'white-on-black' : 'black-on-white'}
               />
             </div>
@@ -1431,6 +1451,14 @@ function MockReadingRun({
                   });
                   return copy;
                 });
+                setHighlightNotes((prev) => {
+                  const prefix = `${partIdx}-`;
+                  const copy = { ...prev };
+                  for (const key of Object.keys(copy)) {
+                    if (key.startsWith(prefix)) delete copy[key];
+                  }
+                  return copy;
+                });
               }}
               className="inline-flex items-center gap-1 rounded-md border border-[#1F1B16]/14 px-2 py-1 text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
             >
@@ -1762,6 +1790,13 @@ function MockReadingRun({
         >
           {fmtTime(secondsLeft)}
         </span>
+        <button
+          type="button"
+          onClick={() => setConfirmingSubmit(true)}
+          className="rounded-full bg-[#1F1B16] px-2.5 py-0.5 text-[11px] font-semibold text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-[#E2DBCD] cursor-pointer"
+        >
+          Сдать
+        </button>
       </FocusFloatingPill>
 
       {confirmingSubmit && (

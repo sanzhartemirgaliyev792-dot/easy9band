@@ -418,7 +418,7 @@ export function ExaminationScreen({
   useEffect(() => {
     if (state.stage !== 'results' || state.disableWritingAi) return;
     const pending = (['task1', 'task2'] as const).filter(
-      (task) => !state.writingResults[task] && !evalTriggeredRef.current[task],
+      (task) => !stateRef.current.writingResults[task] && !evalTriggeredRef.current[task],
     );
     if (pending.length === 0) return;
 
@@ -449,12 +449,32 @@ export function ExaminationScreen({
     return () => {
       cancelled = true;
       if (timerId !== undefined) window.clearTimeout(timerId);
+      for (const task of pending) {
+        if (!stateRef.current.writingResults[task]) {
+          evalTriggeredRef.current[task] = false;
+        }
+      }
+      setWritingEvalLoading((p) => {
+        const next = { ...p };
+        for (const task of pending) {
+          if (!stateRef.current.writingResults[task]) {
+            next[task] = false;
+          }
+        }
+        return next;
+      });
     };
-  }, [state.stage, state.disableWritingAi, state.writingResults, evaluateWritingTask]);
+  }, [state.stage, state.disableWritingAi, evaluateWritingTask]);
 
   // Предварительное сохранение Listening + Reading сразу при завершении Writing (обновится после проверки эссе)
   useEffect(() => {
-    if (state.stage !== 'results' || !state.startedAt || !state.listeningGrade || !state.readingGrade) {
+    if (
+      state.stage !== 'results' ||
+      state.disableWritingAi ||
+      !state.startedAt ||
+      !state.listeningGrade ||
+      !state.readingGrade
+    ) {
       return;
     }
     const cleanCode = state.student.sessionCode.trim().toUpperCase();
@@ -511,10 +531,13 @@ export function ExaminationScreen({
     });
   }, [
     state.stage,
+    state.disableWritingAi,
     state.startedAt,
     state.completedAt,
     state.listeningGrade,
     state.readingGrade,
+    state.listeningVariantId,
+    state.readingVariantId,
     state.student.fullName,
     state.student.group,
     state.student.sessionCode,

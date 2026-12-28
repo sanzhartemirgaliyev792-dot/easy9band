@@ -1,8 +1,12 @@
 import type { Question, QuestionGroup } from '../data/testTypes.js';
 
-/** Приводит ответ к виду без регистра, пробелов и знаков: "6.30 pm" -> "630pm", "off-peak" -> "offpeak" */
+/** Приводит ответ к виду без регистра, диакритики, пробелов и знаков: "café" -> "cafe", "6.30 pm" -> "630pm" */
 export function normalizeAnswer(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 export function isCorrect(group: QuestionGroup, question: Question, given: string | undefined): boolean {
@@ -11,7 +15,7 @@ export function isCorrect(group: QuestionGroup, question: Question, given: strin
   if (group.type === 'gap') {
     const normalizedGiven = normalizeAnswer(given);
     if (!normalizedGiven) return false;
-    const stripZeroDecimals = (s: string) => s.replace(/^(\d+)\.00$/, '$1');
+    const stripZeroDecimals = (s: string) => s.replace(/^([£$€]?\s*\d+)\.00$/, '$1');
     const cleanGivenNum = normalizeAnswer(stripZeroDecimals(given.trim()));
     return [question.answer, ...(question.accept ?? [])].some((a) => {
       const normA = normalizeAnswer(a);
@@ -37,17 +41,32 @@ export const LISTENING_BANDS: BandTable = [
 ];
 
 export function bandFromRaw(raw: number, table: BandTable): number {
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
   for (const [minRaw, band] of table) {
     if (raw >= minRaw) return band;
   }
   return raw >= 2 ? 2 : raw >= 1 ? 1 : 0;
 }
 
-/** Округление среднего балла IELTS до ближайших 0.5 (.25 -> .5, .75 -> +1.0) */
+/** Округление среднего балла IELTS до ближайших 0.5 (.25 -> .5, .75 -> +1.0) с защитой от NaN/-0 */
 export function roundToHalfBand(value: number): number {
-  return Math.round(value * 2 + 1e-9) / 2;
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.max(0, Math.min(9, value));
+  const rounded = Math.round(clamped * 2 + 1e-9) / 2;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** Официальное округление IELTS Speaking/Writing критериев вниз до 0.5 (.25 -> .0, .75 -> .5) */
+export function floorToHalfBand(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.max(0, Math.min(9, value));
+  const floored = Math.floor(clamped * 2 + 1e-9) / 2;
+  return floored === 0 ? 0 : floored;
 }
 
 export function examOverallBand(listening: number, reading: number, writing: number): number {
+  if (!Number.isFinite(listening) || !Number.isFinite(reading) || !Number.isFinite(writing)) {
+    return 0;
+  }
   return roundToHalfBand((listening + reading + writing) / 3);
 }

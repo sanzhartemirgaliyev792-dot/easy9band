@@ -634,6 +634,7 @@ function SpeakingArtifact() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const playbackRef = useRef<HTMLAudioElement | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
     if (!running) return;
@@ -660,16 +661,24 @@ function SpeakingArtifact() {
   }, [isRecording]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        try {
-          recorderRef.current.stop();
-        } catch {
-          // ignore
+      isMountedRef.current = false;
+      if (recorderRef.current) {
+        recorderRef.current.onstop = null;
+        recorderRef.current.ondataavailable = null;
+        if (recorderRef.current.state !== 'inactive') {
+          try {
+            recorderRef.current.stop();
+          } catch {
+            // ignore
+          }
         }
+        recorderRef.current = null;
       }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
       }
     };
   }, []);
@@ -728,12 +737,13 @@ function SpeakingArtifact() {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        setRecordedUrl(URL.createObjectURL(blob));
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((t) => t.stop());
           streamRef.current = null;
         }
+        if (!isMountedRef.current) return;
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        setRecordedUrl(URL.createObjectURL(blob));
       };
 
       recorder.start();
@@ -921,6 +931,10 @@ export function HomeScreen({
 
   const handleImportBackupFile = async (file: File | null) => {
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setTransferNotice('Файл резервной копии слишком большой (максимум 2 МБ).');
+      return;
+    }
     const text = await file.text();
     const res = importProgressBackup(text);
     if (res.ok) {

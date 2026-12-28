@@ -1,20 +1,19 @@
 import { evaluateEssay } from '../server/evaluateCore.js';
+import { extractRequestClientIp, readJsonBody } from '../server/httpUtils.js';
 
 export async function POST(request: Request): Promise<Response> {
-  let body: unknown = null;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Некорректный запрос.' }, { status: 400 });
+  const parsed = await readJsonBody(request, 64 * 1024);
+  if (!parsed.ok) {
+    return Response.json(
+      { error: parsed.error },
+      { status: parsed.status, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
-  const clientIp =
-    request.headers.get('x-forwarded-for') ??
-    request.headers.get('x-real-ip') ??
-    'unknown';
+  const clientIp = extractRequestClientIp(request);
   const clientId = request.headers.get('x-client-id') ?? undefined;
 
-  const { status, body: payload } = await evaluateEssay(body, {
+  const { status, body: payload } = await evaluateEssay(parsed.body, {
     clientIp,
     clientId,
   });

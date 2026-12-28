@@ -11,7 +11,7 @@ import { LISTENING_AUDIO_BLUEPRINTS, type ListeningVariantId } from './mockListe
 type CoreResult<T> = { status: number; body: T | { error: string } };
 
 const MAX_ANSWER_LENGTH = 200;
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 export interface PublicListeningQuestion {
   n: number;
@@ -199,13 +199,14 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
   const sourceSections = mockVariant ? mockVariant.sections : LISTENING_SECTIONS;
 
   const cleanAnswers: Record<number, string> = {};
-  for (const [k, v] of Object.entries(answers)) {
+  for (const [k, v] of Object.entries(answers).slice(0, 100)) {
     const n = Number(k);
     if (Number.isInteger(n) && typeof v === 'string') {
       cleanAnswers[n] = v.slice(0, MAX_ANSWER_LENGTH);
     }
   }
 
+  const questionMetaByN = new Map<number, { type: QuestionGroup['type']; accept: string[] }>();
   const perQuestion: ListeningGradeItem[] = [];
   const perSection = sourceSections.map((section, sectionIndex) => {
     let raw = 0;
@@ -213,6 +214,10 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
     for (const group of section.groups) {
       for (const question of group.questions) {
         total += 1;
+        questionMetaByN.set(question.n, {
+          type: group.type,
+          accept: question.accept ?? [],
+        });
         const userAnswer = (cleanAnswers[question.n] ?? '').trim();
         const ok = isCorrect(group, question, userAnswer);
         if (ok) raw += 1;
@@ -254,17 +259,61 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
       const secIdx = Number(partKey.replace('Part ', '')) - 1;
       const secQuestions = perQuestion.filter((q) => q.sectionIndex === secIdx);
 
+      const NUMBER_WORDS: Record<string, string> = {
+        '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four',
+        '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine',
+        '10': 'ten', '11': 'eleven', '12': 'twelve', '13': 'thirteen',
+        '14': 'fourteen', '15': 'fifteen', '16': 'sixteen', '17': 'seventeen',
+        '18': 'eighteen', '19': 'nineteen', '20': 'twenty', '30': 'thirty',
+        '40': 'forty', '50': 'fifty', '60': 'sixty', '70': 'seventy',
+        '80': 'eighty', '90': 'ninety',
+      };
+      const MAP_STOP_WORDS = new Set([
+        'location', 'area', 'room', 'place', 'section', 'building', 'where',
+        'which', 'what', 'choose', 'correct', 'letter', 'write', 'question',
+        'from', 'with', 'that', 'this', 'near', 'next', 'main', 'centre', 'center',
+      ]);
+
       const matchLine = (text: string): number[] => {
         const lower = text.toLowerCase();
+        const compactLower = lower.replace(/[^a-z0-9]/g, '');
         const hits: number[] = [];
+
         for (const q of secQuestions) {
+          const meta = questionMetaByN.get(q.n);
           const ans = q.correctAnswer.trim().toLowerCase();
-          if (ans.length >= 3 && !/^[a-f]$/.test(ans)) {
-            if (lower.includes(ans)) hits.push(q.n);
+          const isLetterAnswer = (meta?.type === 'mcq' || meta?.type === 'match') && /^[a-h]$/.test(ans);
+
+          if (!isLetterAnswer) {
+            const candidates = [ans, ...(meta?.accept ?? []).map((a) => a.trim().toLowerCase())].filter(Boolean);
+            const matched = candidates.some((cand) => {
+              if (cand.length >= 3 && lower.includes(cand)) return true;
+              const compactCand = cand.replace(/[^a-z0-9]/g, '');
+              if (compactCand.length >= 4 && compactLower.includes(compactCand)) return true;
+              if (/^\d{1,3}$/.test(cand)) {
+                const digitRe = new RegExp(`(?:^|[^\\d])${cand}(?:$|[^\\d])`);
+                if (digitRe.test(lower)) return true;
+                const word = NUMBER_WORDS[cand];
+                if (word && new RegExp(`\\b${word}\\b`).test(lower)) return true;
+              }
+              return false;
+            });
+            if (matched) hits.push(q.n);
           } else {
-            const labelBody = q.correctLabel.replace(/^[A-F][.\s—-]+/, '').trim().toLowerCase();
-            const words = labelBody.split(/\s+/).filter((w) => w.length >= 4);
-            if (words.length > 0 && words.filter((w) => lower.includes(w)).length >= Math.min(2, words.length)) {
+            const labelBody = q.correctLabel.replace(/^[A-H][.\s—-]+/, '').trim().toLowerCase();
+            const isGenericMapLabel = /^location\s+[a-h]\b/.test(labelBody);
+            const sourceText = isGenericMapLabel ? q.prompt.toLowerCase() : labelBody;
+            const cleanedWords = sourceText
+              .replace(/[^a-z0-9\s-]/g, ' ')
+              .split(/\s+/)
+              .filter((w) => w.length >= 4 && !(isGenericMapLabel && MAP_STOP_WORDS.has(w)));
+            const words = cleanedWords.length > 0
+              ? cleanedWords
+              : sourceText.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
+            if (
+              words.length > 0 &&
+              words.filter((w) => lower.includes(w)).length >= Math.min(2, words.length)
+            ) {
               hits.push(q.n);
             }
           }

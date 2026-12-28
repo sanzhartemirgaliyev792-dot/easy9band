@@ -625,10 +625,13 @@ export async function submitSchoolResult(payload: SchoolResultPayload): Promise<
   return { ok: false, error: lastError };
 }
 
-function escapeCsvCell(value: unknown): string {
+export function escapeCsvCell(value: unknown): string {
   const raw = value === null || value === undefined ? '' : String(value);
-  // Protect Excel against CSV formula injection on untrusted text
-  const safe = /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw;
+  const trimmed = raw.trimStart();
+  // Protect Excel/Sheets against CSV formula injection (including leading whitespace/newlines)
+  const isFormulaStart = /^[=+\-@]/.test(trimmed) || /^[\t\r\n]/.test(raw);
+  const isPlainNumber = /^-?\d+(\.\d+)?$/.test(trimmed);
+  const safe = isFormulaStart && !isPlainNumber ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

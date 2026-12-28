@@ -75,7 +75,7 @@ export const READING_VARIANT_6: ReadingVariant = {
           input: 'text',
           questions: [
             { n: 8, text: '1802 start: Lambton measured a ________ baseline near Madras using a steel chain inside wooden boxes.', answer: ['twelve-kilometre', '12-kilometre', 'twelve kilometre', '12 kilometre', '12 km'] },
-            { n: 9, text: 'Precision instrument: the Great Theodolite weighed roughly ________ and resolved horizontal angles below one arcsecond.', answer: ['half a ton'] },
+            { n: 9, text: 'Precision instrument: the Great Theodolite weighed roughly half a ________ and resolved horizontal angles below one arcsecond.', answer: ['ton', 'half a ton'] },
             { n: 10, text: 'Signalling gear: teams used glowing magnesium lights by night and mirrored ________ by day.', answer: ['heliostats'] },
             { n: 11, text: 'Optical adjustments: calculators corrected distant angles for Earth’s curvature and ________.', answer: ['atmospheric refraction', 'refraction'] },
             { n: 12, text: 'Peak XV calculations: Radhanath Sikdar combined angle measurements taken from ________ separate stations.', answer: ['six', '6'] },

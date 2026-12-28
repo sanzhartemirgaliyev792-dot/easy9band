@@ -1260,6 +1260,7 @@ export function ListeningTest({
                   reviewByNumber={reviewByNumber}
                   devAnswers={developerToken ? (devAnswers ?? undefined) : undefined}
                   showDevAnswers={Boolean(developerToken && showDevAnswers)}
+                  disableStickyChoicesMobile={sectionImages.length > 0}
                 />
               ))}
             </div>
@@ -1359,6 +1360,15 @@ export function ListeningTest({
             {fmtTime(Math.floor(audioProgress.currentTime))}
           </span>
         ) : null}
+        {!submitted && (
+          <button
+            type="button"
+            onClick={() => setConfirmingSubmit(true)}
+            className="rounded-full bg-[#1F1B16] px-2.5 py-0.5 text-[11px] font-semibold text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-[#E2DBCD] cursor-pointer"
+          >
+            Сдать
+          </button>
+        )}
       </FocusFloatingPill>
 
       {confirmingSubmit && (

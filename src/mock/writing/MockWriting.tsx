@@ -526,7 +526,7 @@ function MockWritingRun({
   // если страницу обновили после сдачи, а результата нет — повторяем проверку
   const resumed = useRef(false);
   useEffect(() => {
-    if (isExam || resumed.current || !saved.submitted) return;
+    if (isExam || disableWritingAi || resumed.current || !saved.submitted) return;
     resumed.current = true;
     const pending = (['task1', 'task2'] as const).filter((t) => !saved.results[t]);
     void evaluateSequential(pending);
@@ -593,6 +593,7 @@ function MockWritingRun({
               studentName: participant.studentName,
               studentGroup: participant.studentGroup,
               sessionCode: participant.sessionCode,
+              disableWritingAi,
               tabSwitches: activityMetrics.tabSwitches,
               pasteCount: activityMetrics.pasteCount,
               pastedChars: activityMetrics.pastedChars,
@@ -1178,6 +1179,13 @@ function MockWritingRun({
         >
           {fmtTime(secondsLeft)}
         </span>
+        <button
+          type="button"
+          onClick={handleSubmit}
+          className="rounded-full bg-[#1F1B16] px-2.5 py-0.5 text-[11px] font-semibold text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-[#E2DBCD] cursor-pointer"
+        >
+          Сдать
+        </button>
       </FocusFloatingPill>
     </div>
   );

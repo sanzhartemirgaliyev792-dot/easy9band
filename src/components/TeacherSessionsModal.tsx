@@ -316,7 +316,7 @@ export function TeacherSessionsModal({
         else bandBuckets.high += 1;
       }
       const wq = r.wrongQuestions;
-      if (wq?.listeningWrong && wq.listeningWrong.length > 0) {
+      if (Array.isArray(wq?.listeningWrong)) {
         const vid = wq.listeningVariantId || 'mock';
         lTotalByVar.set(vid, (lTotalByVar.get(vid) ?? 0) + 1);
         for (const n of wq.listeningWrong) {
@@ -326,7 +326,7 @@ export function TeacherSessionsModal({
           lCounts.set(k, prev);
         }
       }
-      if (wq?.readingWrong && wq.readingWrong.length > 0) {
+      if (Array.isArray(wq?.readingWrong)) {
         const vid = wq.readingVariantId || 'mock';
         rTotalByVar.set(vid, (rTotalByVar.get(vid) ?? 0) + 1);
         for (const n of wq.readingWrong) {
@@ -1526,7 +1526,7 @@ export function TeacherSessionsModal({
                             <th className="px-3.5 py-2.5 font-semibold text-center whitespace-nowrap">L / R / W</th>
                             <th className="px-3.5 py-2.5 font-semibold text-right whitespace-nowrap">Overall</th>
                             <th className="px-3.5 py-2.5 font-semibold">Сводка</th>
-                            <th className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">Удалить</th>
+                            <th className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">Действия</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
@@ -1559,14 +1559,27 @@ export function TeacherSessionsModal({
                                 {r.summary.summaryText || '—'}
                               </td>
                               <td className="px-3 py-2 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => requestDeleteResult(r)}
-                                  aria-label={`Удалить результат ${r.studentName}`}
-                                  className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:border-red-500/35 dark:hover:bg-red-500/10 dark:hover:text-red-400 cursor-pointer"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                <div className="inline-flex items-center gap-1">
+                                  {(r.essays?.task1 || r.essays?.task2) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewingEssayRecord(r)}
+                                      title="Открыть тексты эссе и критерии ученика"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:border-blue-500/35 dark:bg-blue-500/12 dark:text-blue-300 dark:hover:bg-blue-500/20 cursor-pointer"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                      <span>Эссе</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => requestDeleteResult(r)}
+                                    aria-label={`Удалить результат ${r.studentName}`}
+                                    className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:text-zinc-500 dark:hover:border-red-500/35 dark:hover:bg-red-500/10 dark:hover:text-red-400 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -2500,67 +2513,6 @@ export function TeacherSessionsModal({
                         />
                       ) : (
                         <div className="space-y-3">
-                          {/* 0-Token Class Analytics Card: Band Distribution + Top Hardest Questions */}
-                          {results.length > 0 && (
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                              <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-white/[0.1] dark:bg-[#141518] space-y-2">
-                                <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
-                                  Распределение Overall Band в группе
-                                </p>
-                                <div className="grid grid-cols-4 gap-1.5 text-center font-mono-tabular text-xs">
-                                  <div className="rounded-lg bg-white dark:bg-[#1D1F23] border border-slate-200 dark:border-white/[0.08] py-1.5">
-                                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">&lt;5.5</span>
-                                    <strong className="text-rose-600 dark:text-rose-400">{classAnalytics.bandBuckets.low}</strong>
-                                  </div>
-                                  <div className="rounded-lg bg-white dark:bg-[#1D1F23] border border-slate-200 dark:border-white/[0.08] py-1.5">
-                                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">5.5–6.5</span>
-                                    <strong className="text-amber-700 dark:text-amber-300">{classAnalytics.bandBuckets.mid}</strong>
-                                  </div>
-                                  <div className="rounded-lg bg-white dark:bg-[#1D1F23] border border-slate-200 dark:border-white/[0.08] py-1.5">
-                                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">7.0–7.5</span>
-                                    <strong className="text-blue-600 dark:text-blue-400">{classAnalytics.bandBuckets.good}</strong>
-                                  </div>
-                                  <div className="rounded-lg bg-white dark:bg-[#1D1F23] border border-slate-200 dark:border-white/[0.08] py-1.5">
-                                    <span className="block text-[10px] text-slate-500 dark:text-zinc-400">8.0+</span>
-                                    <strong className="text-emerald-600 dark:text-emerald-400">{classAnalytics.bandBuckets.high}</strong>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-white/[0.1] dark:bg-[#141518] space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
-                                    Самые частые ошибки группы (Item Analysis)
-                                  </p>
-                                  {classAnalytics.essaysCount > 0 && (
-                                    <span className="font-mono-tabular text-[11px] text-blue-600 dark:text-blue-400">
-                                      Сохранённых эссе: {classAnalytics.essaysCount}
-                                    </span>
-                                  )}
-                                </div>
-                                {classAnalytics.topHardest.length === 0 ? (
-                                  <p className="text-xs text-slate-500 dark:text-zinc-400">
-                                    Появятся автоматически после новых сдач Listening / Reading в этой сессии.
-                                  </p>
-                                ) : (
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {classAnalytics.topHardest.map((h) => (
-                                      <span
-                                        key={h.label}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/[0.07] px-2.5 py-1 font-mono-tabular text-[11px] text-rose-800 dark:text-rose-200"
-                                      >
-                                        <span>{h.label}</span>
-                                        <strong>
-                                          {h.wrong}/{h.total}
-                                        </strong>
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="relative flex-1 max-w-xs">
                               <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />

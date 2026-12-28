@@ -633,8 +633,8 @@ export function ListeningAudioBar({
               />
             </div>
           )}
-          {/* Show compact Play / Error control only if audio has not started yet or errored */}
-          {(!hasStarted || Boolean(error) || (!isStrict && !isPlaying && !hasEnded)) && !disabled && (
+          {/* Show compact Play / Resume / Error control whenever audio is paused/not started or errored */}
+          {((!isPlaying && !hasEnded) || Boolean(error)) && !disabled && (
             <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 border px-3.5 py-2 text-xs ${containerClass}`}>
               <span className={subtleTextClass}>
                 {error ? error.message : `${sectionTitle} · ${statusText}`}

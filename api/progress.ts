@@ -1,4 +1,5 @@
 import { handleProgressGet, handleProgressPost } from '../server/liveProgressCore.js';
+import { extractRequestClientIp, readJsonBody } from '../server/httpUtils.js';
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -10,13 +11,15 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  let body: unknown = null;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Некорректный запрос.' }, { status: 400 });
+  const parsed = await readJsonBody(request, 16 * 1024);
+  if (!parsed.ok) {
+    return Response.json(
+      { error: parsed.error },
+      { status: parsed.status, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
 
-  const { status, body: payload } = await handleProgressPost(body);
+  const clientIp = extractRequestClientIp(request);
+  const { status, body: payload } = await handleProgressPost(parsed.body, { clientIp });
   return Response.json(payload, { status, headers: { 'Cache-Control': 'no-store' } });
 }

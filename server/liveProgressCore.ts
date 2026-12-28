@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { recordSiteActivity } from './activityLog.js';
+import { checkEndpointRateLimit, normalizeIpValue } from './httpUtils.js';
 import {
   PUBLIC_SESSION_BUCKET,
   canAuthAccessSessionCode,
@@ -213,6 +214,13 @@ async function writeProgressEntry(bucketKey: string, entry: LiveStudentProgress)
   if (kv) {
     try {
       const liveKey = `${LIVE_KEY_PREFIX}${bucketKey}`;
+      const [exists, len] = await kvPipeline(kv, [
+        ['HEXISTS', liveKey, entry.participantId],
+        ['HLEN', liveKey],
+      ]);
+      if (exists !== 1 && typeof len === 'number' && len >= MAX_PARTICIPANTS_PER_SESSION) {
+        return;
+      }
       await kvPipeline(kv, [
         ['HSET', liveKey, entry.participantId, JSON.stringify(entry)],
         ['EXPIRE', liveKey, LIVE_KEY_TTL_SEC],
@@ -272,10 +280,24 @@ async function readSessionProgressEntries(sessionCode: string): Promise<LiveStud
   return Array.from(map.values());
 }
 
-export async function handleProgressPost(rawBody: unknown): Promise<{
+export async function handleProgressPost(
+  rawBody: unknown,
+  meta?: { clientIp?: string },
+): Promise<{
   status: number;
   body: unknown;
 }> {
+  const ip = normalizeIpValue(meta?.clientIp);
+  const rl = await checkEndpointRateLimit({
+    namespace: 'live-progress',
+    key: ip,
+    limit: 60,
+    windowSec: 5 * 60,
+  });
+  if (!rl.allowed) {
+    return { status: rl.status ?? 429, body: { error: 'Слишком частые обновления прогресса.' } };
+  }
+
   if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
     return { status: 400, body: { error: 'Некорректный формат прогресса.' } };
   }
@@ -345,20 +367,23 @@ export async function handleProgressPost(rawBody: unknown): Promise<{
 
   await writeProgressEntry(bucketKey, entry);
 
-  const stageSignature = `${stage}:${detail}`;
-  const prevStageSig = lastSeenStageMap.get(participantId);
-  if (prevStageSig !== stageSignature) {
-    if (lastSeenStageMap.size > 2000) lastSeenStageMap.clear();
-    lastSeenStageMap.set(participantId, stageSignature);
-    if (stage !== 'completed') {
-      await recordSiteActivity({
-        category: 'test_start',
-        action: prevStageSig ? `Переход на этап (${mode})` : `Старт теста (${mode})`,
-        actor: studentName,
-        sessionCode: displayCode,
-        mode,
-        detail: detail || `${mode} · ${stage}`,
-      }).catch(() => undefined);
+  // Only record stage transitions in DEV_EVENTS_KEY for verified school sessions (prevents unauth flood wiping audit logs)
+  if (sessionCode) {
+    const stageSignature = `${stage}:${detail}`;
+    const prevStageSig = lastSeenStageMap.get(participantId);
+    if (prevStageSig !== stageSignature) {
+      if (lastSeenStageMap.size > 2000) lastSeenStageMap.clear();
+      lastSeenStageMap.set(participantId, stageSignature);
+      if (stage !== 'completed') {
+        await recordSiteActivity({
+          category: 'test_start',
+          action: prevStageSig ? `Переход на этап (${mode})` : `Старт теста (${mode})`,
+          actor: studentName,
+          sessionCode: displayCode,
+          mode,
+          detail: detail || `${mode} · ${stage}`,
+        }).catch(() => undefined);
+      }
     }
   }
 

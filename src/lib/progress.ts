@@ -258,6 +258,107 @@ export function exportProgressBackup(): string {
   return JSON.stringify(payload, null, 2);
 }
 
+const VALID_PROGRESS_MODULES = new Set<ProgressModule>([
+  'listening',
+  'reading',
+  'writing',
+  'speaking',
+]);
+const VALID_ATTEMPT_MODES = new Set<AttemptRecord['mode']>(['training', 'mock']);
+const VALID_MISTAKE_CATEGORIES = new Set<QuestionCategory>([
+  'TFNG / YNNG',
+  'Multiple Choice',
+  'Gap-fill',
+  'Matching',
+]);
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeAttemptRecord(raw: unknown): AttemptRecord | null {
+  if (!isPlainRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 120) return null;
+  if (typeof raw.module !== 'string' || !VALID_PROGRESS_MODULES.has(raw.module as ProgressModule)) {
+    return null;
+  }
+  if (typeof raw.mode !== 'string' || !VALID_ATTEMPT_MODES.has(raw.mode as AttemptRecord['mode'])) {
+    return null;
+  }
+  if (typeof raw.band !== 'number' || !Number.isFinite(raw.band) || raw.band < 0 || raw.band > 9) {
+    return null;
+  }
+  if (typeof raw.timestamp !== 'number' || !Number.isFinite(raw.timestamp) || raw.timestamp <= 0) {
+    return null;
+  }
+  if (typeof raw.label !== 'string') return null;
+
+  const clean: AttemptRecord = {
+    id: raw.id.trim(),
+    module: raw.module as ProgressModule,
+    mode: raw.mode as AttemptRecord['mode'],
+    band: Math.round(raw.band * 2) / 2,
+    timestamp: Math.floor(raw.timestamp),
+    label: raw.label.slice(0, 200),
+  };
+  if (typeof raw.raw === 'number' && Number.isFinite(raw.raw) && raw.raw >= 0) {
+    clean.raw = Math.floor(raw.raw);
+  }
+  if (typeof raw.total === 'number' && Number.isFinite(raw.total) && raw.total > 0) {
+    clean.total = Math.floor(raw.total);
+  }
+  if (typeof raw.dedupeKey === 'string' && raw.dedupeKey.trim()) {
+    clean.dedupeKey = raw.dedupeKey.trim().slice(0, 160);
+  }
+  return clean;
+}
+
+function sanitizeMistakeRecord(raw: unknown): MistakeRecord | null {
+  if (!isPlainRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 160) return null;
+  if (raw.module !== 'listening' && raw.module !== 'reading') return null;
+  if (typeof raw.category !== 'string' || !VALID_MISTAKE_CATEGORIES.has(raw.category as QuestionCategory)) {
+    return null;
+  }
+  if (
+    typeof raw.questionNumber !== 'number' ||
+    !Number.isInteger(raw.questionNumber) ||
+    raw.questionNumber < 1 ||
+    raw.questionNumber > 100
+  ) {
+    return null;
+  }
+  if (typeof raw.timestamp !== 'number' || !Number.isFinite(raw.timestamp) || raw.timestamp <= 0) {
+    return null;
+  }
+
+  const clean: MistakeRecord = {
+    id: raw.id.trim(),
+    module: raw.module,
+    category: raw.category as QuestionCategory,
+    sourceLabel: typeof raw.sourceLabel === 'string' ? raw.sourceLabel.slice(0, 160) : 'IELTS Practice',
+    questionNumber: raw.questionNumber,
+    userAnswer: typeof raw.userAnswer === 'string' ? raw.userAnswer.slice(0, 200) : '—',
+    correctAnswer: typeof raw.correctAnswer === 'string' ? raw.correctAnswer.slice(0, 200) : '',
+    timestamp: Math.floor(raw.timestamp),
+    resolved: Boolean(raw.resolved),
+  };
+  if (typeof raw.prompt === 'string' && raw.prompt.trim()) {
+    clean.prompt = raw.prompt.slice(0, 500);
+  }
+  if (typeof raw.evidenceParagraph === 'string' && raw.evidenceParagraph.trim()) {
+    clean.evidenceParagraph = raw.evidenceParagraph.slice(0, 80);
+  }
+  if (typeof raw.evidenceSnippet === 'string' && raw.evidenceSnippet.trim()) {
+    clean.evidenceSnippet = raw.evidenceSnippet.slice(0, 500);
+  }
+  if (typeof raw.variantId === 'string' && raw.variantId.trim()) {
+    clean.variantId = raw.variantId.slice(0, 80);
+  }
+  return clean;
+}
+
 export function importProgressBackup(rawText: string): {
   ok: boolean;
   importedAttempts: number;
@@ -265,26 +366,37 @@ export function importProgressBackup(rawText: string): {
   error?: string;
 } {
   try {
-    const parsed = JSON.parse(rawText.trim()) as Partial<ProgressBackupPayload>;
-    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) {
+    if (typeof rawText !== 'string' || rawText.length > 2 * 1024 * 1024) {
+      return { ok: false, importedAttempts: 0, importedMistakes: 0, error: 'Файл резервной копии слишком большой (макс. 2 МБ).' };
+    }
+    const parsedRaw: unknown = JSON.parse(rawText.trim());
+    if (!isPlainRecord(parsedRaw) || parsedRaw.version !== 1) {
       return { ok: false, importedAttempts: 0, importedMistakes: 0, error: 'Неподдерживаемый формат файла резервной копии.' };
     }
-    if (typeof parsed.targetBand === 'number' && parsed.targetBand >= 5 && parsed.targetBand <= 9) {
+    const parsed = parsedRaw as Partial<ProgressBackupPayload>;
+    if (
+      typeof parsed.targetBand === 'number' &&
+      Number.isFinite(parsed.targetBand) &&
+      parsed.targetBand >= 5 &&
+      parsed.targetBand <= 9
+    ) {
       setTargetBand(parsed.targetBand);
     }
 
     const existingHist = getHistory();
     const existingIds = new Set(existingHist.map((h) => h.id));
     const existingDedupe = new Set(existingHist.map((h) => h.dedupeKey).filter(Boolean));
-    const incomingHist = Array.isArray(parsed.history) ? parsed.history : [];
-    const addedHist = incomingHist.filter(
-      (h) =>
-        h &&
-        typeof h.id === 'string' &&
-        typeof h.band === 'number' &&
-        !existingIds.has(h.id) &&
-        (!h.dedupeKey || !existingDedupe.has(h.dedupeKey)),
-    );
+    const incomingHist = Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY * 2) : [];
+    const addedHist: AttemptRecord[] = [];
+    for (const item of incomingHist) {
+      const clean = sanitizeAttemptRecord(item);
+      if (!clean) continue;
+      if (existingIds.has(clean.id)) continue;
+      if (clean.dedupeKey && existingDedupe.has(clean.dedupeKey)) continue;
+      existingIds.add(clean.id);
+      if (clean.dedupeKey) existingDedupe.add(clean.dedupeKey);
+      addedHist.push(clean);
+    }
     const mergedHist = [...addedHist, ...existingHist]
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, MAX_HISTORY);
@@ -292,35 +404,91 @@ export function importProgressBackup(rawText: string): {
 
     const existingMist = getMistakes();
     const existingMistIds = new Set(existingMist.map((m) => m.id));
-    const incomingMist = Array.isArray(parsed.mistakes) ? parsed.mistakes : [];
-    const addedMist = incomingMist.filter(
-      (m) => m && typeof m.id === 'string' && !existingMistIds.has(m.id),
-    );
+    const incomingMist = Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, MAX_MISTAKES * 2) : [];
+    const addedMist: MistakeRecord[] = [];
+    for (const item of incomingMist) {
+      const clean = sanitizeMistakeRecord(item);
+      if (!clean || existingMistIds.has(clean.id)) continue;
+      existingMistIds.add(clean.id);
+      addedMist.push(clean);
+    }
     const mergedMist = [...addedMist, ...existingMist]
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, MAX_MISTAKES);
     localStorage.setItem(MISTAKES_KEY, JSON.stringify(mergedMist));
 
-    if (parsed.categoryStats && typeof parsed.categoryStats === 'object') {
+    if (isPlainRecord(parsed.categoryStats)) {
       const rawCur = localStorage.getItem(CATEGORY_STATS_KEY);
-      const cur: Record<string, { wrong: number; total: number }> = rawCur
-        ? (JSON.parse(rawCur) as Record<string, { wrong: number; total: number }>)
+      const parsedCur: unknown = rawCur ? JSON.parse(rawCur) : {};
+      const cur: Record<string, { wrong: number; total: number }> = isPlainRecord(parsedCur)
+        ? (parsedCur as Record<string, { wrong: number; total: number }>)
         : {};
       for (const [cat, val] of Object.entries(parsed.categoryStats)) {
-        if (val && typeof val.wrong === 'number' && typeof val.total === 'number') {
+        if (FORBIDDEN_OBJECT_KEYS.has(cat) || !VALID_MISTAKE_CATEGORIES.has(cat as QuestionCategory)) {
+          continue;
+        }
+        if (
+          isPlainRecord(val) &&
+          typeof val.wrong === 'number' &&
+          Number.isFinite(val.wrong) &&
+          val.wrong >= 0 &&
+          typeof val.total === 'number' &&
+          Number.isFinite(val.total) &&
+          val.total >= 0
+        ) {
+          const safeTotal = Math.min(100_000, Math.floor(val.total));
+          const safeWrong = Math.min(safeTotal, Math.floor(val.wrong));
           const prev = cur[cat];
           cur[cat] = prev
-            ? { wrong: Math.max(prev.wrong, val.wrong), total: Math.max(prev.total, val.total) }
-            : { wrong: val.wrong, total: val.total };
+            ? { wrong: Math.max(prev.wrong, safeWrong), total: Math.max(prev.total, safeTotal) }
+            : { wrong: safeWrong, total: safeTotal };
         }
       }
       localStorage.setItem(CATEGORY_STATS_KEY, JSON.stringify(cur));
     }
 
-    if (parsed.vocabSrs && typeof parsed.vocabSrs === 'object') {
+    if (isPlainRecord(parsed.vocabSrs)) {
       const rawSrs = localStorage.getItem(SRS_KEY);
-      const curSrs: Record<string, unknown> = rawSrs ? (JSON.parse(rawSrs) as Record<string, unknown>) : {};
-      localStorage.setItem(SRS_KEY, JSON.stringify({ ...curSrs, ...parsed.vocabSrs }));
+      const parsedCurSrs: unknown = rawSrs ? JSON.parse(rawSrs) : {};
+      const mergedSrs: Record<string, unknown> = Object.create(null);
+      if (isPlainRecord(parsedCurSrs)) {
+        for (const [k, v] of Object.entries(parsedCurSrs)) {
+          if (!FORBIDDEN_OBJECT_KEYS.has(k)) mergedSrs[k] = v;
+        }
+      }
+      let importedSrsCount = 0;
+      for (const [k, v] of Object.entries(parsed.vocabSrs)) {
+        if (importedSrsCount >= 300) break;
+        if (FORBIDDEN_OBJECT_KEYS.has(k) || !/^[a-z]{2}-\d{1,4}$/.test(k) || !isPlainRecord(v)) {
+          continue;
+        }
+        if (
+          typeof v.intervalDays === 'number' &&
+          Number.isFinite(v.intervalDays) &&
+          v.intervalDays >= 0 &&
+          v.intervalDays <= 3650 &&
+          typeof v.ease === 'number' &&
+          Number.isFinite(v.ease) &&
+          v.ease >= 1 &&
+          v.ease <= 5 &&
+          typeof v.nextDueAt === 'number' &&
+          Number.isFinite(v.nextDueAt) &&
+          v.nextDueAt >= 0 &&
+          typeof v.reps === 'number' &&
+          Number.isFinite(v.reps) &&
+          v.reps >= 0 &&
+          v.reps <= 10_000
+        ) {
+          mergedSrs[k] = {
+            intervalDays: Math.floor(v.intervalDays),
+            ease: v.ease,
+            nextDueAt: Math.floor(v.nextDueAt),
+            reps: Math.floor(v.reps),
+          };
+          importedSrsCount += 1;
+        }
+      }
+      localStorage.setItem(SRS_KEY, JSON.stringify(mergedSrs));
     }
 
     return {

@@ -229,3 +229,172 @@ export const IELTS_VOCAB_BANK: VocabCard[] = [
   ...buildCategory('hu', 'Health & Urban Life', HEALTH_URBAN),
   ...buildCategory('ah', 'Argument & Hedging', ARGUMENT_HEDGING),
 ];
+
+const IRREGULAR_FORMS: Record<string, string[]> = {
+  be: ['be', 'is', 'are', 'was', 'were', 'been', 'being'],
+  undergo: ['undergo', 'undergoes', 'underwent', 'undergone', 'undergoing'],
+  stand: ['stand', 'stands', 'stood', 'standing'],
+  give: ['give', 'gives', 'gave', 'given', 'giving'],
+  rise: ['rise', 'rises', 'rose', 'risen', 'rising'],
+  fall: ['fall', 'falls', 'fell', 'fallen', 'falling'],
+  grow: ['grow', 'grows', 'grew', 'grown', 'growing'],
+  take: ['take', 'takes', 'took', 'taken', 'taking'],
+  lead: ['lead', 'leads', 'led', 'leading'],
+  strike: ['strike', 'strikes', 'struck', 'striking'],
+  hold: ['hold', 'holds', 'held', 'holding'],
+  have: ['have', 'has', 'had', 'having'],
+  make: ['make', 'makes', 'made', 'making'],
+  become: ['become', 'becomes', 'became', 'becoming'],
+  go: ['go', 'goes', 'went', 'gone', 'going'],
+  outstrip: ['outstrip', 'outstrips', 'outstripped', 'outstripping'],
+  dip: ['dip', 'dips', 'dipped', 'dipping'],
+  stem: ['stem', 'stems', 'stemmed', 'stemming'],
+  curb: ['curb', 'curbs', 'curbed', 'curbing'],
+  carry: ['carry', 'carries', 'carried', 'carrying'],
+};
+
+const CLOZE_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'of', 'in', 'on', 'to', 'for', 'by', 'at', 'from', 'with',
+  'into', 'through', 'via', 'be', 'is', 'are', 'was', 'were', 'been', 'and', 'or',
+  'its', 'their', 'site',
+]);
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function wordInflectionPattern(rawWord: string): string {
+  const lower = rawWord.toLowerCase();
+  if (lower === 'a' || lower === 'an' || lower === 'the') {
+    return '(?:a|an|the)';
+  }
+  const irregular = IRREGULAR_FORMS[lower];
+  if (irregular) {
+    return `(?:${irregular.map(escapeRegexLiteral).join('|')})`;
+  }
+  const variants = new Set<string>([lower]);
+  if (lower.length >= 3) {
+    variants.add(`${lower}s`);
+    variants.add(`${lower}es`);
+    variants.add(`${lower}ed`);
+    variants.add(`${lower}ing`);
+    if (lower.endsWith('e')) {
+      const stem = lower.slice(0, -1);
+      variants.add(`${lower}d`);
+      variants.add(`${stem}ing`);
+    } else if (lower.endsWith('y') && lower.length >= 4) {
+      const stem = lower.slice(0, -1);
+      variants.add(`${stem}ies`);
+      variants.add(`${stem}ied`);
+    } else if (/[^aeiou][aeiou][bcdfghklmnprstvz]$/.test(lower)) {
+      const last = lower[lower.length - 1];
+      variants.add(`${lower}${last}ed`);
+      variants.add(`${lower}${last}ing`);
+    }
+  }
+  const sorted = [...variants].sort((a, b) => b.length - a.length);
+  return `(?:${sorted.map(escapeRegexLiteral).join('|')})`;
+}
+
+function expandSlashVariants(term: string): string[] {
+  const clean = term.trim();
+  if (!clean.includes('/')) return [clean];
+  const m = clean.match(/^(.*?)([A-Za-z-]+)\s*\/\s*([A-Za-z-]+)(.*)$/);
+  if (!m) return [clean];
+  const [, prefix, left, right, suffix] = m;
+  return [
+    `${prefix}${left}${suffix}`.replace(/\s+/g, ' ').trim(),
+    `${prefix}${right}${suffix}`.replace(/\s+/g, ' ').trim(),
+  ];
+}
+
+function buildFlexiblePhraseRegex(phrase: string, maxGapWords: number): RegExp | null {
+  const rawTokens = phrase.split(/\s+/).filter(Boolean);
+  if (rawTokens.length === 0) return null;
+
+  let tokens = [...rawTokens];
+  let leadingBe = false;
+  let leadingArticle = false;
+  if (tokens[0].toLowerCase() === 'be' && tokens.length > 1) {
+    leadingBe = true;
+    tokens = tokens.slice(1);
+  }
+  if (['a', 'an', 'the'].includes(tokens[0].toLowerCase()) && tokens.length > 1) {
+    leadingArticle = true;
+    tokens = tokens.slice(1);
+  }
+
+  const gap = maxGapWords > 0 ? `(?:\\s+(?:[A-Za-z0-9'’-]+\\s+){0,${maxGapWords}})` : '\\s+';
+  const parts = tokens.map((tok) => wordInflectionPattern(tok));
+  let pattern = parts.join(gap);
+
+  if (leadingArticle) {
+    pattern = `(?:(?:a|an|the)\\s+(?:[A-Za-z0-9'’-]+\\s+){0,3})?${pattern}`;
+  }
+  if (leadingBe) {
+    pattern = `(?:(?:(?:has|have|had)\\s+been|is|are|was|were|be|been|being)\\s+(?:[A-Za-z0-9'’-]+\\s+){0,2})?${pattern}`;
+  }
+  return new RegExp(`\\b${pattern}\\b`, 'i');
+}
+
+/**
+ * Masks the target vocabulary collocation inside `card.example` for Cloze practice,
+ * handling inflections, passive forms, slash alternatives, and inserted modifiers.
+ */
+export function maskVocabTermInExample(card: VocabCard): string {
+  const example = card.example;
+  const variants = expandSlashVariants(card.term);
+
+  // 1. Exact literal match (case-insensitive)
+  for (const variant of variants) {
+    const exact = new RegExp(`\\b${escapeRegexLiteral(variant)}\\b`, 'i');
+    if (exact.test(example)) {
+      return example.replace(exact, '______');
+    }
+  }
+
+  // 2. Inflection-aware match (tight gap first, then allowing inserted modifiers)
+  for (const maxGap of [0, 2, 4]) {
+    for (const variant of variants) {
+      const re = buildFlexiblePhraseRegex(variant, maxGap);
+      if (re && re.test(example)) {
+        return example.replace(re, '______');
+      }
+      // Also handle 2-word reversed adverb/verb order (e.g., "outstrip sharply" <-> "sharply outstripped")
+      const words = variant.split(/\s+/).filter(Boolean);
+      if (words.length === 2) {
+        const revRe = buildFlexiblePhraseRegex(`${words[1]} ${words[0]}`, maxGap);
+        if (revRe && revRe.test(example)) {
+          return example.replace(revRe, '______');
+        }
+      }
+    }
+  }
+
+  // 3. Content-word span fallback (handles reordered or substituted filler words like "bisect the site diagonally" -> "bisects the park diagonally" or "obsolete technical skills" -> "technical skills become obsolete")
+  for (const variant of variants) {
+    const contentWords = variant
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !CLOZE_STOP_WORDS.has(w.toLowerCase()));
+    if (contentWords.length === 0) continue;
+
+    const spans: Array<{ start: number; end: number }> = [];
+    for (const word of contentWords) {
+      const re = new RegExp(`\\b${wordInflectionPattern(word)}\\b`, 'i');
+      const m = re.exec(example);
+      if (m) {
+        spans.push({ start: m.index, end: m.index + m[0].length });
+      }
+    }
+    if (spans.length === contentWords.length) {
+      const start = Math.min(...spans.map((s) => s.start));
+      const end = Math.max(...spans.map((s) => s.end));
+      const slice = example.slice(start, end);
+      if (slice.split(/\s+/).length <= contentWords.length + 4) {
+        return `${example.slice(0, start)}______${example.slice(end)}`;
+      }
+    }
+  }
+
+  return example;
+}

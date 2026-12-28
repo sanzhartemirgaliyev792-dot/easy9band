@@ -14,6 +14,7 @@ import type { StorageStatus } from '../../lib/schoolClient';
 interface ReadingReviewSplitProps {
   variant: PublicMockReadingVariant;
   gradeResult: MockReadingGradeResult;
+  singlePartIndex?: number | null;
   previousBand: number | null;
   totalHighlights: number;
   partBars: ResultBreakdownBar[];
@@ -43,6 +44,7 @@ function splitSentencesSafe(text: string): string[] {
 export function ReadingReviewSplit({
   variant,
   gradeResult,
+  singlePartIndex = null,
   previousBand,
   totalHighlights,
   partBars,
@@ -134,7 +136,7 @@ export function ReadingReviewSplit({
               : 'text-[#584F45] dark:text-[#ADA69B]'
           }`}
         >
-          Текст · Part {selectedPart + 1}
+          Текст · Part {(singlePartIndex ?? selectedPart) + 1}
           {activeQ ? ` (Q${activeQ})` : ''}
         </button>
       </div>
@@ -196,7 +198,7 @@ export function ReadingReviewSplit({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-4 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
             <div>
               <h2 className="text-sm font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
-                Разбор · Part {selectedPart + 1}
+                Разбор · Part {(singlePartIndex ?? selectedPart) + 1}
               </h2>
               <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
                 Нажмите на вопрос, чтобы перейти к предложению в тексте справа
@@ -350,7 +352,7 @@ export function ReadingReviewSplit({
                         : 'border border-[#1F1B16]/12 bg-[#FDFBF7] text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
                     }`}
                   >
-                    <span>Part {idx + 1}</span>
+                    <span>Part {(singlePartIndex ?? idx) + 1}</span>
                     <span className="font-mono-tabular opacity-75">
                       {pCorrect}/{pItems.length}
                     </span>
@@ -376,7 +378,7 @@ export function ReadingReviewSplit({
             <div className="mx-auto max-w-[66ch] space-y-5">
               <div className="space-y-1.5 pb-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
                 <p className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-                  Reading Passage {selectedPart + 1}
+                  Reading Passage {(singlePartIndex ?? selectedPart) + 1}
                 </p>
                 <h3 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#1F1B16] dark:text-[#EFE9DE]">
                   {currentPart.passage.title}
