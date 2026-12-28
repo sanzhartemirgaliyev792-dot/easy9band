@@ -275,6 +275,8 @@ export function ListeningTest({
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
+  const flaggedRef = useRef(flagged);
+  flaggedRef.current = flagged;
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
   const completedRef = useRef(Boolean(savedResult));
@@ -550,7 +552,7 @@ export function ListeningTest({
           // ignore
         }
       }
-      recordAttempt({
+      const savedAttempt = recordAttempt({
         module: 'listening',
         mode: isMock ? 'mock' : 'training',
         band: payload.band,
@@ -574,16 +576,18 @@ export function ListeningTest({
       }
       recordQuestionOutcomes(
         'listening',
-        isMock ? `Listening · ${variantTitle || variantId || 'Mock'}` : 'Listening',
+        isMock ? `Mock Listening · ${variantTitle || variantId || 'Вариант'}` : 'Listening Тренировка',
         payload.perQuestion.map((item) => ({
           category: categoryByN.get(item.n) ?? 'Multiple Choice',
           questionNumber: item.n,
           userAnswer: item.userAnswer,
           correctAnswer: item.correctLabel || item.correctAnswer,
           correct: item.correct,
+          flagged: Boolean(flaggedRef.current[item.n]),
           prompt: item.prompt,
           variantId: variantId || undefined,
         })),
+        { attemptId: savedAttempt?.id },
       );
       if (isMock) {
         void saveStandaloneMockResult(payload);

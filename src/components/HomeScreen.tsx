@@ -2,7 +2,11 @@ import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'rea
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
   Download,
+  Flag,
   Headphones,
   Lock,
   Menu,
@@ -11,7 +15,6 @@ import {
   PenTool,
   Play,
   RotateCcw,
-  Trash2,
   Upload,
   Users,
   X,
@@ -23,12 +26,13 @@ import {
   formatBandValue,
   getActiveAttempt,
   getHistory,
-  getMistakeCategoryStats,
   getMistakes,
+  getMistakesForAttempt,
   getSkillSummary,
   getTargetBand,
   importProgressBackup,
   setTargetBand,
+  type MistakeRecord,
   type ProgressModule,
 } from '../lib/progress';
 import type { AuthRole } from '../lib/schoolClient';
@@ -45,6 +49,9 @@ const TeacherSessionsModal = lazy(() =>
 );
 const MistakeDrillModal = lazy(() =>
   import('./MistakeDrillModal').then((m) => ({ default: m.MistakeDrillModal })),
+);
+const AttemptsHistoryModal = lazy(() =>
+  import('./AttemptsHistoryModal').then((m) => ({ default: m.AttemptsHistoryModal })),
 );
 
 export type ModuleTarget = 'writing' | 'reading' | 'listening';
@@ -173,10 +180,11 @@ const HERO_QUIZ: Record<
 
 const TFNG_CHOICES: TfngOption[] = ['TRUE', 'FALSE', 'NOT GIVEN'];
 
-const PROGRESS_MODULES: { id: ProgressModule; label: string }[] = [
-  { id: 'listening', label: 'Listening' },
-  { id: 'reading', label: 'Reading' },
-  { id: 'writing', label: 'Writing' },
+const PROGRESS_MODULES: { id: ProgressModule; label: string; short: string }[] = [
+  { id: 'listening', label: 'Listening', short: 'L' },
+  { id: 'reading', label: 'Reading', short: 'R' },
+  { id: 'writing', label: 'Writing', short: 'W' },
+  { id: 'speaking', label: 'Speaking', short: 'S' },
 ];
 
 const DEMO_SCORES: Record<SectionId, number> = {
@@ -189,24 +197,33 @@ const DEMO_SCORES: Record<SectionId, number> = {
 const DEMO_MISTAKES = [
   {
     id: 'demo-1',
-    ref: 'Reading · Q14',
-    type: 'False → Not Given',
-    title: 'Спутано отсутствие сведений в тексте с прямым отрицанием факта',
-    tip: 'Формулировки вроде «no surviving survey indicates» означают отсутствие данных, а не обратное утверждение.',
+    questionNumber: 14,
+    category: 'TFNG / YNNG',
+    prompt: 'Visiting scholars preferred sitting beneath the northern skylight.',
+    userAnswer: 'FALSE',
+    correctAnswer: 'NOT GIVEN',
+    flagged: false,
+    tip: 'В тексте сказано «no surviving survey indicates» — это отсутствие данных (NOT GIVEN), а не прямое отрицание.',
   },
   {
     id: 'demo-2',
-    ref: 'Listening · Q27',
-    type: 'Distractor',
-    title: 'Записана первая дата сдачи проекта до самоисправления спикера',
-    tip: 'В Part 3 преподаватель часто уточняет срок после «actually, let us move it to…». Дослушивайте реплику до конца.',
+    questionNumber: 22,
+    category: 'Gap-fill',
+    prompt: 'The final timber bridge was reinforced using ______ imported from Wales.',
+    userAnswer: 'granite',
+    correctAnswer: 'slate',
+    flagged: false,
+    tip: 'В абзаце C гранит упоминается для опор 1820 года, а финальное укрепление моста сделали из сланца (slate).',
   },
   {
     id: 'demo-3',
-    ref: 'Writing · Task 2',
-    type: 'TR · 6.5',
-    title: 'Второй аргумент не связан с выводом в заключительном абзаце',
-    tip: 'Для Band 7.5+ позиция автора должна последовательно прослеживаться от введения до финального предложения.',
+    questionNumber: 31,
+    category: 'Matching',
+    prompt: 'Which researcher argued that urban heat islands accelerate night-time pollen release?',
+    userAnswer: '',
+    correctAnswer: 'D — Dr. H. Lindholm',
+    flagged: true,
+    tip: 'Вы отметили пустой вопрос флажком во время теста — поэтому он сохранился здесь для разбора.',
   },
 ];
 
@@ -892,27 +909,40 @@ export function HomeScreen({
   const [history, setHistory] = useState(() => getHistory());
   const [summary, setSummary] = useState(() => getSkillSummary());
   const [mistakes, setMistakes] = useState(() => getMistakes());
-  const [mistakeStats, setMistakeStats] = useState(() => getMistakeCategoryStats());
   const [showAllMistakes, setShowAllMistakes] = useState(false);
 
   // Show honest local data by default; offer optional sample preview only when local history is empty
-  const hasRealProgress = history.length > 0 || mistakeStats.length > 0;
+  const hasRealProgress = history.length > 0 || mistakes.length > 0;
   const [previewDemoLedger, setPreviewDemoLedger] = useState(false);
-  const [expandedDemoMistake, setExpandedDemoMistake] = useState<string>('demo-1');
+  const [expandedMistakeId, setExpandedMistakeId] = useState<string | null>(null);
 
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [criteriaModalOpen, setCriteriaModalOpen] = useState(false);
-  const [mistakeDrillOpen, setMistakeDrillOpen] = useState(false);
+  const [attemptsModalOpen, setAttemptsModalOpen] = useState(false);
+  const [drillSession, setDrillSession] = useState<{
+    mistakes: MistakeRecord[];
+    title: string;
+  } | null>(null);
   const [transferPanelOpen, setTransferPanelOpen] = useState(false);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const refreshLocalProgress = () => {
     setTargetBandState(getTargetBand());
-    setHistory(getHistory());
+    const nextHistory = getHistory();
+    const nextMistakes = getMistakes();
+    setHistory(nextHistory);
     setSummary(getSkillSummary());
-    setMistakes(getMistakes());
-    setMistakeStats(getMistakeCategoryStats());
+    setMistakes(nextMistakes);
+    // Keep active drill session synchronized with resolved flags
+    setDrillSession((prev) => {
+      if (!prev) return null;
+      const byId = new Map(nextMistakes.map((m) => [m.id, m]));
+      return {
+        ...prev,
+        mistakes: prev.mistakes.map((m) => byId.get(m.id) ?? m),
+      };
+    });
   };
 
   const handleDownloadBackup = () => {
@@ -1047,8 +1077,9 @@ export function HomeScreen({
     clearHistory();
     setHistory([]);
     setMistakes([]);
-    setMistakeStats([]);
     setShowAllMistakes(false);
+    setExpandedMistakeId(null);
+    setDrillSession(null);
     setSummary(getSkillSummary());
   };
 
@@ -1072,12 +1103,16 @@ export function HomeScreen({
       ? Math.round((realSkillBands.reduce((a, b) => a + b, 0) / realSkillBands.length) * 2) / 2
       : null;
 
-  const totalAttemptsCount = (['listening', 'reading', 'writing', 'speaking'] as const).reduce(
-    (acc, id) => acc + summary[id].count,
-    0,
-  );
-  const unresolvedMistakesCount = mistakes.filter((m) => !m.resolved).length;
-  const targetPinPct = Math.min(100, (targetBand / 9) * 100);
+  const latestAttempt = history[0] ?? null;
+  const latestQuestionAttempt =
+    history.find((h) => h.module === 'reading' || h.module === 'listening') ?? null;
+  const latestTestMistakes = latestQuestionAttempt
+    ? getMistakesForAttempt(latestQuestionAttempt, mistakes)
+    : [];
+  const latestUnresolvedCount = latestTestMistakes.filter((m) => !m.resolved).length;
+  const targetGap = averageBand !== null ? Math.max(0, +(targetBand - averageBand).toFixed(1)) : null;
+  const targetProgressPct =
+    averageBand !== null ? Math.min(100, Math.round((averageBand / targetBand) * 100)) : 0;
 
   return (
     <div
@@ -1769,494 +1804,559 @@ export function HomeScreen({
             </div>
           </section>
 
-          {/* Section 3: 02 — Candidate Score Ledger (Real LocalStorage + Optional Honest Demo Preview) */}
+          {/* Section 3: 02 — Simple Progress & Latest Test Mistakes (goprep.gg clarity) */}
           <section
             id="progress-section"
             aria-labelledby="progress-heading"
             className="scroll-mt-16 py-16 sm:py-24"
           >
-            <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-9">
+            <div className="mx-auto max-w-[1200px] px-5 sm:px-8 space-y-6">
+              {/* Clean Header + Unobtrusive Attempts & Transfer Controls */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="max-w-[600px]">
-                  <div className="inline-flex items-center gap-2.5 mb-3 font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                  <div className="inline-flex items-center gap-2.5 mb-2.5 font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
                     <span className="text-[#8F1D22] dark:text-[#DF6C70]">02</span>
-                    <span>Ведомость кандидата · локально в браузере</span>
+                    <span>Ваш прогресс</span>
                   </div>
                   <h2
                     id="progress-heading"
                     className="font-editorial text-[28px] sm:text-[38px] font-normal leading-[1.12] tracking-[-0.02em] text-[#1F1B16] dark:text-[#EFE9DE]"
                   >
-                    Прогресс и книга ошибок без регистрации
+                    Прогресс и книга ошибок
                   </h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
-                    После прохождения секций баллы, динамика относительно цели и разбор ошибок автоматически сохраняются на вашем устройстве
+                  <p className="mt-2.5 text-[15px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
+                    Текущий Band, цель и ошибки из последнего теста — только вопросы, где вы ошиблись или поставили флажок.
                   </p>
+                </div>
+
+                {/* Unobtrusive nearby controls: Попытки + Перенос */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAttemptsModalOpen(true)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#1F1B16]/14 bg-[#FDFBF7] px-3 text-xs font-medium text-[#584F45] hover:border-[#1F1B16]/30 hover:text-[#1F1B16] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:border-[#EFE9DE]/30 dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
+                  >
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    <span>Попытки{history.length > 0 ? ` (${history.length})` : ''}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransferPanelOpen((v) => !v);
+                      setTransferNotice(null);
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#1F1B16]/12 bg-transparent px-3 text-xs font-medium text-[#6C6357] hover:bg-[#EFE9DF] hover:text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:text-[#90897E] dark:hover:bg-[#262421] dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    <span>Перенос</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="studio-panel rounded-[10px] border border-[#1F1B16]/16 bg-[#FDFBF7] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] overflow-hidden">
-                {/* Honest Status Banner */}
-                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-b border-[#1F1B16]/16 dark:border-[#EFE9DE]/16 bg-[#F2EDE3] dark:bg-[#191815] text-[13px]">
-                  <div className="flex flex-wrap items-center gap-3 text-[#584F45] dark:text-[#ADA69B]">
-                    <span
-                      className={`font-mono-tabular text-[11px] font-medium px-2 py-0.5 rounded-[4px] border ${
-                        showDemoMode
-                          ? 'border-[#8F1D22]/30 bg-[#8F1D22]/10 text-[#8F1D22] dark:border-[#DF6C70]/35 dark:bg-[#DF6C70]/15 dark:text-[#DF6C70]'
-                          : 'border-[#1F1B16]/14 bg-[#FDFBF7] text-[#6C6357] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#90897E]'
-                      }`}
-                    >
-                      {hasRealProgress
-                        ? `Локальная ведомость · попыток: ${totalAttemptsCount}`
-                        : showDemoMode
-                          ? 'Пример заполненной ведомости'
-                          : 'Локальная ведомость · пока пусто'}
-                    </span>
-                    <span>
-                      {hasRealProgress
-                        ? 'Данные хранятся только в этом браузере'
-                        : showDemoMode
-                          ? 'Демонстрация отчёта — ваши реальные результаты появятся после первого теста'
-                          : 'Пройдите любую секцию, чтобы увидеть свой Band и разбор ошибок'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTransferPanelOpen((v) => !v);
-                        setTransferNotice(null);
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE] transition-colors cursor-pointer"
-                    >
-                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>Перенос прогресса</span>
-                    </button>
-
-                    {hasRealProgress ? (
-                      <button
-                        type="button"
-                        onClick={handleClearHistory}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6C6357] hover:text-[#8F1D22] dark:text-[#90897E] dark:hover:text-[#DF6C70] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        <span>Очистить историю</span>
-                      </button>
-                    ) : (
-                      <AppButton
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setPreviewDemoLedger((v) => !v)}
-                      >
-                        {showDemoMode ? 'Вернуться к пустому старту' : 'Показать пример ведомости'}
-                      </AppButton>
+              {transferPanelOpen && (
+                <div className="rounded-[12px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1 max-w-xl">
+                    <p className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                      Резервная копия прогресса (JSON)
+                    </p>
+                    <p className="text-[#584F45] dark:text-[#ADA69B]">
+                      Скачайте файл, чтобы перенести историю попыток, цель и книгу ошибок на другое устройство.
+                    </p>
+                    {transferNotice && (
+                      <p className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">{transferNotice}</p>
                     )}
                   </div>
-                </div>
-
-                {transferPanelOpen && (
-                  <div className="px-5 sm:px-6 py-4 border-b border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 bg-[#FDFBF7] dark:bg-[#161513] flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="space-y-1 max-w-xl">
-                      <p className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                        Резервная копия прогресса (JSON · 0 токенов · без аккаунта)
-                      </p>
-                      <p className="text-[#584F45] dark:text-[#ADA69B]">
-                        Сохраняет историю Band, книгу ошибок, цель и прогресс карточек словаря для переноса на другой браузер или устройство.
-                      </p>
-                      {transferNotice && (
-                        <p className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">{transferNotice}</p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <AppButton variant="secondary" size="sm" onClick={handleDownloadBackup}>
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Скачать бэкап</span>
-                      </AppButton>
-                      <label className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[#1F1B16]/18 bg-[#FDFBF7] px-3.5 text-[13px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer">
-                        <Upload className="h-3.5 w-3.5" />
-                        <span>Импортировать JSON</span>
-                        <input
-                          type="file"
-                          accept="application/json,.json"
-                          className="sr-only"
-                          onChange={(e) => {
-                            void handleImportBackupFile(e.target.files?.[0] ?? null);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
-
-                {/* Ruled 3-Column Metrics Strip */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#1F1B16]/16 dark:border-[#EFE9DE]/16">
-                  <div className="lg:col-span-4 p-6 sm:p-7 border-b lg:border-b-0 lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
-                    <div className="text-[13px] text-[#6C6357] dark:text-[#90897E] mb-2.5">
-                      Средний Overall Band
-                    </div>
-                    <div className="font-mono-tabular text-[32px] font-medium leading-none text-[#1F1B16] dark:text-[#EFE9DE] mb-2">
-                      {averageBand !== null ? formatBandValue(averageBand) : '— / 9.0'}
-                    </div>
-                    <div
-                      className={`text-[13px] ${
-                        showDemoMode
-                          ? 'text-[#1F7A4A] dark:text-[#4CC38A]'
-                          : 'text-[#584F45] dark:text-[#ADA69B]'
-                      }`}
-                    >
-                      {showDemoMode
-                        ? '+0.5 vs прошлая попытка (пример)'
-                        : averageBand !== null
-                          ? `По последним попыткам · ${realSkillBands.length} из 4 секций`
-                          : 'Пройдите первую секцию для расчёта'}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-5 p-6 sm:p-7 border-b lg:border-b-0 lg:border-r border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
-                    <div className="text-[13px] text-[#6C6357] dark:text-[#90897E] mb-2.5">
-                      Цель Band · ориентир на шкале
-                    </div>
-                    <div className="font-mono-tabular text-[32px] font-medium leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
-                      {formatBandValue(targetBand)}
-                    </div>
-                    <div
-                      role="radiogroup"
-                      aria-label="Выберите целевой Band"
-                      className="flex flex-wrap gap-1.5 mt-3"
-                    >
-                      {TARGET_BAND_OPTIONS.map((b) => {
-                        const active = targetBand === b;
-                        return (
-                          <button
-                            key={b}
-                            type="button"
-                            onClick={() => handleSelectTarget(b)}
-                            className={`h-[30px] px-2.5 rounded-[4px] font-mono-tabular text-xs font-medium border transition-colors cursor-pointer ${
-                              active
-                                ? 'border-transparent bg-[#8F1D22] text-[#FDFBF7] dark:bg-[#DF6C70] dark:text-[#161513]'
-                                : 'border-[#1F1B16]/12 bg-[#F2EDE3] text-[#584F45] hover:bg-[#EFE9DF] hover:text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:bg-[#191815] dark:text-[#ADA69B] dark:hover:bg-[#262421] dark:hover:text-[#EFE9DE]'
-                            }`}
-                          >
-                            {formatBandValue(b)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-3 p-6 sm:p-7">
-                    <div className="text-[13px] text-[#6C6357] dark:text-[#90897E] mb-2.5">
-                      Записи в книге ошибок
-                    </div>
-                    <div className="font-mono-tabular text-[32px] font-medium leading-none text-[#1F1B16] dark:text-[#EFE9DE] mb-2">
-                      {showDemoMode ? '14' : mistakes.length}
-                    </div>
-                    <div className="text-[13px] text-[#584F45] dark:text-[#ADA69B]">
-                      {showDemoMode
-                        ? '3 отмечены для повтора'
-                        : mistakes.length > 0
-                          ? `Категорий с ошибками: ${mistakeStats.length}`
-                          : 'Ошибки сохранятся автоматически'}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AppButton variant="secondary" size="sm" onClick={handleDownloadBackup}>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Скачать</span>
+                    </AppButton>
+                    <label className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-[#1F1B16]/18 bg-[#FDFBF7] px-3.5 text-[13px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Загрузить JSON</span>
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handleImportBackupFile(e.target.files?.[0] ?? null);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
+              )}
 
-                {/* Ruled Two-Column Lower Body: All 4 Skills + Error Book & Recent Attempts */}
-                <div className="grid grid-cols-1 lg:grid-cols-12">
-                  {/* Left: 4-Skill Band Bars (Includes Speaking!) */}
-                  <div className="lg:col-span-7 p-6 sm:p-7 border-b lg:border-b-0 lg:border-r border-[#1F1B16]/16 dark:border-[#EFE9DE]/16">
-                    <div className="flex items-center justify-between gap-3 mb-6">
-                      <h3 className="text-[15px] font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                        Сводка по всем четырём секциям
-                      </h3>
-                      <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
-                        Цель · Band {formatBandValue(targetBand)}
+              {/* 3 Simple Top KPI Cards (goprep.gg simplicity) */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Card 1: Current Band + 4 Skill Pills */}
+                <div className="rounded-[12px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-medium text-[#6C6357] dark:text-[#90897E]">
+                      Текущий уровень
+                    </p>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="font-mono-tabular text-[34px] font-semibold leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
+                        {averageBand !== null ? formatBandValue(averageBand) : '—'}
+                      </span>
+                      <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                        / 9.0 Band
                       </span>
                     </div>
+                  </div>
 
-                    <div className="space-y-5 pt-2 pb-6">
-                      {PROGRESS_MODULES.map((mod) => {
-                        const stats = summary[mod.id];
-                        const val = showDemoMode ? DEMO_SCORES[mod.id] : stats.latestBand;
-                        const scale = val !== null ? Math.min(1, val / 9) : 0;
-                        const belowTarget = val !== null && val < targetBand;
-
-                        return (
-                          <div
-                            key={mod.id}
-                            className="grid grid-cols-[100px_1fr_52px] items-center gap-3 sm:gap-4"
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {PROGRESS_MODULES.map((mod) => {
+                      const val = showDemoMode ? DEMO_SCORES[mod.id] : summary[mod.id].latestBand;
+                      const belowTarget = val !== null && val < targetBand;
+                      return (
+                        <button
+                          key={mod.id}
+                          type="button"
+                          onClick={() => launchSection(mod.id)}
+                          title={`Открыть ${mod.label}`}
+                          className="rounded-[8px] border border-[#1F1B16]/10 bg-[#F2EDE3]/70 hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/10 dark:bg-[#161513] dark:hover:bg-[#262421] px-2 py-2 text-center transition-colors cursor-pointer"
+                        >
+                          <span className="block font-mono-tabular text-[10px] font-medium text-[#6C6357] dark:text-[#90897E]">
+                            {mod.short}
+                          </span>
+                          <span
+                            className={`mt-0.5 block font-mono-tabular text-sm font-semibold ${
+                              val === null
+                                ? 'text-[#90897E]'
+                                : belowTarget
+                                  ? 'text-[#8F1D22] dark:text-[#DF6C70]'
+                                  : 'text-[#1F1B16] dark:text-[#EFE9DE]'
+                            }`}
                           >
-                            <div className="flex items-center gap-2 text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                              <SkillIcon
-                                id={mod.id}
-                                className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]"
-                              />
-                              <span>{mod.label}</span>
-                            </div>
+                            {val !== null ? formatBandValue(val) : '—'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                            <div className="relative h-2.5 rounded-[3px] bg-[#EFE9DF] dark:bg-[#262421]">
-                              <div
-                                className={`h-full w-full rounded-[3px] origin-left transition-transform duration-300 ${
-                                  belowTarget
-                                    ? 'bg-[#8F1D22] dark:bg-[#DF6C70]'
-                                    : 'bg-[#1F1B16]/80 dark:bg-[#EFE9DE]/80'
-                                }`}
-                                style={{ transform: `scaleX(${scale.toFixed(3)})` }}
-                              />
-                              <span
-                                aria-hidden="true"
-                                style={{ left: `${targetPinPct.toFixed(2)}%` }}
-                                className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-[#8F1D22] dark:bg-[#DF6C70] transition-[left] duration-200"
-                              />
-                            </div>
-
-                            <div className="font-mono-tabular text-sm font-medium text-right text-[#1F1B16] dark:text-[#EFE9DE]">
-                              {val !== null ? formatBandValue(val) : '—'}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {/* Speaking Row — reflects real Speaking self-evaluation or opens trainer */}
-                      {(() => {
-                        const spVal = showDemoMode ? DEMO_SCORES.speaking : summary.speaking.latestBand;
-                        const spScale = spVal !== null ? Math.min(1, spVal / 9) : 0;
-                        const spBelow = spVal !== null && spVal < targetBand;
-                        return (
-                          <div className="grid grid-cols-[100px_1fr_52px] items-center gap-3 sm:gap-4">
-                            <div className="flex items-center gap-2 text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                              <SkillIcon
-                                id="speaking"
-                                className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]"
-                              />
-                              <span>Speaking</span>
-                            </div>
-
-                            {spVal !== null ? (
-                              <div className="relative h-2.5 rounded-[3px] bg-[#EFE9DF] dark:bg-[#262421]">
-                                <div
-                                  className={`h-full w-full rounded-[3px] origin-left transition-transform duration-300 ${
-                                    spBelow
-                                      ? 'bg-[#8F1D22] dark:bg-[#DF6C70]'
-                                      : 'bg-[#1F1B16]/80 dark:bg-[#EFE9DE]/80'
-                                  }`}
-                                  style={{ transform: `scaleX(${spScale.toFixed(3)})` }}
-                                />
-                                <span
-                                  aria-hidden="true"
-                                  style={{ left: `${targetPinPct.toFixed(2)}%` }}
-                                  className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-[#8F1D22] dark:bg-[#DF6C70] transition-[left] duration-200"
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-between gap-2 text-xs text-[#6C6357] dark:text-[#90897E]">
-                                <span>Тренажёр Cue Card · WPM и самооценка</span>
-                                <button
-                                  type="button"
-                                  onClick={onStartSpeaking}
-                                  className="font-mono-tabular text-[#8F1D22] dark:text-[#DF6C70] hover:underline whitespace-nowrap cursor-pointer"
-                                >
-                                  Открыть →
-                                </button>
-                              </div>
-                            )}
-
-                            <div className="font-mono-tabular text-sm font-medium text-right text-[#1F1B16] dark:text-[#EFE9DE]">
-                              {spVal !== null ? formatBandValue(spVal) : '—'}
-                            </div>
-                          </div>
-                        );
-                      })()}
+                {/* Card 2: Target Goal */}
+                <div className="rounded-[12px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-[#6C6357] dark:text-[#90897E]">
+                        Ваша цель
+                      </p>
+                      {targetGap !== null && (
+                        <span
+                          className={`font-mono-tabular text-[11px] font-medium ${
+                            targetGap === 0
+                              ? 'text-[#1F7A4A] dark:text-[#4CC38A]'
+                              : 'text-[#8F1D22] dark:text-[#DF6C70]'
+                          }`}
+                        >
+                          {targetGap === 0 ? 'Цель достигнута' : `Осталось +${formatBandValue(targetGap)}`}
+                        </span>
+                      )}
                     </div>
-
-                    <div
-                      aria-hidden="true"
-                      className="flex justify-between pl-[116px] pr-[68px] font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]"
-                    >
-                      <span>0</span>
-                      <span>3.0</span>
-                      <span>6.0</span>
-                      <span>9.0</span>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="font-mono-tabular text-[34px] font-semibold leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
+                        {formatBandValue(targetBand)}
+                      </span>
+                      <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                        Band
+                      </span>
                     </div>
-
-                    {/* Recent Real Attempts (if any) */}
-                    {history.length > 0 && (
-                      <div className="mt-6 pt-5 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
-                        <div className="flex items-center justify-between mb-2 font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-                          <span>Последние попытки</span>
-                          <span>Band</span>
-                        </div>
-                        <div className="divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
-                          {history.slice(0, 4).map((item) => (
-                            <div
-                              key={item.id}
-                              className="py-2.5 flex items-center justify-between gap-4 text-[13px]"
-                            >
-                              <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                                <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE] truncate">
-                                  {item.label}
-                                </span>
-                                <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-                                  {formatRelativeDate(item.timestamp)}
-                                  {typeof item.raw === 'number' && typeof item.total === 'number'
-                                    ? ` · ${item.raw}/${item.total}`
-                                    : ''}
-                                </span>
-                              </div>
-                              <span className="shrink-0 font-mono-tabular font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                                {formatBandValue(item.band)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="mt-5 pt-4 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#6C6357] dark:text-[#90897E]">
-                      <span>Секции ниже цели отмечаются цветом экзаменатора</span>
-                      <AppButton variant="primary" size="sm" onClick={() => onStartExamination()}>
-                        Запустить полный экзамен
-                      </AppButton>
+                    <div className="mt-3 h-1.5 w-full rounded-full bg-[#EFE9DF] dark:bg-[#262421] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#8F1D22] dark:bg-[#DF6C70] transition-[width] duration-300"
+                        style={{ width: `${targetProgressPct}%` }}
+                      />
                     </div>
                   </div>
 
-                  {/* Right: Error Book Ledger */}
-                  <div className="lg:col-span-5 p-6 sm:p-7 bg-[#F2EDE3] dark:bg-[#191815]">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                      <h3 className="text-[15px] font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
-                        Книга ошибок
+                  <div
+                    role="radiogroup"
+                    aria-label="Выберите целевой Band"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {TARGET_BAND_OPTIONS.map((b) => {
+                      const active = targetBand === b;
+                      return (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => handleSelectTarget(b)}
+                          className={`h-7 px-2.5 rounded-[6px] font-mono-tabular text-xs font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-transparent bg-[#8F1D22] text-[#FDFBF7] dark:bg-[#DF6C70] dark:text-[#161513]'
+                              : 'border-[#1F1B16]/12 bg-[#F2EDE3]/70 text-[#584F45] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/12 dark:bg-[#161513] dark:text-[#ADA69B] dark:hover:bg-[#262421]'
+                          }`}
+                        >
+                          {formatBandValue(b)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Card 3: Latest Test Summary */}
+                <div className="rounded-[12px] border border-[#1F1B16]/14 bg-[#FDFBF7] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] p-5 flex flex-col justify-between gap-4">
+                  {showDemoMode ? (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                            Последний тест · пример
+                          </span>
+                          <span className="text-[#6C6357] dark:text-[#90897E]">Сегодня</span>
+                        </div>
+                        <p className="mt-2 text-base font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                          Mock Reading · Вариант 2
+                        </p>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
+                        <span className="font-mono-tabular text-2xl font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+                          Band 7.5
+                        </span>
+                        <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                          33/40 · 3 ошибки
+                        </span>
+                      </div>
+                    </>
+                  ) : latestAttempt ? (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                            Последний тест
+                          </span>
+                          <span className="text-[#6C6357] dark:text-[#90897E]">
+                            {formatRelativeDate(latestAttempt.timestamp)}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-base font-medium text-[#1F1B16] dark:text-[#EFE9DE] line-clamp-2">
+                          {latestAttempt.label}
+                        </p>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
+                        <span className="font-mono-tabular text-2xl font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+                          Band {formatBandValue(latestAttempt.band)}
+                        </span>
+                        <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
+                          {typeof latestAttempt.raw === 'number' && typeof latestAttempt.total === 'number'
+                            ? `${latestAttempt.raw}/${latestAttempt.total}`
+                            : latestAttempt.module}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-xs font-medium text-[#6C6357] dark:text-[#90897E]">
+                          Последний тест
+                        </p>
+                        <p className="mt-2 text-base font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                          Тестов пока нет
+                        </p>
+                        <p className="mt-1 text-xs text-[#6C6357] dark:text-[#90897E]">
+                          Пройдите любую секцию, чтобы увидеть свой результат.
+                        </p>
+                      </div>
+                      <AppButton variant="primary" size="sm" onClick={() => onStartExamination()}>
+                        <span>Начать тест</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </AppButton>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Main Card: Mistakes From the Latest Test ONLY */}
+              <div className="rounded-[12px] border border-[#1F1B16]/16 bg-[#FDFBF7] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-[#1F1B16]/12 dark:border-[#EFE9DE]/12 bg-[#F2EDE3]/80 dark:bg-[#191815]">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+                        Ошибки в последнем тесте
                       </h3>
-                      <div className="flex items-center gap-2.5">
-                        {!showDemoMode && unresolvedMistakesCount > 0 && (
+                      {showDemoMode ? (
+                        <span className="rounded-full bg-[#8F1D22]/10 dark:bg-[#DF6C70]/15 px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                          Пример · Mock Reading
+                        </span>
+                      ) : latestQuestionAttempt ? (
+                        <span className="rounded-full border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[#584F45] dark:text-[#ADA69B]">
+                          {latestQuestionAttempt.label} · {formatRelativeDate(latestQuestionAttempt.timestamp)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                      {showDemoMode
+                        ? 'Так будут выглядеть ваши ошибки после сдачи теста — нажмите на любую строку для подсказки.'
+                        : latestQuestionAttempt
+                          ? latestTestMistakes.length > 0
+                            ? 'Показаны только неправильные ответы и пустые вопросы с флажком. Нажмите на строку для пояснения.'
+                            : 'Пустые ответы без флажка не считаются ошибками.'
+                          : 'После первого теста Reading или Listening здесь появятся только те вопросы, где вы ошиблись.'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {showDemoMode ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDemoLedger(false)}
+                        className="rounded-[8px] border border-[#1F1B16]/16 bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
+                      >
+                        Скрыть пример
+                      </button>
+                    ) : (
+                      <>
+                        {latestUnresolvedCount > 0 && latestQuestionAttempt && (
                           <button
                             type="button"
-                            onClick={() => setMistakeDrillOpen(true)}
-                            className="inline-flex items-center gap-1 rounded-[6px] bg-[#8F1D22] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] hover:bg-[#741519] dark:bg-[#DF6C70] dark:text-[#161513] cursor-pointer transition-colors"
+                            onClick={() =>
+                              setDrillSession({
+                                mistakes: latestTestMistakes,
+                                title: `Ошибки · ${latestQuestionAttempt.label}`,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#8F1D22] px-3.5 py-2 text-xs font-medium text-[#FDFBF7] hover:bg-[#741519] dark:bg-[#DF6C70] dark:text-[#161513] cursor-pointer transition-colors"
                           >
-                            <RotateCcw className="h-3 w-3" />
-                            <span>Повторить ({unresolvedMistakesCount})</span>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>Повторить ошибки ({latestUnresolvedCount})</span>
                           </button>
                         )}
-                        {mistakes.length > 3 && (
+                        {latestTestMistakes.length > 5 && (
                           <button
                             type="button"
                             onClick={() => setShowAllMistakes((v) => !v)}
                             className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] hover:underline cursor-pointer"
                           >
-                            {showAllMistakes ? 'Свернуть' : `Все (${mistakes.length})`}
+                            {showAllMistakes ? 'Свернуть' : `Все (${latestTestMistakes.length})`}
                           </button>
                         )}
-                        {showDemoMode && (
-                          <span className="font-mono-tabular text-xs text-[#6C6357] dark:text-[#90897E]">
-                            Нажмите для разбора
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                      </>
+                    )}
+                  </div>
+                </div>
 
-                    {showDemoMode ? (
-                      <div className="border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10">
-                        {DEMO_MISTAKES.map((item) => {
-                          const expanded = expandedDemoMistake === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              aria-expanded={expanded}
-                              onClick={() =>
-                                setExpandedDemoMistake(expanded ? '' : item.id)
-                              }
-                              className="w-full py-3.5 px-1 text-left border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 hover:bg-[#EFE9DF]/70 dark:hover:bg-[#262421]/60 transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-center justify-between gap-2 mb-1.5">
-                                <span className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70]">
-                                  {item.ref}
+                {/* Mistakes Body */}
+                {showDemoMode ? (
+                  <div className="divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
+                    {DEMO_MISTAKES.map((item) => {
+                      const expanded = expandedMistakeId === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedMistakeId(expanded ? null : item.id)}
+                          className="w-full px-5 sm:px-6 py-4 text-left hover:bg-[#F2EDE3]/50 dark:hover:bg-[#24221F] transition-colors cursor-pointer"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-[5px] bg-[#8F1D22]/10 dark:bg-[#DF6C70]/15 px-2 py-0.5 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                                  Q{item.questionNumber}
                                 </span>
-                                <span className="font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]">
-                                  {item.type}
+                                <span className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                                  {item.category}
                                 </span>
-                              </div>
-                              <p className="text-[13px] leading-snug text-[#1F1B16] dark:text-[#EFE9DE]">
-                                {item.title}
-                              </p>
-                              {expanded && (
-                                <p className="mt-2 pl-3 border-l-2 border-[#8F1D22]/35 dark:border-[#DF6C70]/40 text-[13px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
-                                  {item.tip}
-                                </p>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : mistakes.length > 0 ? (
-                      <div className="space-y-4">
-                        {mistakeStats.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {mistakeStats.map((st) => (
-                              <span
-                                key={st.category}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18] text-xs"
-                              >
-                                <span className="text-[#1F1B16] dark:text-[#EFE9DE]">
-                                  {st.category}
-                                </span>
-                                <span className="font-mono-tabular text-[#8F1D22] dark:text-[#DF6C70]">
-                                  {st.wrong}/{st.total}
-                                </span>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10 max-h-64 overflow-y-auto">
-                          {(showAllMistakes ? mistakes : mistakes.slice(0, 4)).map((m) => (
-                            <div
-                              key={m.id}
-                              className="py-3 flex items-center justify-between gap-3 text-[13px]"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 font-mono-tabular text-xs mb-0.5">
-                                  <span className="text-[#8F1D22] dark:text-[#DF6C70]">
-                                    {m.module === 'reading' ? 'Reading' : 'Listening'} · Q{m.questionNumber}
+                                {item.flagged && (
+                                  <span className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                    <Flag className="h-3 w-3" />
+                                    Флажок
                                   </span>
-                                  <span className="text-[#6C6357] dark:text-[#90897E]">
+                                )}
+                              </div>
+                              <p className="text-sm text-[#1F1B16] dark:text-[#EFE9DE] leading-snug">
+                                {item.prompt}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 font-mono-tabular text-xs shrink-0">
+                              {item.userAnswer ? (
+                                <span className="rounded bg-[#8F1D22]/10 dark:bg-[#DF6C70]/15 px-2 py-1 line-through text-[#8F1D22] dark:text-[#DF6C70]">
+                                  {item.userAnswer}
+                                </span>
+                              ) : (
+                                <span className="rounded bg-amber-500/12 px-2 py-1 text-amber-800 dark:text-amber-300">
+                                  пусто
+                                </span>
+                              )}
+                              <span className="text-[#6C6357]">→</span>
+                              <span className="rounded bg-[#1F7A4A]/12 dark:bg-[#4CC38A]/15 px-2 py-1 font-semibold text-[#1F7A4A] dark:text-[#4CC38A]">
+                                {item.correctAnswer}
+                              </span>
+                            </div>
+                          </div>
+
+                          {expanded && (
+                            <p className="mt-3 pl-3 border-l-2 border-[#8F1D22]/35 dark:border-[#DF6C70]/40 text-xs sm:text-[13px] leading-relaxed text-[#584F45] dark:text-[#ADA69B]">
+                              {item.tip}
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : latestQuestionAttempt ? (
+                  latestTestMistakes.length > 0 ? (
+                    <div className="divide-y divide-[#1F1B16]/10 dark:divide-[#EFE9DE]/10">
+                      {(showAllMistakes ? latestTestMistakes : latestTestMistakes.slice(0, 5)).map((m) => {
+                        const hasDetails = Boolean(m.evidenceSnippet || m.evidenceParagraph);
+                        const expanded = expandedMistakeId === m.id;
+                        const isFlaggedBlank = Boolean(m.flagged && !m.userAnswer);
+
+                        return (
+                          <div
+                            key={m.id}
+                            onClick={() => {
+                              if (hasDetails) setExpandedMistakeId(expanded ? null : m.id);
+                            }}
+                            className={`px-5 sm:px-6 py-4 transition-colors ${
+                              hasDetails
+                                ? 'hover:bg-[#F2EDE3]/50 dark:hover:bg-[#24221F] cursor-pointer'
+                                : ''
+                            } ${m.resolved ? 'opacity-65' : ''}`}
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="rounded-[5px] bg-[#8F1D22]/10 dark:bg-[#DF6C70]/15 px-2 py-0.5 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                                    Q{m.questionNumber}
+                                  </span>
+                                  <span className="text-xs text-[#6C6357] dark:text-[#90897E]">
                                     {m.category}
                                   </span>
+                                  {isFlaggedBlank && (
+                                    <span className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                      <Flag className="h-3 w-3" />
+                                      Отмечено флажком
+                                    </span>
+                                  )}
+                                  {m.resolved && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Отработано
+                                    </span>
+                                  )}
                                 </div>
-                                <p className="text-xs text-[#584F45] dark:text-[#ADA69B] truncate">
-                                  {m.sourceLabel}
-                                </p>
+                                {m.prompt ? (
+                                  <p className="text-sm text-[#1F1B16] dark:text-[#EFE9DE] leading-snug">
+                                    {m.prompt}
+                                  </p>
+                                ) : (
+                                  <p className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                                    Вопрос №{m.questionNumber} · {m.module === 'reading' ? 'Reading' : 'Listening'}
+                                  </p>
+                                )}
                               </div>
+
                               <div className="flex items-center gap-2 font-mono-tabular text-xs shrink-0">
-                                <span className="line-through text-[#6C6357] dark:text-[#90897E]">
-                                  {m.userAnswer}
-                                </span>
-                                <span className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
+                                {m.userAnswer ? (
+                                  <span className="rounded bg-[#8F1D22]/10 dark:bg-[#DF6C70]/15 px-2 py-1 line-through text-[#8F1D22] dark:text-[#DF6C70]">
+                                    {m.userAnswer}
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-amber-500/12 px-2 py-1 text-amber-800 dark:text-amber-300">
+                                    пусто (флажок)
+                                  </span>
+                                )}
+                                <span className="text-[#6C6357]">→</span>
+                                <span className="rounded bg-[#1F7A4A]/12 dark:bg-[#4CC38A]/15 px-2 py-1 font-semibold text-[#1F7A4A] dark:text-[#4CC38A]">
                                   {m.correctAnswer}
                                 </span>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="py-6 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 text-[13px] leading-relaxed text-[#6C6357] dark:text-[#90897E] space-y-4">
-                        <p>
-                          Книга ошибок пока пуста. После первого пробного теста здесь появятся неточности с привязкой к номерам вопросов и типам заданий (TFNG, Gap-fill, Matching).
+
+                            {expanded && hasDetails && (
+                              <div className="mt-3 pl-3 border-l-2 border-[#8F1D22]/35 dark:border-[#DF6C70]/40 text-xs sm:text-[13px] leading-relaxed text-[#584F45] dark:text-[#ADA69B] space-y-1">
+                                {m.evidenceParagraph && (
+                                  <p className="font-mono-tabular text-[11px] font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                                    {m.evidenceParagraph}
+                                  </p>
+                                )}
+                                {m.evidenceSnippet && <p>«{m.evidenceSnippet}»</p>}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="px-5 sm:px-6 py-7 flex flex-col sm:flex-row sm:items-center gap-3 text-sm">
+                      <CheckCircle2 className="h-5 w-5 text-[#1F7A4A] dark:text-[#4CC38A] shrink-0" />
+                      <div className="space-y-0.5">
+                        <p className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                          {typeof latestQuestionAttempt.raw === 'number' &&
+                          typeof latestQuestionAttempt.total === 'number' &&
+                          latestQuestionAttempt.raw === latestQuestionAttempt.total
+                            ? 'В последнем тесте ни одной ошибки — отличный результат!'
+                            : 'В последнем тесте нет ошибок для разбора'}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewDemoLedger(true)}
-                          className="font-mono-tabular text-xs text-[#8F1D22] dark:text-[#DF6C70] hover:underline cursor-pointer"
-                        >
-                          Посмотреть пример заполненной книги →
-                        </button>
+                        <p className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                          {typeof latestQuestionAttempt.raw === 'number' &&
+                          typeof latestQuestionAttempt.total === 'number' &&
+                          latestQuestionAttempt.raw === latestQuestionAttempt.total
+                            ? 'Все ответы верны. Можно переходить к следующему варианту.'
+                            : 'Пустые ответы в бланке не считаются ошибками. Если хотите сохранить сложный пустой вопрос сюда — отметьте его флажком во время теста.'}
+                        </p>
                       </div>
-                    )}
+                    </div>
+                  )
+                ) : (
+                  <div className="px-5 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1 max-w-lg">
+                      <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                        Здесь появятся ошибки вашего последнего теста
+                      </p>
+                      <p className="text-xs leading-relaxed text-[#6C6357] dark:text-[#90897E]">
+                        Только те вопросы, где вы дали неверный ответ или отметили пустой вопрос флажком.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <AppButton variant="primary" size="sm" onClick={() => launchSection('reading')}>
+                        Начать Reading
+                      </AppButton>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewDemoLedger(true);
+                          setExpandedMistakeId('demo-1');
+                        }}
+                        className="text-xs font-medium text-[#6C6357] hover:text-[#1F1B16] dark:text-[#90897E] dark:hover:text-[#EFE9DE] underline underline-offset-4 cursor-pointer"
+                      >
+                        Показать пример
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
+
+              {/* Quiet Single-Row Past Attempts Anchor (goprep.gg "Test History" pattern) */}
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAttemptsModalOpen(true)}
+                  className="w-full rounded-[12px] border border-[#1F1B16]/12 bg-[#FDFBF7]/80 hover:bg-[#FDFBF7] hover:border-[#1F1B16]/25 dark:border-[#EFE9DE]/12 dark:bg-[#1C1A18]/80 dark:hover:bg-[#1C1A18] dark:hover:border-[#EFE9DE]/25 px-5 py-3.5 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#F2EDE3] dark:bg-[#262421] text-[#8F1D22] dark:text-[#DF6C70]">
+                      <Clock className="h-4 w-4" strokeWidth={1.6} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+                        Прошлые попытки · {history.length}
+                      </p>
+                      <p className="text-xs text-[#6C6357] dark:text-[#90897E] truncate">
+                        Вся история пройденных тестов с результатами и разбором ошибок
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#6C6357] dark:text-[#90897E] shrink-0" />
+                </button>
+              )}
             </div>
           </section>
         </main>
@@ -2332,13 +2432,30 @@ export function HomeScreen({
         </Suspense>
       )}
 
-      {mistakeDrillOpen && (
+      {drillSession && (
         <Suspense fallback={null}>
           <MistakeDrillModal
-            isOpen={mistakeDrillOpen}
-            mistakes={mistakes}
-            onClose={() => setMistakeDrillOpen(false)}
+            isOpen={Boolean(drillSession)}
+            mistakes={drillSession.mistakes}
+            title={drillSession.title}
+            onClose={() => setDrillSession(null)}
             onMistakesUpdated={refreshLocalProgress}
+          />
+        </Suspense>
+      )}
+
+      {attemptsModalOpen && (
+        <Suspense fallback={null}>
+          <AttemptsHistoryModal
+            isOpen={attemptsModalOpen}
+            history={history}
+            mistakes={mistakes}
+            onClose={() => setAttemptsModalOpen(false)}
+            onDrillMistakes={(items, title) => {
+              setAttemptsModalOpen(false);
+              setDrillSession({ mistakes: items, title });
+            }}
+            onClearHistory={handleClearHistory}
           />
         </Suspense>
       )}

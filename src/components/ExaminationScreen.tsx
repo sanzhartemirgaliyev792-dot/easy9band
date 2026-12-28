@@ -669,7 +669,7 @@ export function ExaminationScreen({
     }
     const stamp = state.startedAt;
     const studentTag = state.student.fullName ? ` (${state.student.fullName})` : '';
-    recordAttempt({
+    const listeningAttempt = recordAttempt({
       dedupeKey: `exam-l:${stamp}`,
       module: 'listening',
       mode: 'mock',
@@ -678,7 +678,7 @@ export function ExaminationScreen({
       total: state.listeningGrade.total,
       label: `Examination · Listening${studentTag}`,
     });
-    recordAttempt({
+    const readingAttempt = recordAttempt({
       dedupeKey: `exam-r:${stamp}`,
       module: 'reading',
       mode: 'mock',
@@ -719,9 +719,11 @@ export function ExaminationScreen({
           userAnswer: q.userAnswer,
           correctAnswer: q.correctLabel || q.correctAnswer,
           correct: q.correct,
+          flagged: Boolean(state.listeningFlagged[q.n]),
           prompt: q.prompt,
           variantId: state.listeningVariantId,
         })),
+        { attemptId: listeningAttempt?.id },
       );
       recordQuestionOutcomes(
         'reading',
@@ -732,10 +734,12 @@ export function ExaminationScreen({
           userAnswer: q.userAnswer,
           correctAnswer: q.correctAnswer,
           correct: q.correct,
+          flagged: Boolean(state.readingFlagged[q.n]),
           evidenceParagraph: q.evidenceParagraph,
           evidenceSnippet: q.evidenceSnippet,
           variantId: state.readingVariantId,
         })),
+        { attemptId: readingAttempt?.id },
       );
     }
 

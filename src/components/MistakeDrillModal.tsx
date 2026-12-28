@@ -10,6 +10,7 @@ import { AppButton } from './ui/DesignSystem';
 interface MistakeDrillModalProps {
   isOpen: boolean;
   mistakes: MistakeRecord[];
+  title?: string;
   onClose: () => void;
   onMistakesUpdated: () => void;
 }
@@ -43,6 +44,7 @@ const YNNG_OPTS = ['YES', 'NO', 'NOT GIVEN'] as const;
 export function MistakeDrillModal({
   isOpen,
   mistakes,
+  title,
   onClose,
   onMistakesUpdated,
 }: MistakeDrillModalProps) {
@@ -124,9 +126,9 @@ export function MistakeDrillModal({
         <div className="flex items-center justify-between gap-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#F2EDE3] dark:bg-[#191815] px-5 py-3.5">
           <div>
             <p className="font-mono-tabular text-[11px] text-[#8F1D22] dark:text-[#DF6C70]">
-              0 токенов · Повтор слабых мест
+              Повтор ошибок
             </p>
-            <h2 className="font-editorial text-xl font-normal">Работа над ошибками</h2>
+            <h2 className="font-editorial text-xl font-normal">{title || 'Работа над ошибками'}</h2>
           </div>
           <button
             type="button"
@@ -215,10 +217,18 @@ export function MistakeDrillModal({
                   </p>
                 )}
                 <p className="text-xs text-[#6C6357] dark:text-[#90897E]">
-                  В прошлый раз вы ответили:{' '}
-                  <span className="font-mono-tabular line-through text-[#8F1D22] dark:text-[#DF6C70]">
-                    {current.userAnswer}
-                  </span>
+                  {current.flagged && !current.userAnswer ? (
+                    <span className="font-medium text-amber-700 dark:text-amber-300">
+                      Оставлено пустым и отмечено флажком
+                    </span>
+                  ) : (
+                    <>
+                      В прошлый раз вы ответили:{' '}
+                      <span className="font-mono-tabular line-through text-[#8F1D22] dark:text-[#DF6C70]">
+                        {current.userAnswer}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
 

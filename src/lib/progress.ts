@@ -24,6 +24,7 @@ export type QuestionCategory = 'TFNG / YNNG' | 'Gap-fill' | 'Matching' | 'Multip
 
 export interface MistakeRecord {
   id: string;
+  attemptId?: string;
   module: 'reading' | 'listening';
   category: QuestionCategory;
   questionNumber: number;
@@ -34,6 +35,7 @@ export interface MistakeRecord {
   evidenceParagraph?: string;
   evidenceSnippet?: string;
   variantId?: string;
+  flagged?: boolean;
   resolved?: boolean;
   timestamp: number;
 }
@@ -50,7 +52,7 @@ const MISTAKES_KEY = 'easy9band_mistakes_v1';
 const CATEGORY_STATS_KEY = 'easy9band_category_stats_v1';
 const SRS_KEY = 'easy9band_vocab_srs_v1';
 const MAX_HISTORY = 60;
-const MAX_MISTAKES = 80;
+const MAX_MISTAKES = 160;
 
 export const TARGET_BAND_OPTIONS = [6.5, 7.0, 7.5, 8.0, 8.5] as const;
 
@@ -84,11 +86,14 @@ export function getHistory(): AttemptRecord[] {
   }
 }
 
-export function recordAttempt(entry: Omit<AttemptRecord, 'id' | 'timestamp' | 'previousBand'>): void {
+export function recordAttempt(
+  entry: Omit<AttemptRecord, 'id' | 'timestamp' | 'previousBand'>,
+): AttemptRecord | null {
   try {
     const existing = getHistory();
-    if (entry.dedupeKey && existing.some((item) => item.dedupeKey === entry.dedupeKey)) {
-      return;
+    if (entry.dedupeKey) {
+      const dup = existing.find((item) => item.dedupeKey === entry.dedupeKey);
+      if (dup) return dup;
     }
     const prevForModule = existing.find((item) => item.module === entry.module);
     const next: AttemptRecord = {
@@ -99,8 +104,10 @@ export function recordAttempt(entry: Omit<AttemptRecord, 'id' | 'timestamp' | 'p
     };
     const merged = [next, ...existing].slice(0, MAX_HISTORY);
     localStorage.setItem(HISTORY_KEY, JSON.stringify(merged));
+    return next;
   } catch {
     // ignore storage errors
+    return null;
   }
 }
 
@@ -142,6 +149,11 @@ export function clearHistory(): void {
   }
 }
 
+function isBlankAnswerValue(value: string | undefined | null): boolean {
+  const clean = (value ?? '').trim();
+  return clean.length === 0 || clean === '—' || clean === '-';
+}
+
 export function recordQuestionOutcomes(
   module: 'reading' | 'listening',
   sourceLabel: string,
@@ -151,11 +163,13 @@ export function recordQuestionOutcomes(
     userAnswer: string;
     correctAnswer: string;
     correct: boolean;
+    flagged?: boolean;
     prompt?: string;
     evidenceParagraph?: string;
     evidenceSnippet?: string;
     variantId?: string;
   }[],
+  options?: { attemptId?: string },
 ): void {
   try {
     const rawStats = localStorage.getItem(CATEGORY_STATS_KEY);
@@ -165,20 +179,31 @@ export function recordQuestionOutcomes(
 
     const newMistakes: MistakeRecord[] = [];
     const now = Date.now();
+    const attemptId = options?.attemptId;
 
     for (const o of outcomes) {
+      const isBlank = isBlankAnswerValue(o.userAnswer);
+      const isFlagged = Boolean(o.flagged);
+
+      // Пустой ответ на бланке НЕ считается ошибкой, если только ученик не отметил этот вопрос флажком
+      if (!o.correct && isBlank && !isFlagged) {
+        continue;
+      }
+
       const bucket = statsMap[o.category] ?? { wrong: 0, total: 0 };
       bucket.total += 1;
       if (!o.correct) {
         bucket.wrong += 1;
         newMistakes.push({
           id: `${now}-${module}-${o.questionNumber}-${Math.random().toString(36).slice(2, 6)}`,
+          ...(attemptId ? { attemptId } : {}),
           module,
           category: o.category,
           questionNumber: o.questionNumber,
-          userAnswer: o.userAnswer || '—',
+          userAnswer: isBlank ? '' : o.userAnswer.trim(),
           correctAnswer: o.correctAnswer,
           sourceLabel,
+          ...(isFlagged ? { flagged: true } : {}),
           ...(o.prompt ? { prompt: o.prompt.slice(0, 260) } : {}),
           ...(o.evidenceParagraph ? { evidenceParagraph: o.evidenceParagraph } : {}),
           ...(o.evidenceSnippet ? { evidenceSnippet: o.evidenceSnippet.slice(0, 260) } : {}),
@@ -333,14 +358,24 @@ function sanitizeMistakeRecord(raw: unknown): MistakeRecord | null {
     return null;
   }
 
+  const rawUserAnswer = typeof raw.userAnswer === 'string' ? raw.userAnswer.slice(0, 200) : '';
+  const isFlagged = Boolean(raw.flagged);
+  if (isBlankAnswerValue(rawUserAnswer) && !isFlagged) {
+    return null;
+  }
+
   const clean: MistakeRecord = {
     id: raw.id.trim(),
+    ...(typeof raw.attemptId === 'string' && raw.attemptId.trim()
+      ? { attemptId: raw.attemptId.trim().slice(0, 120) }
+      : {}),
     module: raw.module,
     category: raw.category as QuestionCategory,
     sourceLabel: typeof raw.sourceLabel === 'string' ? raw.sourceLabel.slice(0, 160) : 'IELTS Practice',
     questionNumber: raw.questionNumber,
-    userAnswer: typeof raw.userAnswer === 'string' ? raw.userAnswer.slice(0, 200) : '—',
+    userAnswer: isBlankAnswerValue(rawUserAnswer) ? '' : rawUserAnswer.trim(),
     correctAnswer: typeof raw.correctAnswer === 'string' ? raw.correctAnswer.slice(0, 200) : '',
+    ...(isFlagged ? { flagged: true } : {}),
     timestamp: Math.floor(raw.timestamp),
     resolved: Boolean(raw.resolved),
   };
@@ -511,10 +546,33 @@ export function getMistakes(): MistakeRecord[] {
     const raw = localStorage.getItem(MISTAKES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as MistakeRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    // Ignore legacy unflagged empty-blank entries so blank sheets never pollute the Mistake Book
+    return (parsed as MistakeRecord[]).filter(
+      (m) => m && (!isBlankAnswerValue(m.userAnswer) || Boolean(m.flagged)),
+    );
   } catch {
     return [];
   }
+}
+
+export function getMistakesForAttempt(
+  attempt: AttemptRecord,
+  allMistakes: MistakeRecord[],
+): MistakeRecord[] {
+  if (attempt.module !== 'reading' && attempt.module !== 'listening') {
+    return [];
+  }
+  const byAttemptId = allMistakes.filter((m) => m.attemptId === attempt.id);
+  if (byAttemptId.length > 0) return byAttemptId;
+
+  // Fallback for legacy attempts saved before attemptId existed: match module + close timestamp
+  return allMistakes.filter(
+    (m) =>
+      !m.attemptId &&
+      m.module === attempt.module &&
+      Math.abs(m.timestamp - attempt.timestamp) <= 15_000,
+  );
 }
 
 export function getMistakeCategoryStats(): CategoryStat[] {

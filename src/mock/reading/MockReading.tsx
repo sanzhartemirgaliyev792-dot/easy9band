@@ -601,7 +601,7 @@ function MockReadingRun({
   useEffect(() => {
     if (isExam || !gradeResult) return;
     const key = `${isShortDrill ? 'short-reading' : 'mock-reading'}:${variant.id}:${endsAt ?? 'done'}`;
-    recordAttempt({
+    const savedAttempt = recordAttempt({
       dedupeKey: key,
       module: 'reading',
       mode: isShortDrill ? 'training' : 'mock',
@@ -634,24 +634,26 @@ function MockReadingRun({
       }
       recordQuestionOutcomes(
         'reading',
-        `Reading · ${gradeResult.title}`,
+        isShortDrill ? `Короткий Reading · ${gradeResult.title}` : `Mock Reading · ${gradeResult.title}`,
         gradeResult.perQuestion.map((item) => ({
           category: categoryByN.get(item.n) ?? 'Multiple Choice',
           questionNumber: item.n,
           userAnswer: item.userAnswer,
           correctAnswer: item.correctAnswer,
           correct: item.correct,
+          flagged: Boolean(flagged[item.n]),
           prompt: promptByN.get(item.n),
           evidenceParagraph: item.evidenceParagraph,
           evidenceSnippet: item.evidenceSnippet,
           variantId: variant.id,
         })),
+        { attemptId: savedAttempt?.id },
       );
       if (!isShortDrill) {
         void sendSchoolResult(gradeResult);
       }
     }
-  }, [isExam, isShortDrill, gradeResult, variant.id, variant.parts, endsAt, sendSchoolResult]);
+  }, [isExam, isShortDrill, gradeResult, variant.id, variant.parts, endsAt, flagged, sendSchoolResult]);
 
   // Таймер синхронизируется через useNowTick (Date.now + visibilitychange/focus)
 
