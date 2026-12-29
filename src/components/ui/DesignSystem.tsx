@@ -112,10 +112,12 @@ export function AppButton({
   children,
   ...props
 }: AppButtonProps) {
+  // Avoid emitting `inline-flex` when caller passes responsive `hidden ...` so Tailwind v4 cascade doesn't override `hidden`
+  const displayCls = /(?:^|\s)hidden(?:\s|$)/.test(className) ? '' : 'inline-flex';
   return (
     <button
       type={type}
-      className={`apple-press font-sans inline-flex items-center justify-center gap-2 font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F4EE] dark:focus-visible:ring-[#DF6C70] dark:focus-visible:ring-offset-[#161513] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer select-none ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`apple-press font-sans ${displayCls} items-center justify-center gap-2 font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F4EE] dark:focus-visible:ring-[#DF6C70] dark:focus-visible:ring-offset-[#161513] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer select-none ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...props}
     >
       {children}
@@ -186,16 +188,16 @@ export function AppHeader({
   return (
     <header className={`no-print sticky top-0 z-40 border-b backdrop-blur-md transition-colors ${headerCls}`}>
       <div
-        className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-4 sm:gap-6 px-5 sm:px-8 h-16`}
+        className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 sm:gap-6 px-3 sm:px-8 h-16`}
       >
-        <div className="flex items-center gap-3.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3.5 shrink-0 min-w-0">
           {left}
-          <BrandLogo />
+          <BrandLogo className={right ? '[&>span:last-child]:hidden [&>span:last-child]:sm:inline' : ''} />
         </div>
 
         {center && <div className="hidden lg:flex items-center justify-center min-w-0">{center}</div>}
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {right}
           <FocusModeButton contrastMode={contrastMode} />
           {theme !== undefined && onToggleTheme && (

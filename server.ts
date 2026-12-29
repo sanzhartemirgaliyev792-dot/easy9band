@@ -97,7 +97,7 @@ async function createServer() {
       const rl = await checkEndpointRateLimit({
         namespace: 'reading-submit',
         key: getExpressClientIp(req),
-        limit: 30,
+        limit: 400,
         windowSec: 15 * 60,
       });
       if (!rl.allowed) {
@@ -128,7 +128,7 @@ async function createServer() {
       const rl = await checkEndpointRateLimit({
         namespace: 'listening-submit',
         key: getExpressClientIp(req),
-        limit: 30,
+        limit: 400,
         windowSec: 15 * 60,
       });
       if (!rl.allowed) {

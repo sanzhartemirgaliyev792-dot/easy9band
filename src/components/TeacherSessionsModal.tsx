@@ -193,7 +193,7 @@ export function TeacherSessionsModal({
     pinConfigured: boolean;
     developerConfigured?: boolean;
     devMode: boolean;
-    storageStatus: StorageStatus;
+    storageStatus?: StorageStatus;
   } | null>(null);
   const [loginMode, setLoginMode] = useState<'teacher' | 'developer'>('teacher');
   const [pinInput, setPinInput] = useState('');
@@ -399,15 +399,21 @@ export function TeacherSessionsModal({
 
   const devSessionCodes = useMemo(() => {
     const set = new Set<string>();
+    for (const s of sessions) {
+      if (s.code) set.add(s.code);
+    }
     for (const r of results) {
       set.add(r.sessionCode || 'БЕЗ КОДА');
+    }
+    if (devResultsCodeFilter && devResultsCodeFilter !== 'ALL') {
+      set.add(devResultsCodeFilter);
     }
     return Array.from(set).sort((a, b) => {
       if (a === 'БЕЗ КОДА') return 1;
       if (b === 'БЕЗ КОДА') return -1;
       return a.localeCompare(b);
     });
-  }, [results]);
+  }, [sessions, results, devResultsCodeFilter]);
 
   const filteredResults = useMemo(() => {
     const q = resultsQuery.trim().toLowerCase();
@@ -415,7 +421,7 @@ export function TeacherSessionsModal({
       if (isDeveloper && devResultsCodeFilter !== 'ALL' && r.sessionCode !== devResultsCodeFilter) {
         return false;
       }
-      if (resultsModeFilter !== 'all' && r.mode !== resultsModeFilter) return false;
+      if (!isDeveloper && resultsModeFilter !== 'all' && r.mode !== resultsModeFilter) return false;
       if (!q) return true;
       return (
         r.studentName.toLowerCase().includes(q) ||
@@ -441,13 +447,15 @@ export function TeacherSessionsModal({
 
   const loadAuthStatus = useCallback(async () => {
     try {
-      const status = await fetchTeacherAuthStatus();
+      const status = await fetchTeacherAuthStatus(adminToken);
       setAuthStatus(status);
-      setStorageStatus(status.storageStatus);
+      if (status.storageStatus) {
+        setStorageStatus(status.storageStatus);
+      }
     } catch {
       // ignore initial status error
     }
-  }, []);
+  }, [adminToken]);
 
   const isAuthExpiredMessage = (message: string) =>
     message.includes('PIN') ||
@@ -666,6 +674,8 @@ export function TeacherSessionsModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (viewingEssayRecord) {
@@ -682,7 +692,10 @@ export function TeacherSessionsModal({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, onClose, pendingAction, confirmBusy, viewingEssayRecord]);
 
   if (!isOpen) return null;
@@ -717,6 +730,11 @@ export function TeacherSessionsModal({
     setAttachSecret('');
     setAttachSuccess(null);
     setPendingAction(null);
+    setViewingEssayRecord(null);
+    setResultsModeFilter('all');
+    setDevResultsCodeFilter('ALL');
+    setLiveStageFilter('all');
+    setResultsQuery('');
     setDataError(null);
   };
 
@@ -958,7 +976,7 @@ export function TeacherSessionsModal({
       aria-modal="true"
       aria-label="Кабинет преподавателя"
       onClick={() => {
-        if (!pendingAction) onClose();
+        if (!pendingAction && !viewingEssayRecord) onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-3 sm:p-6 overflow-y-auto"
     >
@@ -1530,7 +1548,17 @@ export function TeacherSessionsModal({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
-                          {filteredResults.map((r) => (
+                          {filteredResults.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={8}
+                                className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400"
+                              >
+                                По выбранному фильтру результатов пока нет.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredResults.map((r) => (
                             <tr key={`${r.sessionCode}-${r.id}`} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] align-top">
                               <td className="px-3.5 py-2.5 font-mono-tabular text-xs text-slate-600 dark:text-zinc-300 whitespace-nowrap">
                                 {formatShortDate(r.completedAt)}
@@ -1582,7 +1610,8 @@ export function TeacherSessionsModal({
                                 </div>
                               </td>
                             </tr>
-                          ))}
+                            ))
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -3204,7 +3233,10 @@ export function TeacherSessionsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Эссе ученика ${viewingEssayRecord.studentName}`}
-          onClick={() => setViewingEssayRecord(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setViewingEssayRecord(null);
+          }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
         >
           <div

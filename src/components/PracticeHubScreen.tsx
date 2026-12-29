@@ -132,14 +132,36 @@ function rateCard(prev: SrsEntry | undefined, quality: 'again' | 'hard' | 'good'
   return { intervalDays: days, ease: cur.ease + 0.15, nextDueAt: now + days * dayMs, reps: cur.reps + 1 };
 }
 
-const DRILL_DRAFT_STORAGE_KEY = 'easy9band_writing_drill_drafts_v1';
+const DRILL_DRAFT_STORAGE_KEY = 'easy9band_writing_drill_drafts_v2';
 
-function loadDrillDrafts(): Partial<Record<WritingDrillPart, string>> {
+interface StoredDrillDrafts {
+  variantId?: string;
+  drafts: Partial<Record<WritingDrillPart, string>>;
+}
+
+function loadDrillDraftState(): StoredDrillDrafts {
   try {
     const raw = localStorage.getItem(DRILL_DRAFT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<Record<WritingDrillPart, string>>) : {};
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredDrillDrafts>;
+      if (parsed && typeof parsed === 'object' && parsed.drafts && typeof parsed.drafts === 'object') {
+        return {
+          variantId: typeof parsed.variantId === 'string' ? parsed.variantId : undefined,
+          drafts: parsed.drafts,
+        };
+      }
+    }
   } catch {
-    return {};
+    // ignore
+  }
+  return { drafts: {} };
+}
+
+function saveDrillDraftState(state: StoredDrillDrafts): void {
+  try {
+    localStorage.setItem(DRILL_DRAFT_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore
   }
 }
 
@@ -175,21 +197,25 @@ export function PracticeHubScreen({
 }: PracticeHubScreenProps) {
   const [tab, setTab] = useState<PracticeTab>('reading');
 
-  // Writing micro-drill state (drafts persisted locally so refresh never wipes work)
+  // Writing micro-drill state (persisted together with variantId so drafts always match their prompt/chart)
+  const [initialDrillState] = useState<StoredDrillDrafts>(() => loadDrillDraftState());
   const [drillId, setDrillId] = useState<WritingDrillPart>('task1_intro_overview');
-  const [variantIdx, setVariantIdx] = useState<number>(() => Math.floor(Math.random() * WRITING_VARIANTS.length));
-  const [draftsByDrill, setDraftsByDrill] = useState<Partial<Record<WritingDrillPart, string>>>(() =>
-    loadDrillDrafts(),
+  const [variantIdx, setVariantIdx] = useState<number>(() => {
+    if (initialDrillState.variantId) {
+      const foundIdx = WRITING_VARIANTS.findIndex((v) => v.id === initialDrillState.variantId);
+      if (foundIdx >= 0) return foundIdx;
+    }
+    return Math.floor(Math.random() * WRITING_VARIANTS.length);
+  });
+  const [draftsByDrill, setDraftsByDrill] = useState<Partial<Record<WritingDrillPart, string>>>(
+    () => initialDrillState.drafts,
   );
+  const currentVariantId = WRITING_VARIANTS[variantIdx % WRITING_VARIANTS.length].id;
   const draft = draftsByDrill[drillId] ?? '';
   const setDraft = (next: string) => {
     setDraftsByDrill((prev) => {
       const updated = { ...prev, [drillId]: next };
-      try {
-        localStorage.setItem(DRILL_DRAFT_STORAGE_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
+      saveDrillDraftState({ variantId: currentVariantId, drafts: updated });
       return updated;
     });
   };
@@ -203,6 +229,7 @@ export function PracticeHubScreen({
   const [srs, setSrs] = useState<SrsMap>(() => loadSrs());
   const { isFocusMode } = useFocusMode();
   const [cardIdx, setCardIdx] = useState(0);
+  const [srsTick, setSrsTick] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [clozeMode, setClozeMode] = useState(false);
   const [speechAccent, setSpeechAccent] = useState<'en-GB' | 'en-US'>('en-GB');
@@ -230,8 +257,11 @@ export function PracticeHubScreen({
 
   const handleNextWritingTopic = () => {
     evalRequestIdRef.current += 1;
-    setVariantIdx((i) => (i + 1) % WRITING_VARIANTS.length);
-    setDraft('');
+    const nextIdx = (variantIdx + 1) % WRITING_VARIANTS.length;
+    const nextVariantId = WRITING_VARIANTS[nextIdx].id;
+    setVariantIdx(nextIdx);
+    setDraftsByDrill({});
+    saveDrillDraftState({ variantId: nextVariantId, drafts: {} });
     setEvaluating(false);
     setEvalResult(null);
     setEvalError(null);
@@ -262,6 +292,20 @@ export function PracticeHubScreen({
     }
   };
 
+  // Re-surface short-interval ("again" = 1 min) cards automatically when their due time arrives
+  useEffect(() => {
+    const now = Date.now();
+    let soonestMs = Number.POSITIVE_INFINITY;
+    for (const entry of Object.values(srs)) {
+      if (entry.nextDueAt > now && entry.nextDueAt - now <= 5 * 60 * 1000) {
+        soonestMs = Math.min(soonestMs, entry.nextDueAt - now);
+      }
+    }
+    if (!Number.isFinite(soonestMs)) return;
+    const id = window.setTimeout(() => setSrsTick((t) => t + 1), soonestMs + 150);
+    return () => window.clearTimeout(id);
+  }, [srs, srsTick]);
+
   const vocabDeck = useMemo(() => {
     const now = Date.now();
     const base =
@@ -276,25 +320,24 @@ export function PracticeHubScreen({
       if (aIsDue !== bIsDue) return aIsDue - bIsDue;
       return dueA - dueB;
     });
-  }, [vocabCat, srs]);
+  }, [vocabCat, srs, srsTick]);
 
   const dueCount = useMemo(() => {
     const now = Date.now();
     return vocabDeck.filter((c) => (srs[c.id]?.nextDueAt ?? 0) <= now).length;
-  }, [vocabDeck, srs]);
+  }, [vocabDeck, srs, srsTick]);
 
   const masteredCount = useMemo(
     () => vocabDeck.filter((c) => (srs[c.id]?.reps ?? 0) >= 2).length,
     [vocabDeck, srs],
   );
 
-  // When cards are due, always show vocabDeck[0] (sorted by urgency) so rating never skips the next due card
+  // vocabDeck is always sorted ascending by nextDueAt, so rating moves the current card back and index 0 holds the next card
   const effectiveIdx = dueCount > 0 ? 0 : cardIdx % Math.max(1, vocabDeck.length);
   const currentCard = vocabDeck[effectiveIdx];
 
   const handleRateVocab = (quality: 'again' | 'hard' | 'good' | 'easy') => {
     if (!currentCard) return;
-    const wasAllReviewed = dueCount === 0;
     const nextMap: SrsMap = {
       ...srs,
       [currentCard.id]: rateCard(srs[currentCard.id], quality),
@@ -302,12 +345,7 @@ export function PracticeHubScreen({
     setSrs(nextMap);
     saveSrs(nextMap);
     setFlipped(false);
-    // Only advance cursor manually when practicing beyond due queue; otherwise index 0 naturally holds the next due card
-    if (wasAllReviewed) {
-      setCardIdx((i) => (i + 1) % Math.max(1, vocabDeck.length));
-    } else {
-      setCardIdx(0);
-    }
+    setCardIdx(0);
   };
 
   const handleResetSrs = () => {
@@ -682,15 +720,17 @@ export function PracticeHubScreen({
                       {currentCard.category}
                     </span>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishPhrase(flipped ? currentCard.example : currentCard.term, speechAccent)}
-                        title="Озвучить в браузере (0 токенов)"
-                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/14 px-2 py-1 text-[11px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
-                      >
+                      {(!clozeMode || flipped) && (
+                        <button
+                          type="button"
+                          onClick={() => speakEnglishPhrase(flipped ? currentCard.example : currentCard.term, speechAccent)}
+                          title="Озвучить в браузере (0 токенов)"
+                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/14 px-2 py-1 text-[11px] font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#EFE9DE] dark:hover:bg-[#262421] cursor-pointer"
+                        >
                         <Volume2 className="h-3.5 w-3.5" />
                         <span>{flipped ? 'Пример' : 'Озвучить'}</span>
                       </button>
+                      )}
                       <span className="font-mono-tabular">
                         {effectiveIdx + 1} / {vocabDeck.length}
                       </span>

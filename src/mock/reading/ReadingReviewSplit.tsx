@@ -195,40 +195,72 @@ export function ReadingReviewSplit({
 
         {/* Список вопросов по выбранному тексту */}
         <SurfaceCard padded={false} className="overflow-hidden font-reading">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-4 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
-            <div>
-              <h2 className="text-sm font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
-                Разбор · Part {(singlePartIndex ?? selectedPart) + 1}
-              </h2>
-              <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
-                Нажмите на вопрос, чтобы перейти к предложению в тексте справа
-              </p>
+          <div className="space-y-2.5 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-4 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+                  Разбор · Part {(singlePartIndex ?? selectedPart) + 1}
+                </h2>
+                <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
+                  Нажмите на вопрос, чтобы перейти к предложению в тексте
+                </p>
+              </div>
+
+              <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className={`rounded-[4px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
+                    filter === 'all'
+                      ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                      : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                  }`}
+                >
+                  Все ({allPartItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter('wrong')}
+                  className={`rounded-[2px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
+                    filter === 'wrong'
+                      ? 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
+                      : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
+                  }`}
+                >
+                  Ошибки ({allPartItems.filter((i) => !i.correct).length})
+                </button>
+              </div>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#1F1B16]/12 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                className={`rounded-[4px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
-                  filter === 'all'
-                    ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
-                    : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
-                }`}
-              >
-                Все ({allPartItems.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilter('wrong')}
-                className={`rounded-[2px] px-2.5 py-1 font-medium cursor-pointer transition-colors ${
-                  filter === 'wrong'
-                    ? 'bg-rose-600 text-white dark:bg-rose-400 dark:text-[#141518]'
-                    : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#989CA6] dark:hover:text-[#ECEEEF]'
-                }`}
-              >
-                Ошибки ({allPartItems.filter((i) => !i.correct).length})
-              </button>
-            </div>
+            {variant.parts.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 lg:hidden">
+                {variant.parts.map((_, idx) => {
+                  const pItems = gradeResult.perQuestion.filter((q) => q.partIndex === idx);
+                  const pCorrect = pItems.filter((q) => q.correct).length;
+                  const active = selectedPart === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPart(idx);
+                        setActiveQ(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                          : 'border border-[#1F1B16]/12 bg-[#FDFBF7] text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/10 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                      }`}
+                    >
+                      <span>Part {(singlePartIndex ?? idx) + 1}</span>
+                      <span className="font-mono-tabular opacity-75">
+                        {pCorrect}/{pItems.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="divide-y divide-[#17181B]/8 dark:divide-[#ECEEEF]/[0.06] max-h-[640px] overflow-y-auto">

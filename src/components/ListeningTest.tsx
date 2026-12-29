@@ -73,6 +73,7 @@ export interface ListeningExamGrade {
     correctLabel: string;
     correct: boolean;
   }[];
+  variantId?: string;
   transcript?: ListeningTranscriptPart[];
 }
 
@@ -135,6 +136,7 @@ interface MockListeningMeta extends SchoolParticipantInput {
   submitted?: boolean;
   variantId: string;
   attemptId: string;
+  audioStartedAt?: number | null;
   tabSwitches: number;
 }
 
@@ -158,6 +160,10 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
             ? parsed.variantId
             : defaultVariantId,
         attemptId: typeof parsed.attemptId === 'string' && parsed.attemptId ? parsed.attemptId : String(Date.now()),
+        audioStartedAt:
+          typeof parsed.audioStartedAt === 'number' && Number.isFinite(parsed.audioStartedAt)
+            ? parsed.audioStartedAt
+            : null,
         studentName: typeof parsed.studentName === 'string' ? parsed.studentName : '',
         studentGroup: typeof parsed.studentGroup === 'string' ? parsed.studentGroup : '',
         sessionCode: typeof parsed.sessionCode === 'string' ? parsed.sessionCode : '',
@@ -172,6 +178,7 @@ function readMockMeta(hasExistingAnswers: boolean): MockListeningMeta {
     submitted: false,
     variantId: defaultVariantId,
     attemptId: String(Date.now()),
+    audioStartedAt: null,
     studentName: '',
     studentGroup: '',
     sessionCode: '',
@@ -207,7 +214,12 @@ export function ListeningTest({
     if (examSession) return examSession.initialAnswers;
     try {
       const saved = localStorage.getItem(answerStorageKey);
-      if (saved) return JSON.parse(saved) as Record<number, string>;
+      if (saved) {
+        const parsed = JSON.parse(saved) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<number, string>;
+        }
+      }
     } catch {
       // ignore storage errors
     }
@@ -217,17 +229,38 @@ export function ListeningTest({
     if (examSession?.initialFlagged) return examSession.initialFlagged;
     try {
       const saved = localStorage.getItem(flaggedStorageKey);
-      if (saved) return JSON.parse(saved) as Record<number, boolean>;
+      if (saved) {
+        const parsed = JSON.parse(saved) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<number, boolean>;
+        }
+      }
     } catch {
       // ignore storage errors
     }
     return {};
   });
   const [initialMockMeta] = useState<MockListeningMeta>(() => {
-    const hasExisting = Object.values(answers).some((v) => v.trim() !== '');
-    return isMock && !isExam ? readMockMeta(hasExisting) : readMockMeta(true);
+    if (!isMock || isExam) {
+      return {
+        started: true,
+        submitted: false,
+        variantId: examSession?.variantId ?? '',
+        attemptId: String(Date.now()),
+        audioStartedAt: null,
+        studentName: '',
+        studentGroup: '',
+        sessionCode: '',
+        tabSwitches: 0,
+      };
+    }
+    const hasExisting = Object.values(answers).some((v) => typeof v === 'string' && v.trim() !== '');
+    return readMockMeta(hasExisting);
   });
   const [mockStarted, setMockStarted] = useState<boolean>(() => !isMock || isExam || initialMockMeta.started);
+  const [mockAudioStartedAt, setMockAudioStartedAt] = useState<number | null>(
+    () => (isMock && !isExam ? (initialMockMeta.audioStartedAt ?? null) : null),
+  );
   const [variantId, setVariantId] = useState<string>(() =>
     examSession?.variantId ?? (isMock ? initialMockMeta.variantId : ''),
   );
@@ -263,6 +296,8 @@ export function ListeningTest({
   }>({ currentTime: 0, duration: 0, isPlaying: false });
   const [resetSignal, setResetSignal] = useState(0);
   const workspaceTopRef = useRef<HTMLDivElement | null>(null);
+  const stickyToolbarRef = useRef<HTMLDivElement | null>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(68);
   const { isFocusMode } = useFocusMode();
   const now = useNowTick(Boolean(isExam && !submitted), 1000);
   const [localContrastMode, setLocalContrastMode] = useState<ContrastMode>(() => {
@@ -280,11 +315,24 @@ export function ListeningTest({
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
   const completedRef = useRef(Boolean(savedResult));
+  const submittingRef = useRef(false);
+  const autoSubmittedRef = useRef(false);
+  const resolvedVariantIdRef = useRef<string>(variantId);
+  const fetchSeqRef = useRef(0);
+  const fetchAbortRef = useRef<AbortController | null>(null);
   const examSessionRef = useRef(examSession);
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
 
+  const shouldLoadSections = !isMock || isExam || mockStarted || submitted;
+
   const fetchSections = useCallback(async () => {
+    if (!shouldLoadSections) return;
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const seq = ++fetchSeqRef.current;
+
     setLoading(true);
     setLoadError(null);
     const modeParam = isMock ? 'mock' : 'training';
@@ -296,6 +344,7 @@ export function ListeningTest({
       const res = await fetch(`/api/listening/start?mode=${modeParam}${variantQuery}`, {
         cache: 'no-store',
         headers,
+        signal: controller.signal,
       });
       const data = (await res.json().catch(() => null)) as
         | {
@@ -332,9 +381,15 @@ export function ListeningTest({
       };
       try {
         data = await loadOnce();
-      } catch {
+      } catch (firstErr) {
+        if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
         await new Promise((r) => window.setTimeout(r, 650));
+        if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
         data = await loadOnce();
+      }
+      if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
+      if (data.variantId) {
+        resolvedVariantIdRef.current = data.variantId;
       }
       setSections(data.sections);
       setVideoId(data.videoId);
@@ -343,15 +398,36 @@ export function ListeningTest({
       if (!data.devAnswers) setShowDevAnswers(false);
       if (data.variantTitle) setVariantTitle(data.variantTitle);
     } catch (err) {
+      if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
       setLoadError(err instanceof Error ? err.message : 'Ошибка загрузки.');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [isMock, variantId, developerToken]);
+  }, [shouldLoadSections, isMock, variantId, developerToken]);
 
   useEffect(() => {
     void fetchSections();
+    return () => {
+      fetchAbortRef.current?.abort();
+    };
   }, [fetchSections]);
+
+  // Measure sticky toolbar height dynamically so sticky map & matching choices never overlap it
+  useEffect(() => {
+    const el = stickyToolbarRef.current;
+    if (!el || isFocusMode) return;
+    const update = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) setToolbarHeight(h);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isFocusMode, loading, sections.length, suggestedPartIdx, submitted]);
 
   const contrastMode: ContrastMode =
     theme !== undefined
@@ -415,6 +491,7 @@ export function ListeningTest({
         submitted,
         variantId,
         attemptId,
+        audioStartedAt: mockAudioStartedAt,
         studentName: participant.studentName,
         studentGroup: participant.studentGroup,
         sessionCode: participant.sessionCode,
@@ -424,7 +501,17 @@ export function ListeningTest({
     } catch {
       // ignore
     }
-  }, [isMock, isExam, mockStarted, submitted, variantId, attemptId, participant, activityMetrics.tabSwitches]);
+  }, [
+    isMock,
+    isExam,
+    mockStarted,
+    submitted,
+    variantId,
+    attemptId,
+    mockAudioStartedAt,
+    participant,
+    activityMetrics.tabSwitches,
+  ]);
 
   useLiveProgressReporter({
     enabled: isMock && !isExam && mockStarted,
@@ -496,7 +583,7 @@ export function ListeningTest({
           pastedChars: 0,
         },
         wrongQuestions: {
-          listeningVariantId: variantId || undefined,
+          listeningVariantId: grade.variantId || resolvedVariantIdRef.current || variantId || undefined,
           listeningWrong: wrongNums,
         },
       });
@@ -508,21 +595,31 @@ export function ListeningTest({
         setSaveError(res.error ?? 'Не удалось сохранить результат.');
       }
     },
-    [isMock, isExam, attemptId, participant.studentName, participant.studentGroup, participant.sessionCode],
+    [
+      isMock,
+      isExam,
+      attemptId,
+      variantId,
+      participant.studentName,
+      participant.studentGroup,
+      participant.sessionCode,
+    ],
   );
 
   const handleSubmit = useCallback(async () => {
-    if (completedRef.current || submitting) return;
+    if (completedRef.current || submittingRef.current) return;
     completedRef.current = true;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    const activeVariantId = resolvedVariantIdRef.current || variantId;
     try {
       const res = await fetch('/api/listening/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: isMock ? 'mock' : 'training',
-          ...(isMock && variantId ? { variantId } : {}),
+          ...(isMock && activeVariantId ? { variantId: activeVariantId } : {}),
           answers: answersRef.current,
         }),
       });
@@ -539,8 +636,8 @@ export function ListeningTest({
         return;
       }
 
-      if (isMock && variantId) {
-        markVariantSeen('mock-listening', variantId);
+      if (isMock && activeVariantId) {
+        markVariantSeen('mock-listening', activeVariantId);
       }
 
       setGradeResult(payload);
@@ -559,7 +656,7 @@ export function ListeningTest({
         raw: payload.raw,
         total: payload.total,
         label: isMock
-          ? `Mock Listening · ${variantTitle || variantId || 'Вариант'} (40 вопросов)`
+          ? `Mock Listening · ${variantTitle || activeVariantId || 'Вариант'} (40 вопросов)`
           : 'Listening Тренировка (40 вопросов)',
       });
       const categoryByN = new Map<number, QuestionCategory>();
@@ -576,7 +673,7 @@ export function ListeningTest({
       }
       recordQuestionOutcomes(
         'listening',
-        isMock ? `Mock Listening · ${variantTitle || variantId || 'Вариант'}` : 'Listening Тренировка',
+        isMock ? `Mock Listening · ${variantTitle || activeVariantId || 'Вариант'}` : 'Listening Тренировка',
         payload.perQuestion.map((item) => ({
           category: categoryByN.get(item.n) ?? 'Multiple Choice',
           questionNumber: item.n,
@@ -585,7 +682,7 @@ export function ListeningTest({
           correct: item.correct,
           flagged: Boolean(flaggedRef.current[item.n]),
           prompt: item.prompt,
-          variantId: variantId || undefined,
+          variantId: activeVariantId || undefined,
         })),
         { attemptId: savedAttempt?.id },
       );
@@ -597,20 +694,29 @@ export function ListeningTest({
       completedRef.current = false;
       setSubmitError(err instanceof Error ? err.message : 'Не удалось проверить ответы.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [isMock, variantId, variantTitle, submitting, saveStandaloneMockResult]);
+  }, [isMock, variantId, variantTitle, saveStandaloneMockResult]);
 
-  // Auto-submit when exam Listening timer reaches 0
+  // Auto-submit once when exam Listening timer reaches 0 (never loop on failure — let user retry manually)
   const examSecondsLeft = examSession
     ? Math.max(0, Math.floor((examSession.endsAt - now) / 1000))
     : 0;
 
   useEffect(() => {
-    if (examSession && sections.length > 0 && examSecondsLeft === 0 && !submitted && !completedRef.current) {
+    if (
+      isExam &&
+      sections.length > 0 &&
+      examSecondsLeft === 0 &&
+      !submitted &&
+      !completedRef.current &&
+      !autoSubmittedRef.current
+    ) {
+      autoSubmittedRef.current = true;
       void handleSubmit();
     }
-  }, [examSession, sections.length, examSecondsLeft, submitted, handleSubmit]);
+  }, [isExam, sections.length, examSecondsLeft, submitted, handleSubmit]);
 
   const sectionCounts = useMemo(() => {
     return sections.map((s) => {
@@ -674,12 +780,16 @@ export function ListeningTest({
         return;
       }
       const locked = check.session?.fixedVariant?.listening;
-      if (locked && locked !== variantId) {
+      if (locked && isValidMockVariantId(locked) && locked !== variantId) {
+        setSections([]);
+        setLoading(true);
         setVariantId(locked);
+        resolvedVariantIdRef.current = locked;
       }
     }
     setPreStartError(null);
     setAttemptId(String(Date.now()));
+    setMockAudioStartedAt(null);
     resetActivityMetrics();
     setMockStarted(true);
   };
@@ -687,6 +797,7 @@ export function ListeningTest({
   const handleReset = () => {
     if (isExam) return;
     completedRef.current = false;
+    autoSubmittedRef.current = false;
     setAnswers({});
     setFlagged({});
     setSubmitted(false);
@@ -696,11 +807,14 @@ export function ListeningTest({
     setSaveError(null);
     setSectionIndex(0);
     setSuggestedPartIdx(null);
+    setMockAudioStartedAt(null);
     setResetSignal((n) => n + 1);
     resetActivityMetrics();
     if (isMock) {
       const nextVariant = pickVariant('mock-listening', MOCK_LISTENING_VARIANTS_META, variantId);
+      setSections([]);
       setVariantId(nextVariant.id);
+      resolvedVariantIdRef.current = nextVariant.id;
       setAttemptId(String(Date.now()));
       setMockStarted(false);
     }
@@ -825,7 +939,7 @@ export function ListeningTest({
             actionLabel="Повторить"
             onAction={() => void fetchSections()}
           />
-          {!isExam && !isMock && onExit && (
+          {!isExam && onExit && (
             <div className="flex justify-center">
               <AppButton variant="secondary" onClick={onExit}>
                 Назад в меню
@@ -849,10 +963,14 @@ export function ListeningTest({
       : 0;
 
   return (
-    <div className={`w-full flex-1 overflow-x-clip transition-colors ${shellCls}`}>
+    <div
+      style={{ ['--listening-toolbar-h' as string]: `${toolbarHeight}px` }}
+      className={`w-full flex-1 overflow-x-clip transition-colors ${shellCls}`}
+    >
       {/* Sticky Exam Toolbar (hidden in Concentration Mode so only the task remains) */}
       {!isFocusMode && (
       <div
+        ref={stickyToolbarRef}
         className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
           isDark
             ? 'border-white/12 bg-[#141518]/92'
@@ -1012,14 +1130,24 @@ export function ListeningTest({
           </div>
 
           {!submitted && suggestedPartIdx !== null && suggestedPartIdx !== sectionIndex && sections[suggestedPartIdx] && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#8F1D22]/25 bg-[#8F1D22]/[0.07] dark:border-[#DF6C70]/35 dark:bg-[#DF6C70]/12 px-3 py-1.5 text-xs text-[#1F1B16] dark:text-[#EFE9DE]">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                isDark
+                  ? 'border-[#DF6C70]/35 bg-[#DF6C70]/12 text-[#EFE9DE]'
+                  : 'border-[#8F1D22]/25 bg-[#8F1D22]/[0.07] text-[#1F1B16]'
+              }`}
+            >
               <span>
                 По таймкоду запись ориентировочно перешла к <strong>Part {suggestedPartIdx + 1}</strong>.
               </span>
               <button
                 type="button"
                 onClick={() => selectSection(suggestedPartIdx)}
-                className="rounded-[6px] bg-[#1F1B16] px-2.5 py-1 text-xs font-medium text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
+                className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                  isDark
+                    ? 'bg-[#EFE9DE] text-[#161513] hover:bg-white'
+                    : 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25]'
+                }`}
               >
                 Перейти к Part {suggestedPartIdx + 1}
               </button>
@@ -1059,13 +1187,19 @@ export function ListeningTest({
               contrastMode={contrastMode}
             />
             {gradeResult.transcript && gradeResult.transcript.length > 0 && (
-              <SurfaceCard padded={false} className="overflow-hidden font-reading">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 px-5 py-3.5 bg-[#F2EDE3] dark:bg-[#191815]">
+              <SurfaceCard contrastMode={contrastMode} padded={false} className="overflow-hidden font-reading">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 ${
+                    isDark
+                      ? 'border-[#EFE9DE]/10 bg-[#191815]'
+                      : 'border-[#1F1B16]/10 bg-[#F2EDE3]'
+                  }`}
+                >
                   <div>
-                    <h3 className="text-base font-semibold text-[#1F1B16] dark:text-[#EFE9DE]">
+                    <h3 className={`text-base font-semibold ${isDark ? 'text-[#EFE9DE]' : 'text-[#1F1B16]'}`}>
                       Транскрипт записи · Part {sectionIndex + 1}
                     </h3>
-                    <p className="text-xs text-[#584F45] dark:text-[#ADA69B]">
+                    <p className={`text-xs ${isDark ? 'text-[#ADA69B]' : 'text-[#584F45]'}`}>
                       Подсвечены реплики, в которых прозвучали ответы на вопросы этой части
                     </p>
                   </div>
@@ -1077,8 +1211,12 @@ export function ListeningTest({
                         onClick={() => setSectionIndex(idx)}
                         className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                           sectionIndex === idx
-                            ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
-                            : 'border border-[#1F1B16]/12 text-[#584F45] hover:text-[#1F1B16] dark:border-[#EFE9DE]/12 dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                            ? isDark
+                              ? 'bg-[#EFE9DE] text-[#161513]'
+                              : 'bg-[#1F1B16] text-[#FDFBF7]'
+                            : isDark
+                              ? 'border border-[#EFE9DE]/14 text-[#ADA69B] hover:text-[#EFE9DE]'
+                              : 'border border-[#1F1B16]/14 text-[#584F45] hover:text-[#1F1B16]'
                         }`}
                       >
                         {tp.part}
@@ -1155,8 +1293,15 @@ export function ListeningTest({
           disabled={submitted}
           allowSeek={Boolean(developerToken)}
           strictPlayback={isExam || isMock}
-          examAudioStartedAt={examSession?.audioStartedAt ?? null}
-          onPlaybackStart={examSession?.onAudioStarted}
+          examAudioStartedAt={examSession?.audioStartedAt ?? (isMock && !isExam ? mockAudioStartedAt : null)}
+          onPlaybackStart={
+            examSession?.onAudioStarted ??
+            (isMock && !isExam
+              ? (startedAtMs) => {
+                  setMockAudioStartedAt((prev) => prev ?? startedAtMs);
+                }
+              : undefined)
+          }
           onEstimatedPartChange={(pIdx) => {
             if (!submitted) setSuggestedPartIdx(pIdx);
           }}
@@ -1178,7 +1323,7 @@ export function ListeningTest({
                 className={`sticky z-20 lg:col-span-6 space-y-3 lg:overflow-y-auto ${
                   isFocusMode
                     ? 'top-2 lg:top-3 lg:max-h-[calc(100dvh-24px)]'
-                    : 'top-[62px] lg:top-[72px] lg:max-h-[calc(100dvh-92px)]'
+                    : 'top-[calc(var(--listening-toolbar-h,68px)+6px)] lg:max-h-[calc(100dvh-var(--listening-toolbar-h,68px)-20px)]'
                 }`}
               >
                 {sectionImages.map((img, idx) => (
@@ -1368,7 +1513,11 @@ export function ListeningTest({
           <button
             type="button"
             onClick={() => setConfirmingSubmit(true)}
-            className="rounded-full bg-[#1F1B16] px-2.5 py-0.5 text-[11px] font-semibold text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-[#E2DBCD] cursor-pointer"
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+              isDark
+                ? 'bg-[#EFE9DE] text-[#161513] hover:bg-white'
+                : 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25]'
+            }`}
           >
             Сдать
           </button>
@@ -1408,7 +1557,11 @@ export function ListeningTest({
                   setConfirmingSubmit(false);
                   void handleSubmit();
                 }}
-                className="rounded-lg bg-[#1F1B16] px-4 py-2 text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] cursor-pointer"
+                className={`rounded-lg px-4 py-2 text-sm font-medium cursor-pointer transition-colors ${
+                  isDark
+                    ? 'bg-[#EFE9DE] text-[#161513] hover:bg-white'
+                    : 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25]'
+                }`}
               >
                 {isExam ? 'Перейти к Reading' : 'Проверить ответы'}
               </button>

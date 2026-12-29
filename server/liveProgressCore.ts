@@ -135,27 +135,13 @@ function parseEntry(raw: unknown): LiveStudentProgress | null {
 }
 
 async function readLocalSessionMap(sessionCode: string): Promise<Map<string, LiveStudentProgress>> {
+  await hydrateAllLocalBuckets();
   const existing = localLiveStore.get(sessionCode);
   if (existing) return existing;
 
-  try {
-    const raw = await fs.readFile(getLocalLiveFilePath(), 'utf8');
-    const parsed = JSON.parse(raw) as Record<string, Record<string, unknown>>;
-    const map = new Map<string, LiveStudentProgress>();
-    const bucket = parsed?.[sessionCode];
-    if (bucket && typeof bucket === 'object') {
-      for (const [pid, val] of Object.entries(bucket)) {
-        const entry = parseEntry(val);
-        if (entry) map.set(pid, entry);
-      }
-    }
-    localLiveStore.set(sessionCode, map);
-    return map;
-  } catch {
-    const empty = new Map<string, LiveStudentProgress>();
-    localLiveStore.set(sessionCode, empty);
-    return empty;
-  }
+  const empty = new Map<string, LiveStudentProgress>();
+  localLiveStore.set(sessionCode, empty);
+  return empty;
 }
 
 async function persistLocalStore(): Promise<void> {
@@ -288,10 +274,11 @@ export async function handleProgressPost(
   body: unknown;
 }> {
   const ip = normalizeIpValue(meta?.clientIp);
+  // Generous IP ceiling for shared school Wi-Fi NAT (200+ simultaneous students)
   const rl = await checkEndpointRateLimit({
     namespace: 'live-progress',
     key: ip,
-    limit: 60,
+    limit: 1800,
     windowSec: 5 * 60,
   });
   if (!rl.allowed) {
@@ -307,6 +294,19 @@ export async function handleProgressPost(
   const participantId = normalizeParticipantId(body.participantId);
   if (!participantId) {
     return { status: 400, body: { error: 'Некорректный идентификатор участника.' } };
+  }
+
+  const participantRl = await checkEndpointRateLimit({
+    namespace: 'live-progress-participant',
+    key: `${ip}:${participantId}`,
+    limit: 30,
+    windowSec: 5 * 60,
+  });
+  if (!participantRl.allowed) {
+    return {
+      status: participantRl.status ?? 429,
+      body: { error: 'Слишком частые обновления прогресса.' },
+    };
   }
 
   const mode =
@@ -412,7 +412,15 @@ export async function handleProgressGet(
   }
 
   if (auth.role === 'teacher') {
-    const allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    let allowed = false;
+    try {
+      allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    } catch {
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при проверке доступа к сессии. Попробуйте снова.' },
+      };
+    }
     if (!allowed) {
       return {
         status: 403,

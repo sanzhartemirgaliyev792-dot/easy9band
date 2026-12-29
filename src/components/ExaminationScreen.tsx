@@ -236,6 +236,20 @@ export function ExaminationScreen({
 
   const [state, setState] = useState<ExaminationState>(() => {
     const saved = loadExaminationState();
+    const cleanIncoming = initialSessionCode.trim().toUpperCase();
+    if (
+      saved &&
+      saved.stage === 'results' &&
+      cleanIncoming &&
+      saved.student.sessionCode.trim().toUpperCase() !== cleanIncoming
+    ) {
+      try {
+        localStorage.removeItem(EXAM_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      return createEmptyExamState();
+    }
     if (saved) return saved;
     return createEmptyExamState();
   });
@@ -729,12 +743,22 @@ export function ExaminationScreen({
         'reading',
         `Examination · Reading (${state.readingVariantId})`,
         state.readingGrade.perQuestion.map((q) => ({
-          category: inferCategory(q.correctAnswer),
+          category:
+            q.input === 'tfng'
+              ? 'TFNG / YNNG'
+              : q.input === 'text'
+                ? 'Gap-fill'
+                : q.input === 'letter'
+                  ? 'Matching'
+                  : q.input === 'mcq'
+                    ? 'Multiple Choice'
+                    : inferCategory(q.correctAnswer),
           questionNumber: q.n,
           userAnswer: q.userAnswer,
           correctAnswer: q.correctAnswer,
           correct: q.correct,
           flagged: Boolean(state.readingFlagged[q.n]),
+          ...(q.prompt ? { prompt: q.prompt } : {}),
           evidenceParagraph: q.evidenceParagraph,
           evidenceSnippet: q.evidenceSnippet,
           variantId: state.readingVariantId,
@@ -1454,6 +1478,20 @@ export function ExaminationScreen({
                             : `Проверить ${t === 'task1' ? 'Task 1' : 'Task 2'}`}
                         </AppButton>
                       ),
+                  )}
+                  {(writingEvalError.task1 || writingEvalError.task2) && !anyWritingLoading && (
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setState((prev) => ({
+                          ...prev,
+                          disableWritingAi: true,
+                        }))
+                      }
+                    >
+                      Открыть результаты L + R без AI-оценки Writing
+                    </AppButton>
                   )}
                 </div>
               </SurfaceCard>

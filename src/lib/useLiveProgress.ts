@@ -77,15 +77,16 @@ export function useLiveProgressReporter(input: UseLiveProgressInput): void {
     }
     const sig = `${cleanCode}|${input.attemptKey}|${input.stage}|${input.detail}|${input.sectionEndsAt ?? ''}`;
     if (sig === lastStageSignatureRef.current) return;
-    lastStageSignatureRef.current = sig;
 
     if (input.stage === 'completed') {
+      lastStageSignatureRef.current = sig;
       sendNow(true);
       return;
     }
 
     // Small debounce (500ms) in case user rapidly clicks through sub-tabs (e.g. Passage 1 -> 2 -> 3)
     const timer = window.setTimeout(() => {
+      lastStageSignatureRef.current = sig;
       sendNow(false);
     }, 500);
     return () => window.clearTimeout(timer);

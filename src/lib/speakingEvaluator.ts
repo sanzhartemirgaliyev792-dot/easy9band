@@ -371,7 +371,8 @@ const TRANSCRIPT_UPGRADE_RULES: UpgradeRule[] = [
   {
     id: 'gram-there-is-many',
     kind: 'grammar',
-    pattern: /\bthere\s+is\s+(?:many|a\s+lot\s+of\s+[a-z]+s|several|lots\s+of\s+[a-z]+s)\b/i,
+    pattern:
+      /\bthere\s+is\s+(?:many|several|(?:a\s+lot\s+of|lots\s+of)\s+(?!(?:stress|progress|news|focus|business|access|success|chaos|grass|glass|class|gas|loss|bias|analysis|emphasis|physics|economics|politics|mathematics|athletics|electronics|[a-z]+(?:ness|ics|ss))\b)[a-z]+s)\b/i,
     upgraded: 'there are many / there are quite a few …',
     note: 'Со множественным числом согласуйте глагол: «there are», а не «there is».',
   },

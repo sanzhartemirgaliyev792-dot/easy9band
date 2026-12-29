@@ -444,6 +444,10 @@ export function HomeScreen({
   const targetProgressPct =
     averageBand !== null ? Math.min(100, Math.round((averageBand / targetBand) * 100)) : 0;
 
+  useEffect(() => {
+    if (isFocusMode) setMobileMenuOpen(false);
+  }, [isFocusMode]);
+
   return (
     <div
       id="top"
@@ -524,7 +528,7 @@ export function HomeScreen({
       )}
 
       {/* Mobile & Tablet Drawer */}
-      {mobileMenuOpen && (
+      {mobileMenuOpen && !isFocusMode && (
         <div
           className="lg:hidden fixed inset-x-0 top-16 bottom-0 z-[39] flex flex-col justify-between border-t border-[#1F1B16]/10 bg-[#F7F4EE] dark:border-[#EFE9DE]/10 dark:bg-[#161513] p-6 overflow-y-auto"
           role="dialog"
@@ -1537,12 +1541,21 @@ export function HomeScreen({
                         return (
                           <div
                             key={m.id}
+                            role={hasDetails ? 'button' : undefined}
+                            tabIndex={hasDetails ? 0 : undefined}
+                            aria-expanded={hasDetails ? expanded : undefined}
                             onClick={() => {
                               if (hasDetails) setExpandedMistakeId(expanded ? null : m.id);
                             }}
+                            onKeyDown={(e) => {
+                              if (hasDetails && (e.key === 'Enter' || e.key === ' ')) {
+                                e.preventDefault();
+                                setExpandedMistakeId(expanded ? null : m.id);
+                              }
+                            }}
                             className={`px-5 sm:px-6 py-4 transition-colors ${
                               hasDetails
-                                ? 'hover:bg-[#F2EDE3]/50 dark:hover:bg-[#24221F] cursor-pointer'
+                                ? 'hover:bg-[#F2EDE3]/50 dark:hover:bg-[#24221F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8F1D22] dark:focus-visible:ring-[#DF6C70]'
                                 : ''
                             } ${m.resolved ? 'opacity-65' : ''}`}
                           >

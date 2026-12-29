@@ -476,6 +476,14 @@ function isDevModeAllowed(): boolean {
   return false;
 }
 
+function hasPersistentSigningSecret(): boolean {
+  return Boolean(
+    process.env.AUTH_SIGNING_SECRET?.trim() ||
+      getKvConfig()?.token ||
+      process.env.DEVELOPER_SECRET_KEY?.trim(),
+  );
+}
+
 function getSigningSecret(role: AuthRole): string {
   if (role === 'developer') {
     const base =
@@ -660,7 +668,7 @@ export async function canAuthAccessSessionCode(
   sessionCode: string,
 ): Promise<boolean> {
   if (auth.role === 'developer') return true;
-  const session = await readSessionByCode(sessionCode);
+  const session = await readSessionByCode(sessionCode, { throwOnKvError: true });
   if (!session) return false;
   return canAccessSession(auth, session);
 }
@@ -695,7 +703,7 @@ function sanitizeVariantLock(raw: unknown): SchoolSessionVariantLock | undefined
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-async function checkAuthRateLimit(clientIp?: string): Promise<boolean> {
+async function checkAuthRateLimit(clientIp?: string): Promise<{ allowed: boolean; status?: number }> {
   const ip = normalizeIpValue(clientIp);
   const res = await checkEndpointRateLimit({
     namespace: 'auth',
@@ -704,7 +712,7 @@ async function checkAuthRateLimit(clientIp?: string): Promise<boolean> {
     windowSec: AUTH_RATE_WINDOW_SEC,
     failClosedInProd: true,
   });
-  return res.allowed;
+  return { allowed: res.allowed, status: res.status };
 }
 
 function sanitizeSessionForResponse(
@@ -756,7 +764,7 @@ export async function handleSessionsGet(
     const rl = await checkEndpointRateLimit({
       namespace: 'session-lookup',
       key: normalizeIpValue(meta?.clientIp),
-      limit: 25,
+      limit: 400,
       windowSec: 15 * 60,
     });
     if (!rl.allowed) {
@@ -993,11 +1001,26 @@ export async function handleSessionsPost(
   }
 
   if (action === 'login') {
-    const withinLimit = await checkAuthRateLimit(meta?.clientIp);
-    if (!withinLimit) {
+    const authRl = await checkAuthRateLimit(meta?.clientIp);
+    if (!authRl.allowed) {
+      if (authRl.status === 503) {
+        return {
+          status: 503,
+          body: { error: 'Временная ошибка базы данных при проверке входа. Попробуйте снова.' },
+        };
+      }
       return {
         status: 429,
         body: { error: 'Слишком много попыток входа. Подождите 15 минут и попробуйте снова.' },
+      };
+    }
+    if (isVercelRuntime() && !hasPersistentSigningSecret()) {
+      return {
+        status: 503,
+        body: {
+          error:
+            'На сервере не задан секрет подписи токенов (AUTH_SIGNING_SECRET). Добавьте переменную окружения в Vercel.',
+        },
       };
     }
     const storageStatus = getStorageStatus();
@@ -1070,8 +1093,14 @@ export async function handleSessionsPost(
     if (actorRole !== 'teacher' || !auth.ownerId) {
       return { status: 400, body: { error: 'Привязка сессии требуется только для учителя.' } };
     }
-    const withinLimit = await checkAuthRateLimit(meta?.clientIp);
-    if (!withinLimit) {
+    const authRl = await checkAuthRateLimit(meta?.clientIp);
+    if (!authRl.allowed) {
+      if (authRl.status === 503) {
+        return {
+          status: 503,
+          body: { error: 'Временная ошибка базы данных. Попробуйте снова.' },
+        };
+      }
       return {
         status: 429,
         body: { error: 'Слишком много попыток привязки. Подождите 15 минут.' },
@@ -1814,7 +1843,7 @@ export async function handleResultsPost(
   const rl = await checkEndpointRateLimit({
     namespace: 'results-post',
     key: normalizeIpValue(meta?.clientIp),
-    limit: 30,
+    limit: 400,
     windowSec: 15 * 60,
   });
   if (!rl.allowed) {
@@ -2100,6 +2129,38 @@ export async function handleResultsPost(
       }
     }
 
+    const bucketRecords = store.results.filter(matchBucket);
+    const cap = isPublicSubmission ? MAX_PUBLIC_RESULTS_KV : MAX_RESULTS_PER_SESSION;
+    if (bucketRecords.length >= cap) {
+      return {
+        result: {
+          status: 429,
+          body: { error: 'Достигнут максимальный лимит результатов в этой сессии.' },
+        },
+      };
+    }
+
+    if (targetSession?.blockRepeat) {
+      const normName = record.studentName.trim().toLowerCase();
+      const normGroup = record.studentGroup.trim().toLowerCase();
+      const duplicate = bucketRecords.some(
+        (r) =>
+          r.mode === record.mode &&
+          r.studentName.trim().toLowerCase() === normName &&
+          r.studentGroup.trim().toLowerCase() === normGroup,
+      );
+      if (duplicate) {
+        return {
+          result: {
+            status: 403,
+            body: {
+              error: `В сессии «${sessionCode}» повторная сдача отключена преподавателем (результат для «${record.studentName}» уже записан).`,
+            },
+          },
+        };
+      }
+    }
+
     store.results.unshift(record);
     if (store.results.length > MAX_LOCAL_RESULTS) {
       store.results = store.results.slice(0, MAX_LOCAL_RESULTS);
@@ -2145,7 +2206,15 @@ export async function handleResultsGet(
   }
 
   if (auth.role === 'teacher') {
-    const allowed = await canAuthAccessSessionCode(auth, filterCode);
+    let allowed = false;
+    try {
+      allowed = await canAuthAccessSessionCode(auth, filterCode);
+    } catch {
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при проверке доступа к сессии. Попробуйте снова.' },
+      };
+    }
     if (!allowed) {
       return {
         status: 403,
@@ -2212,7 +2281,15 @@ export async function handleResultsDelete(
     if (!sessionCode) {
       return { status: 400, body: { error: 'Укажите код вашей сессии для удаления результата.' } };
     }
-    const allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    let allowed = false;
+    try {
+      allowed = await canAuthAccessSessionCode(auth, sessionCode);
+    } catch {
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при проверке доступа к сессии. Попробуйте снова.' },
+      };
+    }
     if (!allowed) {
       return { status: 403, body: { error: 'Нет доступа к результатам чужой сессии.' } };
     }
@@ -2285,7 +2362,11 @@ export async function handleResultsDelete(
         };
       }
     } catch (err) {
-      console.warn('KV results delete failed, falling back to local store:', err);
+      console.warn('KV results delete failed:', err);
+      return {
+        status: 503,
+        body: { error: 'Временная ошибка базы данных при удалении результатов. Попробуйте снова.' },
+      };
     }
   }
 
@@ -2325,7 +2406,7 @@ export async function handleResultsDelete(
 }
 
 export async function readAllDeveloperSessionsAndResults(): Promise<{
-  sessions: (SchoolSession & { resultsCount: number; lastResultAt?: string })[];
+  sessions: (ReturnType<typeof sanitizeSessionForResponse> & { resultsCount: number })[];
   archivedSessions: ArchivedSessionSummary[];
   allResults: SchoolResultRecord[];
   storageStatus: StorageStatus;
@@ -2412,9 +2493,11 @@ export async function readAllDeveloperSessionsAndResults(): Promise<{
 
       return {
         sessions: sessions.map((s) => ({
-          ...s,
+          ...sanitizeSessionForResponse(s, {
+            resultsCount: counts.get(s.code) ?? 0,
+            lastResultAt: lastResultMap.get(s.code),
+          }),
           resultsCount: counts.get(s.code) ?? 0,
-          lastResultAt: lastResultMap.get(s.code),
         })),
         archivedSessions,
         allResults,
@@ -2457,9 +2540,11 @@ export async function readAllDeveloperSessionsAndResults(): Promise<{
 
   return {
     sessions: store.sessions.map((s) => ({
-      ...s,
+      ...sanitizeSessionForResponse(s, {
+        resultsCount: counts.get(s.code) ?? 0,
+        lastResultAt: lastResultMap.get(s.code),
+      }),
       resultsCount: counts.get(s.code) ?? 0,
-      lastResultAt: lastResultMap.get(s.code),
     })),
     archivedSessions,
     allResults,

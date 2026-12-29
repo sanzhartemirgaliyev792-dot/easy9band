@@ -119,6 +119,8 @@ interface EvaluationPanelProps {
   onClearResults?: () => void;
   onRetry?: () => void;
   feedbackContext?: string;
+  dedupeKey?: string;
+  hidePreviousDelta?: boolean;
 }
 
 function getBandTone(band: number): { bar: string; text: string; label: string } {
@@ -171,6 +173,8 @@ export function EvaluationPanel({
   onClearResults,
   onRetry,
   feedbackContext,
+  dedupeKey,
+  hidePreviousDelta = false,
 }: EvaluationPanelProps) {
   const [copied, setCopied] = useState(false);
 
@@ -303,7 +307,11 @@ export function EvaluationPanel({
   const combinedTone = combinedOverall !== null ? getBandTone(combinedOverall) : null;
   const otherTask: TaskType = taskType === 'task1' ? 'task2' : 'task1';
 
-  const previousBand = getPreviousBandForModule('writing', result.overallBand);
+  const previousBand = hidePreviousDelta
+    ? null
+    : getPreviousBandForModule('writing', result.overallBand, dedupeKey);
+  const hasRewrittenEssay = result.rewrittenEssay.trim().length > 0;
+  const isZeroAttempt = result.overallBand === 0 && !hasRewrittenEssay;
   const criteriaBars: ResultBreakdownBar[] = result.criteria.map((c) => ({
     label: c.name,
     valueLabel: `${formatBand(c.band)} / 9.0`,
@@ -466,7 +474,9 @@ export function EvaluationPanel({
 
         {result.corrections.length === 0 ? (
           <p className="pt-4 text-base text-slate-700 dark:text-zinc-200">
-            Критичных грамматических или лексических ошибок не обнаружено.
+            {isZeroAttempt
+              ? 'Недостаточно текста для разбора ошибок.'
+              : 'Критичных грамматических или лексических ошибок не обнаружено.'}
           </p>
         ) : (
           <ul className="divide-y divide-slate-200 dark:divide-white/[0.1]">
@@ -505,6 +515,7 @@ export function EvaluationPanel({
       </SurfaceCard>
 
       {/* 4. Rewritten Essay on Band 8.5 + Copy Button */}
+      {hasRewrittenEssay && (
       <SurfaceCard>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/[0.1]">
           <div>
@@ -562,6 +573,7 @@ export function EvaluationPanel({
             ))}
         </div>
       </SurfaceCard>
+      )}
 
       {feedbackContext && <FeedbackForm context={feedbackContext} />}
     </section>

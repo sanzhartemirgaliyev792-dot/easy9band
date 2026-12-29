@@ -84,7 +84,7 @@ function norm(s: string): string {
 }
 
 function normCompact(s: string): string {
-  return norm(s).replace(/[^a-z0-9]/g, '');
+  return norm(s).replace(/[^a-z0-9/%]/g, '');
 }
 
 function isReadingAnswerMatch(expected: string, given: string): boolean {
@@ -204,9 +204,15 @@ export function findEvidenceForQuestion(
     if (boxLine) extraAnswerText = boxLine.replace(/^[A-Z]\s+/i, '');
   }
 
-  // Check if the question explicitly references a paragraph ("According to Paragraph G...", "In Paragraph H...")
-  const explicitParaMatch = q.text.match(/\b(?:Paragraph|Section)\s+([A-H])\b/i);
-  const explicitParaLabel = explicitParaMatch ? explicitParaMatch[1].toUpperCase() : null;
+  // Check if the question explicitly references paragraph(s) ("According to Paragraph G...", "in Paragraphs E and F")
+  const explicitParaLabels = new Set<string>();
+  const pluralParaMatch = q.text.match(
+    /\b(?:Paragraphs?|Sections?)\s+([A-H])(?:\s*(?:and|&|,)\s*([A-H]))?\b/i,
+  );
+  if (pluralParaMatch) {
+    if (pluralParaMatch[1]) explicitParaLabels.add(pluralParaMatch[1].toUpperCase());
+    if (pluralParaMatch[2]) explicitParaLabels.add(pluralParaMatch[2].toUpperCase());
+  }
 
   const promptTokens = extractTokens(q.text);
   const answerTokens =
@@ -220,7 +226,7 @@ export function findEvidenceForQuestion(
   paragraphs.forEach((p, idx) => {
     const lower = p.text.toLowerCase();
     let score = 0;
-    if (explicitParaLabel && p.label?.trim().toUpperCase() === explicitParaLabel) {
+    if (explicitParaLabels.size > 0 && p.label && explicitParaLabels.has(p.label.trim().toUpperCase())) {
       score += 50;
     }
     if (primaryAnswer.length >= 3 && !/^(TRUE|FALSE|NOT GIVEN|YES|NO|[A-Z])$/i.test(primaryAnswer)) {
@@ -404,6 +410,8 @@ export function submitMockReading(body: unknown): CoreResult<MockReadingGradeRes
           correctAnswer: q.answer[0] ?? '',
           correct,
           partIndex: idx,
+          input: g.input,
+          prompt: q.text,
           ...evidence,
         });
       });

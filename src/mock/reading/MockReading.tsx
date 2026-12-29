@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   Check,
   ChevronDown,
@@ -56,6 +64,16 @@ import {
 } from '../../lib/useExamProtection';
 import { markVariantSeen, pickVariant } from '../../lib/variantPicker';
 import {
+  addHighlightSpan,
+  extractSelectionSegments,
+  hydrateHighlightSpans,
+  removeHighlightSpan,
+  serializeHighlightSpans,
+  updateHighlightSpanNote,
+  type HighlightSpan,
+  type SelectionSegment,
+} from './highlightUtils';
+import {
   READING_VARIANT_IDS,
   type MockReadingGradeResult,
   type PublicMockGroup,
@@ -90,6 +108,7 @@ interface Saved {
   flagged: Record<number, boolean>;
   highlights: Record<string, string[]>;
   highlightNotes?: Record<string, string>;
+  highlightSpans?: Record<string, HighlightSpan[]>;
   submitted: boolean;
   gradeResult: MockReadingGradeResult | null;
   studentName?: string;
@@ -125,48 +144,62 @@ function focusNextReadingInput(currentEl: HTMLInputElement) {
 
 function renderHighlightedText(
   text: string,
-  terms: string[],
-  notesMap: Record<string, string>,
-  paraKey: string,
-  onSelectHighlight: (term: string) => void,
+  spans: HighlightSpan[],
+  onSelectHighlight: (span: HighlightSpan) => void,
 ) {
-  if (terms.length === 0) return text;
-  const escaped = terms
-    .filter((t) => t.trim().length > 0)
-    .sort((a, b) => b.length - a.length)
-    .map((t) => {
-      const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const startsWord = /^[a-zA-Z0-9]/.test(t);
-      const endsWord = /[a-zA-Z0-9]$/.test(t);
-      return `${startsWord ? '\\b' : ''}${esc}${endsWord ? '\\b' : ''}`;
-    });
-  if (escaped.length === 0) return text;
+  if (spans.length === 0) return text;
 
-  const regex = new RegExp(`(${escaped.join('|')})`, 'g');
-  const parts = text.split(regex);
-  return parts.map((chunk, idx) => {
-    const matched = terms.find((t) => t === chunk);
-    if (!matched) return <span key={idx}>{chunk}</span>;
-    const note = notesMap[`${paraKey}::${matched}`];
-    return (
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+
+  for (const span of spans) {
+    const start = Math.max(cursor, Math.min(text.length, span.start));
+    const end = Math.max(start, Math.min(text.length, span.end));
+    if (end <= start) continue;
+
+    if (start > cursor) {
+      nodes.push(text.slice(cursor, start));
+    }
+
+    const chunk = text.slice(start, end);
+    nodes.push(
       <mark
-        key={idx}
+        key={`${start}-${end}`}
         onClick={(e) => {
+          const sel = window.getSelection();
+          if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+            return;
+          }
           e.stopPropagation();
-          onSelectHighlight(matched);
+          onSelectHighlight(span);
         }}
-        title={note ? `Заметка: ${note} (нажмите для просмотра или удаления)` : 'Нажмите, чтобы добавить заметку или снять выделение'}
-        className="cursor-pointer rounded bg-amber-200/85 px-0.5 text-slate-900 hover:bg-amber-300/85"
+        title={
+          span.note
+            ? `Заметка: ${span.note} (нажмите для просмотра или удаления)`
+            : 'Нажмите, чтобы добавить заметку или снять выделение'
+        }
+        className="cursor-pointer rounded bg-amber-200/90 px-0.5 text-slate-900 hover:bg-amber-300/90 dark:bg-amber-300/85 dark:text-slate-950 dark:hover:bg-amber-200"
       >
         {chunk}
-        {note && (
-          <span className="ml-0.5 inline-block rounded bg-amber-500/30 px-1 text-[10px] font-semibold text-amber-950 align-super">
+        {span.note && (
+          <span
+            data-highlight-badge="true"
+            aria-hidden="true"
+            className="ml-0.5 inline-block rounded bg-amber-500/30 px-1 text-[10px] font-semibold text-amber-950 align-super select-none"
+          >
             ✎
           </span>
         )}
-      </mark>
+      </mark>,
     );
-  });
+    cursor = end;
+  }
+
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+
+  return nodes.length > 0 ? nodes : text;
 }
 
 interface DevReadingAnswerHint {
@@ -407,18 +440,25 @@ function MockReadingRun({
   const [flagged, setFlagged] = useState<Record<number, boolean>>(
     examSession ? (examSession.initialFlagged ?? {}) : (initialSaved?.flagged ?? {}),
   );
-  const [highlights, setHighlights] = useState<Record<string, string[]>>(
-    examSession ? (examSession.initialHighlights ?? {}) : (initialSaved?.highlights ?? {}),
-  );
-  const [highlightNotes, setHighlightNotes] = useState<Record<string, string>>(
-    initialSaved?.highlightNotes ?? {},
+  const [highlightSpans, setHighlightSpans] = useState<Record<string, HighlightSpan[]>>(() =>
+    hydrateHighlightSpans(
+      variant,
+      examSession ? undefined : initialSaved?.highlightSpans,
+      examSession ? examSession.initialHighlights : initialSaved?.highlights,
+      examSession ? undefined : initialSaved?.highlightNotes,
+    ),
   );
   const [eliminated, setEliminated] = useState<Record<string, boolean>>({});
   const [strikeMode, setStrikeMode] = useState(false);
   const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md');
   const [splitPct, setSplitPct] = useState(50);
   const [collapsedBoxes, setCollapsedBoxes] = useState<Record<string, boolean>>({});
-  const [activeHighlight, setActiveHighlight] = useState<{ key: string; term: string } | null>(null);
+  const [activeHighlight, setActiveHighlight] = useState<{
+    key: string;
+    start: number;
+    end: number;
+    text: string;
+  } | null>(null);
   const [editingNoteValue, setEditingNoteValue] = useState('');
   const [submitted, setSubmitted] = useState<boolean>(
     examSession ? false : (initialSaved?.submitted ?? false),
@@ -433,8 +473,7 @@ function MockReadingRun({
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [showDevAnswers, setShowDevAnswers] = useState(false);
   const [selectionHint, setSelectionHint] = useState<{
-    key: string;
-    text: string;
+    segments: SelectionSegment[];
     x: number;
     y: number;
   } | null>(null);
@@ -449,12 +488,17 @@ function MockReadingRun({
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const [recordedPreviousBand, setRecordedPreviousBand] = useState<number | null | undefined>(undefined);
   const { isFocusMode } = useFocusMode();
 
+  const serializedHighlights = useMemo(
+    () => serializeHighlightSpans(highlightSpans),
+    [highlightSpans],
+  );
   const now = useNowTick(Boolean(endsAt && !submitted), 1000);
   useBeforeUnload(Boolean((endsAt !== null || isExam) && !submitted));
   const { justSaved } = useSavedIndicator(
-    JSON.stringify({ answers, flagged, highlights }),
+    JSON.stringify({ answers, flagged, highlightSpans }),
     Boolean((endsAt !== null || isExam) && !submitted),
   );
   const { metrics: activityMetrics } = useActivityTracker(
@@ -472,10 +516,20 @@ function MockReadingRun({
   const splitContainerRef = useRef<HTMLElement | null>(null);
   const passagePaneRef = useRef<HTMLElement | null>(null);
   const questionsPaneRef = useRef<HTMLElement | null>(null);
+  const selectionPopoverRef = useRef<HTMLDivElement | null>(null);
+  const noteDraftRef = useRef<string | null>(noteDraft);
+  noteDraftRef.current = noteDraft;
+  const splitCleanupRef = useRef<(() => void) | null>(null);
   const savedMobileScrollRef = useRef<{ passage: number; questions: number }>({
     passage: 0,
     questions: 0,
   });
+
+  useEffect(() => {
+    return () => {
+      splitCleanupRef.current?.();
+    };
+  }, []);
 
   // Сохранение состояния (Short Reading хранится отдельно и никогда не перезаписывает Mock Reading)
   useEffect(() => {
@@ -484,7 +538,11 @@ function MockReadingRun({
         firstSyncRef.current = false;
         return;
       }
-      examSessionRef.current?.onUpdateState?.({ answers, flagged, highlights });
+      examSessionRef.current?.onUpdateState?.({
+        answers,
+        flagged,
+        highlights: serializedHighlights,
+      });
       return;
     }
     if (endsAt === null && !submitted) return;
@@ -495,8 +553,8 @@ function MockReadingRun({
         endsAt,
         answers,
         flagged,
-        highlights,
-        highlightNotes,
+        highlights: serializedHighlights,
+        highlightSpans,
         submitted,
         gradeResult,
         studentName: participant.studentName,
@@ -516,8 +574,8 @@ function MockReadingRun({
     endsAt,
     answers,
     flagged,
-    highlights,
-    highlightNotes,
+    serializedHighlights,
+    highlightSpans,
     submitted,
     gradeResult,
     participant,
@@ -612,6 +670,11 @@ function MockReadingRun({
         ? `Короткий Reading · ${gradeResult.title}`
         : `Mock Reading · ${gradeResult.title}`,
     });
+    if (savedAttempt) {
+      setRecordedPreviousBand(
+        typeof savedAttempt.previousBand === 'number' ? savedAttempt.previousBand : null,
+      );
+    }
     if (resultSentRef.current !== key) {
       resultSentRef.current = key;
       const categoryByN = new Map<number, QuestionCategory>();
@@ -699,17 +762,17 @@ function MockReadingRun({
 
   // Автосдача по окончании времени
   useEffect(() => {
-    if (endsAt && !submitted && now >= endsAt) {
+    if (endsAt && !submitted && !submitError && now >= endsAt) {
       void submitToServer();
     }
-  }, [now, endsAt, submitted, submitToServer]);
+  }, [now, endsAt, submitted, submitError, submitToServer]);
 
   // Догрузка результата после перезагрузки на экране сдачи
   useEffect(() => {
-    if (!isExam && submitted && !gradeResult && !submitting && !submitStartedRef.current) {
+    if (!isExam && submitted && !gradeResult && !submitting && !submitError && !submitStartedRef.current) {
       void submitToServer();
     }
-  }, [isExam, submitted, gradeResult, submitting, submitToServer]);
+  }, [isExam, submitted, gradeResult, submitting, submitError, submitToServer]);
 
   const secondsLeft = endsAt ? Math.max(0, Math.floor((endsAt - now) / 1000)) : DURATION_SEC;
   const answeredCount = ALL_QUESTIONS.filter((q) => answers[q.n]?.trim()).length;
@@ -720,53 +783,86 @@ function MockReadingRun({
   const toggleEliminated = (n: number, val: string) =>
     setEliminated((p) => ({ ...p, [`${n}:${val}`]: !p[`${n}:${val}`] }));
 
-  // Dismiss floating highlight popover on scroll (only on desktop; mobile dock stays handy)
+  const currentPart = variant.parts[partIdx] ?? variant.parts[0];
+  const currentPartParaTextMap = useMemo(() => {
+    const map = new Map<string, string>();
+    currentPart.passage.paragraphs.forEach((p, idx) => {
+      map.set(`${partIdx}-${idx}`, p.text);
+    });
+    return map;
+  }, [currentPart, partIdx]);
+  const currentPartParaTextMapRef = useRef(currentPartParaTextMap);
+  currentPartParaTextMapRef.current = currentPartParaTextMap;
+
+  const capturePassageSelection = useCallback((clearIfEmpty: boolean) => {
+    if (noteDraftRef.current !== null) return;
+    const passageEl = passagePaneRef.current;
+    if (!passageEl) return;
+
+    const extracted = extractSelectionSegments(passageEl, currentPartParaTextMapRef.current);
+    if (!extracted) {
+      if (clearIfEmpty) setSelectionHint(null);
+      return;
+    }
+
+    const { segments, rect } = extracted;
+    const popoverWidth = 260;
+    const x = Math.min(
+      Math.max(12, window.innerWidth - popoverWidth - 12),
+      Math.max(12, rect.left + rect.width / 2 - popoverWidth / 2),
+    );
+    const y =
+      rect.top >= 64
+        ? rect.top - 48
+        : Math.min(window.innerHeight - 64, rect.bottom + 8);
+
+    setActiveHighlight(null);
+    setSelectionHint({ segments, x, y });
+  }, []);
+
+  // Dismiss floating highlight popover when the passage pane scrolls on desktop (never while typing a note)
   useEffect(() => {
     if (!selectionHint) return;
-    const hide = () => {
-      if (window.innerWidth >= 768) {
+    const passageEl = passagePaneRef.current;
+    if (!passageEl) return;
+    const hideOnScroll = () => {
+      if (window.innerWidth >= 768 && noteDraftRef.current === null) {
         setSelectionHint(null);
-        setNoteDraft(null);
       }
     };
-    window.addEventListener('scroll', hide, true);
-    return () => window.removeEventListener('scroll', hide, true);
+    passageEl.addEventListener('scroll', hideOnScroll, { passive: true });
+    return () => passageEl.removeEventListener('scroll', hideOnScroll);
   }, [selectionHint]);
 
-  // Touch & desktop selectionchange listener so iPad/phone text highlighting works natively
+  // Dismiss selection popover when clicking outside it
+  useEffect(() => {
+    if (!selectionHint) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (target && selectionPopoverRef.current?.contains(target)) return;
+      setSelectionHint(null);
+      setNoteDraft(null);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [selectionHint]);
+
+  // Touch & keyboard selectionchange listener so iPad/phone/Shift+Arrow highlighting works reliably
   useEffect(() => {
     const isTestVisible = Boolean((isExam || endsAt) && !submitted);
     if (!isTestVisible) return;
 
     let timer: number | null = null;
     const onSelectionChange = () => {
+      if (noteDraftRef.current !== null) return;
       if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        const sel = window.getSelection();
-        const raw = sel?.toString().trim() ?? '';
-        if (!sel || sel.rangeCount === 0 || raw.length < 3 || raw.length > 140) {
-          return;
-        }
-        const anchorNode = sel.anchorNode;
-        const passageEl = passagePaneRef.current;
-        if (!anchorNode || !passageEl || !passageEl.contains(anchorNode)) return;
-        const parentEl =
-          anchorNode.nodeType === Node.ELEMENT_NODE
-            ? (anchorNode as Element)
-            : anchorNode.parentElement;
-        const paraEl = parentEl?.closest('[data-para-key]');
-        const paraKey = paraEl?.getAttribute('data-para-key');
-        if (!paraKey) return;
-
-        const rect = sel.getRangeAt(0).getBoundingClientRect();
-        setActiveHighlight(null);
-        setSelectionHint({
-          key: paraKey,
-          text: raw,
-          x: Math.min(window.innerWidth - 150, Math.max(16, rect.left + rect.width / 2 - 70)),
-          y: Math.max(12, rect.top - 44),
-        });
-      }, 170);
+        capturePassageSelection(false);
+      }, 130);
     };
 
     document.addEventListener('selectionchange', onSelectionChange);
@@ -774,12 +870,13 @@ function MockReadingRun({
       if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener('selectionchange', onSelectionChange);
     };
-  }, [isExam, endsAt, submitted]);
+  }, [isExam, endsAt, submitted, capturePassageSelection]);
 
   const startSplitResize = (e: React.PointerEvent<HTMLDivElement>) => {
     const container = splitContainerRef.current;
     if (!container) return;
     e.preventDefault();
+    splitCleanupRef.current?.();
     const rect = container.getBoundingClientRect();
     const onMove = (moveEvt: PointerEvent) => {
       const pct = ((moveEvt.clientX - rect.left) / rect.width) * 100;
@@ -788,9 +885,13 @@ function MockReadingRun({
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      splitCleanupRef.current = null;
     };
+    splitCleanupRef.current = onUp;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const switchMobilePane = (nextPane: 'passage' | 'questions') => {
@@ -868,81 +969,76 @@ function MockReadingRun({
   const jumpTo = (n: number) => {
     const idx = variant.parts.findIndex((p) => p.groups.some((g) => g.questions.some((q) => q.n === n)));
     if (idx >= 0 && idx !== partIdx) {
+      setSelectionHint(null);
+      setNoteDraft(null);
+      setActiveHighlight(null);
       setPartIdx(idx);
       savedMobileScrollRef.current = { passage: 0, questions: 0 };
+      setMobilePane('questions');
+    } else {
+      switchMobilePane('questions');
     }
-    switchMobilePane('questions');
     window.setTimeout(
       () => document.getElementById(`q-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
       60,
     );
   };
 
-  const handleParagraphMouseUp = (key: string) => {
-    const sel = window.getSelection();
-    const raw = sel?.toString().trim() ?? '';
-    if (raw.length < 3 || raw.length > 140 || !sel || sel.rangeCount === 0) {
-      setSelectionHint(null);
-      return;
-    }
-    const rect = sel.getRangeAt(0).getBoundingClientRect();
-    setActiveHighlight(null);
-    setSelectionHint({
-      key,
-      text: raw,
-      x: Math.min(window.innerWidth - 150, Math.max(16, rect.left + rect.width / 2 - 70)),
-      y: Math.max(12, rect.top - 44),
-    });
+  const handlePassageMouseUp = () => {
+    capturePassageSelection(true);
   };
 
   const applyHighlight = (note?: string) => {
-    if (!selectionHint) return;
-    const { key, text } = selectionHint;
-    setHighlights((prev) => {
-      const existing = prev[key] ?? [];
-      if (existing.includes(text)) return prev;
-      return { ...prev, [key]: [...existing, text] };
+    if (!selectionHint || selectionHint.segments.length === 0) return;
+    const trimmedNote = note?.trim().slice(0, 180) || undefined;
+    const { segments } = selectionHint;
+    setHighlightSpans((prev) => {
+      const next = { ...prev };
+      segments.forEach((seg, idx) => {
+        next[seg.key] = addHighlightSpan(next[seg.key] ?? [], {
+          start: seg.start,
+          end: seg.end,
+          note: idx === 0 ? trimmedNote : undefined,
+        });
+      });
+      return next;
     });
-    if (note && note.trim()) {
-      setHighlightNotes((prev) => ({
-        ...prev,
-        [`${key}::${text}`]: note.trim().slice(0, 180),
-      }));
-    }
     window.getSelection()?.removeAllRanges();
     setSelectionHint(null);
     setNoteDraft(null);
   };
 
-  const openHighlightInspector = (key: string, term: string) => {
+  const openHighlightInspector = (key: string, span: HighlightSpan, paraText: string) => {
     setSelectionHint(null);
     setNoteDraft(null);
-    setActiveHighlight({ key, term });
-    setEditingNoteValue(highlightNotes[`${key}::${term}`] ?? '');
+    setActiveHighlight({
+      key,
+      start: span.start,
+      end: span.end,
+      text: paraText.slice(span.start, span.end),
+    });
+    setEditingNoteValue(span.note ?? '');
   };
 
-  const saveHighlightNote = (key: string, term: string, note: string) => {
-    const trimmed = note.trim().slice(0, 180);
-    setHighlightNotes((prev) => {
-      const copy = { ...prev };
-      if (trimmed) copy[`${key}::${term}`] = trimmed;
-      else delete copy[`${key}::${term}`];
-      return copy;
-    });
+  const saveHighlightNote = (key: string, start: number, end: number, note: string) => {
+    setHighlightSpans((prev) => ({
+      ...prev,
+      [key]: updateHighlightSpanNote(prev[key] ?? [], start, end, note),
+    }));
     setActiveHighlight(null);
   };
 
-  const removeHighlightTerm = (key: string, term: string) => {
-    setHighlights((prev) => ({
-      ...prev,
-      [key]: (prev[key] ?? []).filter((t) => t !== term),
-    }));
-    setHighlightNotes((prev) => {
+  const removeHighlightItem = (key: string, start: number, end: number) => {
+    setHighlightSpans((prev) => {
+      const nextList = removeHighlightSpan(prev[key] ?? [], start, end);
       const copy = { ...prev };
-      delete copy[`${key}::${term}`];
+      if (nextList.length > 0) copy[key] = nextList;
+      else delete copy[key];
       return copy;
     });
-    setActiveHighlight((cur) => (cur && cur.key === key && cur.term === term ? null : cur));
+    setActiveHighlight((cur) =>
+      cur && cur.key === key && cur.start === start && cur.end === end ? null : cur,
+    );
   };
 
   const shell =
@@ -1020,14 +1116,17 @@ function MockReadingRun({
 
   /* ---------- Результаты + разбор ответов (только для standalone Mock Reading) ---------- */
   if (submitted && !isExam) {
-    const totalHighlights = Object.values(highlights).reduce((acc, arr) => acc + arr.length, 0);
-    const previousBand = gradeResult
-      ? getPreviousBandForModule(
-          'reading',
-          gradeResult.band,
-          `${isShortDrill ? 'short-reading' : 'mock-reading'}:${variant.id}:${endsAt ?? 'done'}`,
-        )
-      : null;
+    const totalHighlights = Object.values(highlightSpans).reduce((acc, arr) => acc + arr.length, 0);
+    const previousBand =
+      recordedPreviousBand !== undefined
+        ? recordedPreviousBand
+        : gradeResult
+          ? getPreviousBandForModule(
+              'reading',
+              gradeResult.band,
+              `${isShortDrill ? 'short-reading' : 'mock-reading'}:${variant.id}:${endsAt ?? 'done'}`,
+            )
+          : null;
 
     const partBars: ResultBreakdownBar[] = gradeResult
       ? variant.parts.map((p, idx) => {
@@ -1050,11 +1149,12 @@ function MockReadingRun({
           theme={theme}
           onToggleTheme={onToggleTheme}
           right={
-            <div className="flex items-center gap-2">
-              <AppButton variant="secondary" size="sm" onClick={restart}>
-                Новый вариант
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <AppButton variant="secondary" size="sm" onClick={restart} className="px-2.5 sm:px-3.5 text-xs sm:text-[13px]">
+                <span className="sm:hidden">Новый</span>
+                <span className="hidden sm:inline">Новый вариант</span>
               </AppButton>
-              <AppButton variant="primary" size="sm" onClick={onExit}>
+              <AppButton variant="primary" size="sm" onClick={onExit} className="px-2.5 sm:px-3.5 text-xs sm:text-[13px]">
                 В меню
               </AppButton>
             </div>
@@ -1103,10 +1203,10 @@ function MockReadingRun({
   }
 
   /* ---------- Сам тест (Strict Light-Paper Exam Mode) ---------- */
-  const part = variant.parts[partIdx] ?? variant.parts[0];
+  const part = currentPart;
   const timerLow = secondsLeft <= 300;
   const partHighlightsCount = part.passage.paragraphs.reduce(
-    (sum, _, i) => sum + (highlights[`${partIdx}-${i}`]?.length ?? 0),
+    (sum, _, i) => sum + (highlightSpans[`${partIdx}-${i}`]?.length ?? 0),
     0,
   );
 
@@ -1391,7 +1491,7 @@ function MockReadingRun({
                     : 'text-[#584F45] hover:bg-[#EFE9DF] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:bg-[#262421] dark:hover:text-[#EFE9DE]'
                 }`}
               >
-                Part {i + 1}{' '}
+                Part {(singlePartIndex ?? i) + 1}{' '}
                 <span className="font-mono-tabular text-[11px] sm:text-xs text-[#6C6357] dark:text-[#90897E]">
                   {done}/{qs.length}
                 </span>
@@ -1446,19 +1546,11 @@ function MockReadingRun({
               type="button"
               onClick={() => {
                 setActiveHighlight(null);
-                setHighlights((prev) => {
+                setHighlightSpans((prev) => {
                   const copy = { ...prev };
                   part.passage.paragraphs.forEach((_, idx) => {
                     delete copy[`${partIdx}-${idx}`];
                   });
-                  return copy;
-                });
-                setHighlightNotes((prev) => {
-                  const prefix = `${partIdx}-`;
-                  const copy = { ...prev };
-                  for (const key of Object.keys(copy)) {
-                    if (key.startsWith(prefix)) delete copy[key];
-                  }
                   return copy;
                 });
               }}
@@ -1473,25 +1565,25 @@ function MockReadingRun({
       )}
 
       {/* Мобильный переключатель Текст / Вопросы (только на телефонах < md; iPad 768px+ сразу в 2-колоночном Split-режиме!) */}
-      <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5 md:hidden dark:border-white/[0.08] dark:bg-[#0D0D10]">
+      <div className="grid grid-cols-2 gap-1 border-b border-[#1F1B16]/10 bg-[#F2EDE3] p-1.5 md:hidden dark:border-[#EFE9DE]/10 dark:bg-[#191815]">
         <button
           type="button"
           onClick={() => switchMobilePane('passage')}
           className={`rounded-lg py-2 text-xs font-medium transition-colors cursor-pointer ${
             mobilePane === 'passage'
-              ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.12] dark:text-zinc-100'
-              : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+              ? 'bg-[#FDFBF7] text-[#1F1B16] shadow-xs dark:bg-[#262421] dark:text-[#EFE9DE]'
+              : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#C5BEB2] dark:hover:text-[#EFE9DE]'
           }`}
         >
-          Текст (Part {partIdx + 1})
+          Текст (Part {(singlePartIndex ?? partIdx) + 1})
         </button>
         <button
           type="button"
           onClick={() => switchMobilePane('questions')}
           className={`rounded-lg py-2 text-xs font-medium transition-colors cursor-pointer ${
             mobilePane === 'questions'
-              ? 'bg-white text-slate-950 shadow-xs dark:bg-white/[0.12] dark:text-zinc-100'
-              : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400'
+              ? 'bg-[#FDFBF7] text-[#1F1B16] shadow-xs dark:bg-[#262421] dark:text-[#EFE9DE]'
+              : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#C5BEB2] dark:hover:text-[#EFE9DE]'
           }`}
         >
           Вопросы ({answeredCount}/{ALL_QUESTIONS.length})
@@ -1506,6 +1598,7 @@ function MockReadingRun({
       >
         <section
           ref={passagePaneRef}
+          onMouseUp={handlePassageMouseUp}
           className={`h-full overflow-y-auto bg-[#FDFBF7] dark:bg-[#181715] p-5 sm:p-7 lg:p-9 font-reading md:shrink-0 md:w-[var(--reading-split)] ${
             mobilePane === 'passage' ? 'block flex-1 md:flex-none' : 'hidden md:block'
           }`}
@@ -1530,21 +1623,22 @@ function MockReadingRun({
             >
               {part.passage.paragraphs.map((p, i) => {
                 const pKey = `${partIdx}-${i}`;
-                const terms = highlights[pKey] ?? [];
+                const spans = highlightSpans[pKey] ?? [];
                 return (
-                  <p
-                    key={i}
-                    data-para-key={pKey}
-                    onMouseUp={() => handleParagraphMouseUp(pKey)}
-                  >
+                  <p key={i} data-para-key={pKey}>
                     {p.label && (
-                      <span className="mr-2 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70]">
+                      <span
+                        aria-hidden="true"
+                        className="mr-2 font-mono-tabular text-xs font-semibold text-[#8F1D22] dark:text-[#DF6C70] select-none"
+                      >
                         {p.label}
                       </span>
                     )}
-                    {renderHighlightedText(p.text, terms, highlightNotes, pKey, (term) =>
-                      openHighlightInspector(pKey, term),
-                    )}
+                    <span data-para-text={pKey}>
+                      {renderHighlightedText(p.text, spans, (span) =>
+                        openHighlightInspector(pKey, span, p.text),
+                      )}
+                    </span>
                   </p>
                 );
               })}
@@ -1620,28 +1714,35 @@ function MockReadingRun({
         </section>
       </main>
 
-      {/* Всплывающая панель выделения и заметок (на телефоне закреплена внизу, чтобы не перекрывалась меню iOS!) */}
+      {/* Всплывающая панель выделения и заметок (на телефоне закреплена над футером, чтобы не перекрываться меню iOS и панелью вопросов) */}
       {selectionHint && (
         <div
+          ref={selectionPopoverRef}
           style={{ '--sel-x': `${selectionHint.x}px`, '--sel-y': `${selectionHint.y}px` } as CSSProperties}
-          className="fixed z-40 bottom-16 left-1/2 -translate-x-1/2 md:bottom-auto md:translate-x-0 md:left-[var(--sel-x)] md:top-[var(--sel-y)] rounded-lg border border-amber-400 bg-amber-50 p-1.5 shadow-lg space-y-1.5 max-w-[92vw] sm:max-w-[290px]"
+          onMouseDown={(e) => {
+            if ((e.target as HTMLElement).tagName !== 'INPUT') {
+              e.preventDefault();
+            }
+          }}
+          onMouseUp={(e) => e.stopPropagation()}
+          className="fixed z-40 bottom-28 left-1/2 -translate-x-1/2 md:bottom-auto md:translate-x-0 md:left-[var(--sel-x)] md:top-[var(--sel-y)] rounded-lg border border-amber-400 bg-amber-50 dark:border-amber-500/50 dark:bg-[#22201D] p-1.5 shadow-lg space-y-1.5 max-w-[94vw] sm:max-w-[320px]"
         >
           {noteDraft === null ? (
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => applyHighlight()}
-                className="inline-flex items-center gap-1 rounded-md bg-amber-200/85 px-2.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-300 cursor-pointer"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-200/90 px-2.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-amber-300 cursor-pointer"
               >
-                <Highlighter className="h-3.5 w-3.5 text-amber-800" />
+                <Highlighter className="h-3.5 w-3.5 shrink-0 text-amber-800" />
                 Выделить
               </button>
               <button
                 type="button"
                 onClick={() => setNoteDraft('')}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-amber-100 cursor-pointer"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-400/60 bg-white dark:bg-[#161513] px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-[#EFE9DE] hover:bg-amber-100 dark:hover:bg-[#2B2824] cursor-pointer"
               >
-                <StickyNote className="h-3.5 w-3.5 text-amber-700" />
+                <StickyNote className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                 + Заметка
               </button>
               <button
@@ -1651,7 +1752,7 @@ function MockReadingRun({
                   setSelectionHint(null);
                   setNoteDraft(null);
                 }}
-                className="rounded-md p-1 text-slate-600 hover:bg-amber-100 cursor-pointer"
+                className="rounded-md p-1 text-slate-600 dark:text-[#ADA69B] hover:bg-amber-100 dark:hover:bg-[#2B2824] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1669,15 +1770,32 @@ function MockReadingRun({
                 autoFocus
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSelectionHint(null);
+                    setNoteDraft(null);
+                  }
+                }}
                 placeholder="Короткая заметка…"
-                maxLength={140}
-                className="w-44 rounded border border-amber-400 bg-white px-2 py-1 text-base sm:text-xs text-slate-900 focus:outline-none"
+                maxLength={180}
+                className="w-44 rounded border border-amber-400 bg-white dark:bg-[#161513] px-2 py-1 text-base sm:text-xs text-slate-900 dark:text-[#EFE9DE] focus:outline-none"
               />
               <button
                 type="submit"
-                className="rounded bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 cursor-pointer"
+                className="rounded bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 cursor-pointer whitespace-nowrap"
               >
                 ОК
+              </button>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                onClick={() => {
+                  setSelectionHint(null);
+                  setNoteDraft(null);
+                }}
+                className="rounded-md p-1 text-slate-600 dark:text-[#ADA69B] hover:bg-amber-100 dark:hover:bg-[#2B2824] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
               </button>
             </form>
           )}
@@ -1689,11 +1807,11 @@ function MockReadingRun({
         <div
           role="dialog"
           aria-label="Выделенный фрагмент и заметка"
-          className="fixed z-40 bottom-16 left-1/2 -translate-x-1/2 w-[min(92vw,360px)] rounded-xl border border-amber-400/80 bg-[#FDFBF7] dark:bg-[#1C1A18] p-3.5 shadow-xl space-y-2.5"
+          className="fixed z-40 bottom-28 md:bottom-16 left-1/2 -translate-x-1/2 w-[min(92vw,360px)] rounded-xl border border-amber-400/80 bg-[#FDFBF7] dark:bg-[#1C1A18] p-3.5 shadow-xl space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs font-medium text-[#1F1B16] dark:text-[#EFE9DE] line-clamp-2">
-              «{activeHighlight.term}»
+              «{activeHighlight.text}»
             </p>
             <button
               type="button"
@@ -1707,7 +1825,12 @@ function MockReadingRun({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              saveHighlightNote(activeHighlight.key, activeHighlight.term, editingNoteValue);
+              saveHighlightNote(
+                activeHighlight.key,
+                activeHighlight.start,
+                activeHighlight.end,
+                editingNoteValue,
+              );
             }}
             className="flex items-center gap-1.5"
           >
@@ -1729,7 +1852,13 @@ function MockReadingRun({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => removeHighlightTerm(activeHighlight.key, activeHighlight.term)}
+              onClick={() =>
+                removeHighlightItem(
+                  activeHighlight.key,
+                  activeHighlight.start,
+                  activeHighlight.end,
+                )
+              }
               className="inline-flex items-center gap-1 text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70] hover:underline cursor-pointer"
             >
               <Eraser className="h-3.5 w-3.5" />
@@ -1741,7 +1870,7 @@ function MockReadingRun({
 
       {/* Навигатор по вопросам (скрывается в режиме концентрации) */}
       {!isFocusMode && (
-      <footer className="border-t border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-3 sm:px-4 py-1.5 sm:py-2 max-h-24 overflow-y-auto">
+      <footer className="border-t border-[#1F1B16]/10 bg-[#FDFBF7] dark:border-[#EFE9DE]/10 dark:bg-[#161513] px-2.5 sm:px-3.5 py-1.5 sm:py-2 max-h-24 overflow-y-auto">
         <div className="flex flex-wrap gap-1 justify-center sm:justify-start">
           {ALL_QUESTIONS.map((q) => {
             const isAnswered = !!answers[q.n]?.trim();
@@ -1751,7 +1880,7 @@ function MockReadingRun({
                 key={q.n}
                 type="button"
                 onClick={() => jumpTo(q.n)}
-                className={`h-9 w-9 sm:h-7 sm:w-7 rounded-[6px] text-xs font-mono-tabular cursor-pointer transition-colors ${
+                className={`h-9 w-9 sm:h-7 sm:w-[27px] rounded-[6px] text-xs font-mono-tabular cursor-pointer transition-colors ${
                   isAnswered
                     ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
                     : 'border border-[#1F1B16]/16 bg-[#F2EDE3] text-[#584F45] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:bg-[#1C1A18] dark:text-[#ADA69B] dark:hover:bg-[#262421]'

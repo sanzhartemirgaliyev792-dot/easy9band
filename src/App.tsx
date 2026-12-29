@@ -163,7 +163,7 @@ export default function App() {
 
   if (activeModule === 'speaking') {
     return (
-      <div className="min-h-screen overflow-x-hidden studio-backdrop text-[var(--text-primary)] flex flex-col transition-colors">
+      <div className="min-h-screen overflow-x-clip studio-backdrop text-[var(--text-primary)] flex flex-col transition-colors">
         <AppHeader
           maxWidthClass="max-w-5xl"
           theme={theme}

@@ -136,10 +136,14 @@ export function ListeningAudioBar({
   volumeRef.current = volume;
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
+  const lastNotifiedPartRef = useRef<number | null>(null);
+  const onEstimatedPartChangeRef = useRef(onEstimatedPartChange);
+  onEstimatedPartChangeRef.current = onEstimatedPartChange;
 
   // Native <audio> setup when audioSrc is provided
   useEffect(() => {
     if (!isNativeAudio || !audioSrc) return;
+    lastNotifiedPartRef.current = null;
     setIsReady(false);
     setIsPlaying(false);
     setIsBuffering(false);
@@ -167,6 +171,7 @@ export function ListeningAudioBar({
   // Initialize YouTube IFrame Player only when audioSrc is NOT used
   useEffect(() => {
     if (isNativeAudio || !videoId) return;
+    lastNotifiedPartRef.current = null;
     let active = true;
     let readyReached = false;
     setIsReady(false);
@@ -308,6 +313,7 @@ export function ListeningAudioBar({
   // Stop audio when test is reset
   useEffect(() => {
     if (resetSignal === 0) return;
+    lastNotifiedPartRef.current = null;
     if (isNativeAudio) {
       const el = audioRef.current;
       if (el) {
@@ -360,15 +366,45 @@ export function ListeningAudioBar({
             setHasEnded(false);
           }
           if (isStrict && examAudioStartedAt) {
-            // Синхронизация с реальным временем экзамена (после перезагрузки страницы или сбоя)
-            const elapsedSec = (Date.now() - examAudioStartedAt) / 1000;
-            const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
-            if (total > 0 && elapsedSec >= total - 0.5) {
-              setHasEnded(true);
-              setCurrentTime(total);
+            // Синхронизация с реальным временем экзамена (после перезагрузки страницы или сбоя, включая iOS/Safari с readyState === 0)
+            const syncToElapsed = (): boolean => {
+              const elapsedSec = (Date.now() - examAudioStartedAt) / 1000;
+              const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+              if (total > 0 && elapsedSec >= total - 0.5) {
+                el.pause();
+                setIsPlaying(false);
+                setHasEnded(true);
+                setCurrentTime(total);
+                return false;
+              }
+              if (elapsedSec > 0) {
+                try {
+                  el.currentTime = elapsedSec;
+                } catch {
+                  // ignore seek error
+                }
+              }
+              return true;
+            };
+
+            if (el.readyState < 1) {
+              await el.play();
+              if (el.readyState < 1) {
+                await new Promise<void>((resolve) => {
+                  const done = () => {
+                    el.removeEventListener('loadedmetadata', done);
+                    el.removeEventListener('canplay', done);
+                    resolve();
+                  };
+                  el.addEventListener('loadedmetadata', done, { once: true });
+                  el.addEventListener('canplay', done, { once: true });
+                  window.setTimeout(done, 4000);
+                });
+              }
+              syncToElapsed();
               return;
             }
-            if (elapsedSec > 0) el.currentTime = elapsedSec;
+            if (!syncToElapsed()) return;
           }
           await el.play();
           if (!examAudioStartedAt && !hasStarted) onPlaybackStart?.(Date.now());
@@ -507,13 +543,12 @@ export function ListeningAudioBar({
             : 3
       : null;
 
-  const lastNotifiedPartRef = useRef<number | null>(null);
   useEffect(() => {
     if (estimatedPartIdx !== null && estimatedPartIdx !== lastNotifiedPartRef.current) {
       lastNotifiedPartRef.current = estimatedPartIdx;
-      onEstimatedPartChange?.(estimatedPartIdx);
+      onEstimatedPartChangeRef.current?.(estimatedPartIdx);
     }
-  }, [estimatedPartIdx, onEstimatedPartChange]);
+  }, [estimatedPartIdx]);
 
   const onProgressRef = useRef(onProgressChange);
   onProgressRef.current = onProgressChange;

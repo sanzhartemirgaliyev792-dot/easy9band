@@ -5,7 +5,7 @@ export async function POST(request: Request): Promise<Response> {
   const rl = await checkEndpointRateLimit({
     namespace: 'reading-submit',
     key: extractRequestClientIp(request),
-    limit: 30,
+    limit: 400,
     windowSec: 15 * 60,
   });
   if (!rl.allowed) {

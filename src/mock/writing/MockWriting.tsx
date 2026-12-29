@@ -273,6 +273,28 @@ function MockWritingRun({
   const examSessionRef = useRef(examSession);
   examSessionRef.current = examSession;
   const firstSyncRef = useRef(true);
+  const mountedRef = useRef(true);
+  const jitterTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (jitterTimerRef.current !== null) {
+        window.clearTimeout(jitterTimerRef.current);
+        jitterTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!zoomedImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomedImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedImage]);
 
   useEffect(() => {
     if (isExam) {
@@ -476,17 +498,21 @@ function MockWritingRun({
         wordCount: words,
         sessionCode: activeSessionCode,
       });
+      if (!mountedRef.current) return;
       setResults((p) => ({ ...p, [task]: payload }));
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка при проверке эссе.';
       setErrors((p) => ({ ...p, [task]: message }));
     } finally {
-      setEvaluating((p) => ({ ...p, [task]: false }));
+      if (mountedRef.current) {
+        setEvaluating((p) => ({ ...p, [task]: false }));
+      }
     }
   };
 
   const evaluateSequential = async (tasks: TaskType[]) => {
-    if (tasks.length === 0) return;
+    if (tasks.length === 0 || !mountedRef.current) return;
     setEvaluating((p) => {
       const next = { ...p };
       for (const t of tasks) next[t] = true;
@@ -494,9 +520,15 @@ function MockWritingRun({
     });
     if (tasks.length > 1) {
       const jitterMs = Math.floor(Math.random() * 3000);
-      await new Promise((resolve) => window.setTimeout(resolve, jitterMs));
+      await new Promise<void>((resolve) => {
+        jitterTimerRef.current = window.setTimeout(() => {
+          jitterTimerRef.current = null;
+          resolve();
+        }, jitterMs);
+      });
     }
     for (const t of tasks) {
+      if (!mountedRef.current) return;
       await evaluate(t);
     }
   };
@@ -721,11 +753,12 @@ function MockWritingRun({
           theme={theme}
           onToggleTheme={onToggleTheme}
           right={
-            <div className="flex items-center gap-2">
-              <AppButton variant="secondary" size="sm" onClick={restart}>
-                Новый вариант
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <AppButton variant="secondary" size="sm" onClick={restart} className="px-2.5 sm:px-3.5 text-xs sm:text-[13px]">
+                <span className="sm:hidden">Новый</span>
+                <span className="hidden sm:inline">Новый вариант</span>
               </AppButton>
-              <AppButton variant="primary" size="sm" onClick={onExit}>
+              <AppButton variant="primary" size="sm" onClick={onExit} className="px-2.5 sm:px-3.5 text-xs sm:text-[13px]">
                 В меню
               </AppButton>
             </div>
@@ -805,16 +838,60 @@ function MockWritingRun({
           )}
 
           {!disableWritingAi && (
-            <EvaluationPanel
-              taskType={activeTask}
-              wordCount={activeTask === 'task1' ? words1 : words2}
-              isLoading={evaluating[activeTask]}
-              error={errors[activeTask]}
-              result={results[activeTask]}
-              resultsByTask={results}
-              onSelectTask={setActiveTask}
-              onRetry={() => void evaluate(activeTask)}
-            />
+            <>
+              <div
+                role="tablist"
+                aria-label="Переключение заданий Writing"
+                className="grid grid-cols-2 gap-1 rounded-[10px] border border-[#1F1B16]/12 bg-[#F2EDE3] p-1 dark:border-[#EFE9DE]/10 dark:bg-[#191815]"
+              >
+                {(['task1', 'task2'] as const).map((t) => {
+                  const active = activeTask === t;
+                  const res = results[t];
+                  const isLoad = evaluating[t];
+                  const hasErr = Boolean(errors[t]);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveTask(t)}
+                      className={`flex items-center justify-between gap-2 rounded-[7px] px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#FDFBF7] text-[#1F1B16] shadow-xs dark:bg-[#262421] dark:text-[#EFE9DE]'
+                          : 'text-[#584F45] hover:text-[#1F1B16] dark:text-[#ADA69B] dark:hover:text-[#EFE9DE]'
+                      }`}
+                    >
+                      <span>{t === 'task1' ? 'Task 1 · Отчёт' : 'Task 2 · Эссе'}</span>
+                      <span className="font-mono-tabular text-xs shrink-0">
+                        {isLoad ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin inline" />
+                        ) : res ? (
+                          `Band ${res.overallBand.toFixed(1)}`
+                        ) : hasErr ? (
+                          <span className="text-[#8F1D22] dark:text-[#DF6C70]">Ошибка</span>
+                        ) : (
+                          '—'
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <EvaluationPanel
+                taskType={activeTask}
+                wordCount={activeTask === 'task1' ? words1 : words2}
+                isLoading={evaluating[activeTask]}
+                error={errors[activeTask]}
+                result={results[activeTask]}
+                resultsByTask={results}
+                hidePreviousDelta={both}
+                dedupeKey={`mock-writing:${variant.id}:${endsAt ?? 'done'}`}
+                onSelectTask={setActiveTask}
+                onRetry={() => void evaluate(activeTask)}
+              />
+            </>
           )}
 
           <FeedbackForm
@@ -1010,7 +1087,11 @@ function MockWritingRun({
                   aria-label="Увеличить изображение задания"
                   className="block w-full overflow-hidden rounded-xl border border-[#1F1B16]/12 bg-white p-1.5 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F1D22]"
                 >
-                  <img src={cfg.imageSrc} alt={cfg.imageAlt ?? ''} className="w-full h-auto rounded-lg" />
+                  <img
+                    src={cfg.imageSrc}
+                    alt={cfg.imageAlt ?? ''}
+                    className="block w-full h-auto min-h-[180px] object-contain rounded-lg"
+                  />
                 </button>
                 <button
                   type="button"

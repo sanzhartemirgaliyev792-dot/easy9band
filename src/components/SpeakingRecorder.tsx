@@ -101,10 +101,12 @@ export function SpeakingRecorder({
   part?: SpeakingPartId;
 }) {
   const [recording, setRecording] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [recordedTotalSec, setRecordedTotalSec] = useState(0);
   const [recordedActiveSec, setRecordedActiveSec] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioMimeType, setAudioMimeType] = useState<string>('audio/webm');
   const [error, setError] = useState<string | null>(null);
 
   // Default to en-US: significantly more accurate for non-native / international accents in Web Speech API
@@ -126,6 +128,10 @@ export function SpeakingRecorder({
   const evalTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const recordingActiveRef = useRef(false);
+  const startingRef = useRef(false);
+  const speechDisabledRef = useRef(false);
+  const speechNetworkRetriesRef = useRef(0);
+  const recordingStartedAtRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
@@ -270,15 +276,32 @@ export function SpeakingRecorder({
 
       rec.onerror = (ev) => {
         if (sessionId !== recognitionSessionIdRef.current) return;
-        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        const fatalErrors = new Set([
+          'not-allowed',
+          'service-not-allowed',
+          'audio-capture',
+          'language-not-supported',
+        ]);
+        if (ev.error && fatalErrors.has(ev.error)) {
+          speechDisabledRef.current = true;
           setSpeechNotice('Расшифровка речи отключена браузером — аудио продолжает записываться.');
         } else if (ev.error === 'network') {
+          speechNetworkRetriesRef.current += 1;
+          if (speechNetworkRetriesRef.current >= 2) {
+            speechDisabledRef.current = true;
+          }
           setSpeechNotice('Сбой сети распознавания браузера — аудио записывается локально.');
         }
       };
 
       rec.onend = () => {
-        if (sessionId !== recognitionSessionIdRef.current || !recordingActiveRef.current) return;
+        if (
+          sessionId !== recognitionSessionIdRef.current ||
+          !recordingActiveRef.current ||
+          speechDisabledRef.current
+        ) {
+          return;
+        }
         // Flush any trailing interim text before launching a clean fresh recognition instance
         if (interimTranscriptRef.current.trim()) {
           finalTranscriptRef.current = mergeInterimWithFinal(
@@ -290,11 +313,12 @@ export function SpeakingRecorder({
           setInterimTranscript('');
         }
         // Always spawn a NEW SpeechRecognition instance after a brief pause to avoid Chrome duplicate-buffer bugs
+        const delayMs = speechNetworkRetriesRef.current > 0 ? 1200 : 120;
         restartTimerRef.current = window.setTimeout(() => {
-          if (recordingActiveRef.current) {
+          if (recordingActiveRef.current && !speechDisabledRef.current) {
             startRecognitionSession(lang);
           }
-        }, 120);
+        }, delayMs);
       };
 
       recognitionRef.current = rec;
@@ -333,12 +357,20 @@ export function SpeakingRecorder({
   };
 
   const startRecording = async () => {
+    if (startingRef.current || recordingActiveRef.current) return;
+    startingRef.current = true;
+    setIsStarting(true);
     resetAttemptState();
+    speechDisabledRef.current = false;
+    speechNetworkRetriesRef.current = 0;
+
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === 'undefined'
     ) {
+      startingRef.current = false;
+      setIsStarting(false);
       setError('Ваш браузер не поддерживает запись голоса.');
       return;
     }
@@ -352,6 +384,10 @@ export function SpeakingRecorder({
           channelCount: 1,
         },
       });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       chunksRef.current = [];
 
@@ -359,7 +395,9 @@ export function SpeakingRecorder({
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
           ? 'audio/webm'
-          : '';
+          : MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
 
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
@@ -367,6 +405,37 @@ export function SpeakingRecorder({
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
       };
+
+      recorder.onerror = () => {
+        recordingActiveRef.current = false;
+        stopStream();
+        if (isMountedRef.current) {
+          setRecording(false);
+          setError('Запись голоса была прервана браузером. Попробуйте снова.');
+        }
+      };
+
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.onended = () => {
+          if (!recordingActiveRef.current) return;
+          recordingActiveRef.current = false;
+          if (recorder.state !== 'inactive') {
+            try {
+              recorder.stop();
+            } catch {
+              stopStream();
+              if (isMountedRef.current) setRecording(false);
+            }
+          } else {
+            stopStream();
+            if (isMountedRef.current) setRecording(false);
+          }
+          if (isMountedRef.current) {
+            setError('Микрофон был отключён во время записи.');
+          }
+        };
+      }
 
       recorder.onstop = () => {
         recordingActiveRef.current = false;
@@ -386,7 +455,11 @@ export function SpeakingRecorder({
         }
         setInterimTranscript('');
 
-        const totalSec = elapsedSecRef.current;
+        const wallElapsed =
+          recordingStartedAtRef.current !== null
+            ? Math.max(0, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000))
+            : elapsedSecRef.current;
+        const totalSec = Math.max(wallElapsed, elapsedSecRef.current);
         const activeSec =
           firstSpeechAtRef.current !== null && lastSpeechAtRef.current !== null
             ? Math.max(
@@ -406,7 +479,9 @@ export function SpeakingRecorder({
         setRecording(false);
 
         if (chunksRef.current.length > 0) {
-          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+          const resolvedMime = recorder.mimeType || mimeType || 'audio/webm';
+          setAudioMimeType(resolvedMime);
+          const blob = new Blob(chunksRef.current, { type: resolvedMime });
           setAudioUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
             return URL.createObjectURL(blob);
@@ -415,6 +490,7 @@ export function SpeakingRecorder({
       };
 
       recordingActiveRef.current = true;
+      recordingStartedAtRef.current = Date.now();
       recorder.start();
       setRecording(true);
 
@@ -427,14 +503,25 @@ export function SpeakingRecorder({
       }
 
       timerRef.current = window.setInterval(() => {
-        elapsedSecRef.current += 1;
-        setElapsedSec(elapsedSecRef.current);
-      }, 1000);
+        const nextSec =
+          recordingStartedAtRef.current !== null
+            ? Math.max(0, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000))
+            : elapsedSecRef.current + 1;
+        elapsedSecRef.current = nextSec;
+        setElapsedSec(nextSec);
+      }, 500);
     } catch {
       recordingActiveRef.current = false;
       stopStream();
-      setRecording(false);
-      setError('Не удалось получить доступ к микрофону. Проверьте разрешения браузера.');
+      if (isMountedRef.current) {
+        setRecording(false);
+        setError('Не удалось получить доступ к микрофону. Проверьте разрешения браузера.');
+      }
+    } finally {
+      startingRef.current = false;
+      if (isMountedRef.current) {
+        setIsStarting(false);
+      }
     }
   };
 
@@ -545,13 +632,18 @@ export function SpeakingRecorder({
             </button>
           )}
           {!recording ? (
-            <AppButton variant="primary" size="sm" onClick={() => void startRecording()}>
+            <AppButton
+              variant="primary"
+              size="sm"
+              disabled={isStarting}
+              onClick={() => void startRecording()}
+            >
               {audioUrl ? (
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               ) : (
                 <Mic className="h-3.5 w-3.5" strokeWidth={1.5} />
               )}
-              <span>{audioUrl ? 'Записать заново' : 'Начать запись'}</span>
+              <span>{isStarting ? 'Запуск…' : audioUrl ? 'Записать заново' : 'Начать запись'}</span>
             </AppButton>
           ) : (
             <AppButton variant="danger" size="sm" onClick={stopRecording}>
@@ -575,7 +667,19 @@ export function SpeakingRecorder({
           <audio controls src={audioUrl} className="h-9 flex-1 min-w-[220px]" />
           <a
             href={audioUrl}
-            download={`easy9band-speaking-${topicLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32) || 'answer'}.webm`}
+            download={`easy9band-speaking-${
+              topicLabel
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 32) || 'answer'
+            }.${
+              audioMimeType.includes('mp4')
+                ? 'm4a'
+                : audioMimeType.includes('ogg')
+                  ? 'ogg'
+                  : 'webm'
+            }`}
             className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#1F1B16]/16 px-3 text-xs font-medium text-[#1F1B16] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/16 dark:text-[#EFE9DE] dark:hover:bg-[#262421] transition-colors"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.5} />

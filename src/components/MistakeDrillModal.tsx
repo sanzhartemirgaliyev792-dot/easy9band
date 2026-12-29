@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RotateCcw, Sparkles, X, XCircle } from 'lucide-react';
 import {
   markMistakeResolved,
@@ -55,15 +55,36 @@ export function MistakeDrillModal({
   const [showEvidence, setShowEvidence] = useState(false);
   const [lockedMistake, setLockedMistake] = useState<MistakeRecord | null>(null);
 
+  const categories = useMemo(
+    () => Array.from(new Set(mistakes.filter((m) => !m.resolved).map((m) => m.category))),
+    [mistakes],
+  );
+  const effectiveFilter: 'all' | QuestionCategory =
+    categoryFilter !== 'all' && !categories.includes(categoryFilter) ? 'all' : categoryFilter;
+
   const unresolved = useMemo(
     () =>
       mistakes.filter((m) => {
         if (m.resolved) return false;
-        if (categoryFilter !== 'all' && m.category !== categoryFilter) return false;
+        if (effectiveFilter !== 'all' && m.category !== effectiveFilter) return false;
         return true;
       }),
-    [mistakes, categoryFilter],
+    [mistakes, effectiveFilter],
   );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -72,13 +93,16 @@ export function MistakeDrillModal({
       ? lockedMistake
       : unresolved[idx % Math.max(1, unresolved.length)];
   const expectedUp = (current?.correctAnswer ?? '').trim().toUpperCase();
+  const prevUserUp = (current?.userAnswer ?? '').trim().toUpperCase();
   const quickChoices =
     expectedUp === 'TRUE' || expectedUp === 'FALSE'
       ? TFNG_OPTS
       : expectedUp === 'YES' || expectedUp === 'NO'
         ? YNNG_OPTS
         : expectedUp === 'NOT GIVEN'
-          ? TFNG_OPTS
+          ? prevUserUp === 'YES' || prevUserUp === 'NO'
+            ? YNNG_OPTS
+            : TFNG_OPTS
           : null;
 
   const handleCheck = (candidate?: string) => {
@@ -101,6 +125,11 @@ export function MistakeDrillModal({
     setAnswerInput('');
     setChecked('idle');
     setShowEvidence(false);
+    if (categoryFilter !== 'all' && !categories.includes(categoryFilter)) {
+      setCategoryFilter('all');
+      setIdx(0);
+      return;
+    }
     if (wasCorrect) {
       // Current item was already removed from `unresolved` during handleCheck; clamp idx cleanly
       setIdx((prev) => (unresolved.length <= 1 ? 0 : prev % unresolved.length));
@@ -108,8 +137,6 @@ export function MistakeDrillModal({
       setIdx((prev) => (unresolved.length <= 1 ? 0 : (prev + 1) % unresolved.length));
     }
   };
-
-  const categories = Array.from(new Set(mistakes.filter((m) => !m.resolved).map((m) => m.category)));
 
   return (
     <div
@@ -121,9 +148,9 @@ export function MistakeDrillModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-[12px] border border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] shadow-2xl dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] overflow-hidden"
+        className="flex max-h-[88dvh] w-full max-w-2xl flex-col rounded-[12px] border border-[#1F1B16]/16 bg-[#FDFBF7] text-[#1F1B16] shadow-2xl dark:border-[#EFE9DE]/16 dark:bg-[#1C1A18] dark:text-[#EFE9DE] overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#F2EDE3] dark:bg-[#191815] px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#F2EDE3] dark:bg-[#191815] px-5 py-3.5">
           <div>
             <p className="font-mono-tabular text-[11px] text-[#8F1D22] dark:text-[#DF6C70]">
               Повтор ошибок
@@ -140,8 +167,8 @@ export function MistakeDrillModal({
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5 font-reading">
-          {categories.length > 1 && (
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 font-reading">
+          {(categories.length > 1 || effectiveFilter !== 'all') && (
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
@@ -153,7 +180,7 @@ export function MistakeDrillModal({
                   setAnswerInput('');
                 }}
                 className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                  categoryFilter === 'all'
+                  effectiveFilter === 'all'
                     ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
                     : 'border border-[#1F1B16]/14 text-[#584F45] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#ADA69B] dark:hover:bg-[#262421]'
                 }`}
@@ -172,7 +199,7 @@ export function MistakeDrillModal({
                     setAnswerInput('');
                   }}
                   className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                    categoryFilter === cat
+                    effectiveFilter === cat
                       ? 'bg-[#1F1B16] text-[#FDFBF7] dark:bg-[#EFE9DE] dark:text-[#161513]'
                       : 'border border-[#1F1B16]/14 text-[#584F45] hover:bg-[#EFE9DF] dark:border-[#EFE9DE]/14 dark:text-[#ADA69B] dark:hover:bg-[#262421]'
                   }`}

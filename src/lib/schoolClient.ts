@@ -314,13 +314,19 @@ export function getOrCreateTeacherOwnerId(): string {
   }
 }
 
-export async function fetchTeacherAuthStatus(): Promise<{
+export async function fetchTeacherAuthStatus(token?: string | null): Promise<{
   pinConfigured: boolean;
   developerConfigured?: boolean;
   devMode: boolean;
-  storageStatus: StorageStatus;
+  storageStatus?: StorageStatus;
 }> {
-  const res = await fetch('/api/sessions?action=auth-status', { cache: 'no-store' });
+  const headers: Record<string, string> | undefined = token
+    ? { Authorization: `Bearer ${token}` }
+    : undefined;
+  const res = await fetch('/api/sessions?action=auth-status', {
+    cache: 'no-store',
+    headers,
+  });
   return parseJson(res);
 }
 

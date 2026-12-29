@@ -70,7 +70,15 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
         aria-live="polite"
         className={`no-print studio-panel rounded-[10px] border p-6 ${cardClass}`}
       >
-        <div className="flex items-center gap-2.5 text-sm font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
+        <div
+          className={`flex items-center gap-2.5 text-sm font-medium ${
+            isForcedDark
+              ? 'text-[#4CC38A]'
+              : isForcedLight
+                ? 'text-[#1F7A4A]'
+                : 'text-[#1F7A4A] dark:text-[#4CC38A]'
+          }`}
+        >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>Спасибо! Ваш отзыв сохранён и поможет улучшить тренажёр.</span>
         </div>
@@ -151,7 +159,16 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
         </div>
 
         {error && (
-          <p className="text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]" role="alert">
+          <p
+            className={`text-xs font-medium ${
+              isForcedDark
+                ? 'text-[#DF6C70]'
+                : isForcedLight
+                  ? 'text-[#8F1D22]'
+                  : 'text-[#8F1D22] dark:text-[#DF6C70]'
+            }`}
+            role="alert"
+          >
             {error}
           </p>
         )}
@@ -160,7 +177,13 @@ export function FeedbackForm({ context, contrastMode }: FeedbackFormProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="studio-btn-shadow apple-press inline-flex h-10 items-center gap-2 rounded-[8px] border border-transparent bg-[#1F1B16] px-4 text-sm font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white disabled:opacity-50 cursor-pointer"
+            className={`studio-btn-shadow apple-press inline-flex h-10 items-center gap-2 rounded-[8px] border border-transparent px-4 text-sm font-medium disabled:opacity-50 cursor-pointer ${
+              isForcedDark
+                ? 'bg-[#EFE9DE] text-[#161513] hover:bg-white'
+                : isForcedLight
+                  ? 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25]'
+                  : 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white'
+            }`}
           >
             {submitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />

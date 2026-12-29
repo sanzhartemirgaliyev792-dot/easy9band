@@ -130,20 +130,22 @@ export function getPreviousBandForModule(
   }
 
   const latest = history[0];
-  if (typeof latest.previousBand === 'number' && Math.abs(latest.band - currentBand) < 0.01) {
-    return latest.previousBand;
-  }
-  if (latest.previousBand === null && Math.abs(latest.band - currentBand) < 0.01) {
-    return null;
+  if (Math.abs(latest.band - currentBand) < 0.01) {
+    if (typeof latest.previousBand === 'number') return latest.previousBand;
+    if (latest.previousBand === null) return null;
+    return history[1]?.band ?? null;
   }
   return latest.band;
 }
+
+const RECORDED_OUTCOMES_KEY = 'easy9band_recorded_outcome_attempts_v1';
 
 export function clearHistory(): void {
   try {
     localStorage.removeItem(HISTORY_KEY);
     localStorage.removeItem(MISTAKES_KEY);
     localStorage.removeItem(CATEGORY_STATS_KEY);
+    localStorage.removeItem(RECORDED_OUTCOMES_KEY);
   } catch {
     // ignore
   }
@@ -172,6 +174,17 @@ export function recordQuestionOutcomes(
   options?: { attemptId?: string },
 ): void {
   try {
+    const attemptId = options?.attemptId;
+    if (attemptId) {
+      const rawRecorded = localStorage.getItem(RECORDED_OUTCOMES_KEY);
+      const recordedIds: string[] = rawRecorded ? (JSON.parse(rawRecorded) as string[]) : [];
+      if (Array.isArray(recordedIds) && recordedIds.includes(attemptId)) {
+        return;
+      }
+      const nextIds = [attemptId, ...(Array.isArray(recordedIds) ? recordedIds : [])].slice(0, 120);
+      localStorage.setItem(RECORDED_OUTCOMES_KEY, JSON.stringify(nextIds));
+    }
+
     const rawStats = localStorage.getItem(CATEGORY_STATS_KEY);
     const statsMap: Record<string, { wrong: number; total: number }> = rawStats
       ? (JSON.parse(rawStats) as Record<string, { wrong: number; total: number }>)
@@ -179,7 +192,6 @@ export function recordQuestionOutcomes(
 
     const newMistakes: MistakeRecord[] = [];
     const now = Date.now();
-    const attemptId = options?.attemptId;
 
     for (const o of outcomes) {
       const isBlank = isBlankAnswerValue(o.userAnswer);
@@ -335,6 +347,16 @@ function sanitizeAttemptRecord(raw: unknown): AttemptRecord | null {
   }
   if (typeof raw.dedupeKey === 'string' && raw.dedupeKey.trim()) {
     clean.dedupeKey = raw.dedupeKey.trim().slice(0, 160);
+  }
+  if (raw.previousBand === null) {
+    clean.previousBand = null;
+  } else if (
+    typeof raw.previousBand === 'number' &&
+    Number.isFinite(raw.previousBand) &&
+    raw.previousBand >= 0 &&
+    raw.previousBand <= 9
+  ) {
+    clean.previousBand = Math.round(raw.previousBand * 2) / 2;
   }
   return clean;
 }

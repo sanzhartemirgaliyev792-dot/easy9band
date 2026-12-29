@@ -68,7 +68,15 @@ export function BandConversionTable({ type, highlightRaw, contrastMode }: BandCo
           Таблица перевода {type === 'reading' ? 'Academic Reading' : 'Listening'} (из 40)
         </h3>
         {typeof highlightRaw === 'number' && (
-          <span className="font-mono-tabular text-xs font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+          <span
+            className={`font-mono-tabular text-xs font-medium ${
+              isDark
+                ? 'text-[#DF6C70]'
+                : isLight
+                  ? 'text-[#8F1D22]'
+                  : 'text-[#8F1D22] dark:text-[#DF6C70]'
+            }`}
+          >
             Ваш результат: {highlightRaw}/40
           </span>
         )}

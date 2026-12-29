@@ -82,6 +82,12 @@ export function FocusFloatingPill({
       ? 'border-slate-300 bg-white/94 text-slate-900'
       : 'border-[#1F1B16]/18 bg-[#FDFBF7]/92 text-[#1F1B16] dark:border-[#EFE9DE]/18 dark:bg-[#1C1A18]/92 dark:text-[#EFE9DE]';
 
+  const exitBtnCls = isForcedDark
+    ? 'bg-[#EFE9DE] text-[#161513] hover:bg-white'
+    : isForcedLight
+      ? 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25]'
+      : 'bg-[#1F1B16] text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white';
+
   return (
     <div
       className={`no-print fixed bottom-3 right-3 z-50 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs shadow-lg backdrop-blur-md opacity-85 hover:opacity-100 transition-opacity max-w-[calc(100vw-24px)] overflow-x-auto ${pillCls}`}
@@ -91,7 +97,7 @@ export function FocusFloatingPill({
         type="button"
         onClick={exitFocusMode}
         title="Выйти из режима концентрации (Esc или Alt+F)"
-        className="inline-flex items-center gap-1 rounded-full bg-[#1F1B16] px-2.5 py-1 text-[11px] font-medium text-[#FDFBF7] hover:bg-[#342D25] dark:bg-[#EFE9DE] dark:text-[#161513] dark:hover:bg-white cursor-pointer whitespace-nowrap shrink-0"
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors ${exitBtnCls}`}
       >
         <Minimize2 className="h-3 w-3" strokeWidth={1.8} />
         <span>Выйти</span>

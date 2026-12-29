@@ -435,11 +435,21 @@ function floorToHalf(value: number): number {
   return Math.floor(clamped * 2 + 1e-9) / 2;
 }
 
+function bandToCefr(band: number): string {
+  if (band >= 8.5) return 'C2';
+  if (band >= 7.0) return 'C1';
+  if (band >= 5.5) return 'B2';
+  if (band >= 4.0) return 'B1';
+  return 'A2';
+}
+
 /** Приводит баллы критериев к шагу 0.5 и считает overallBand кодом строго с округлением вниз */
 function normalizeScores(parsed: unknown): unknown {
-  if (typeof parsed !== 'object' || parsed === null) return parsed;
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('Malformed evaluation JSON object');
+  }
   const result = parsed as {
-    criteria?: { name?: unknown; band?: unknown; feedback?: unknown }[];
+    criteria?: unknown[];
     corrections?: unknown[];
     rewriteHighlights?: unknown[];
     rewrittenEssay?: unknown;
@@ -449,13 +459,21 @@ function normalizeScores(parsed: unknown): unknown {
   };
 
   if (Array.isArray(result.criteria) && result.criteria.length > 0) {
+    const validCriteria: { name: string; band: number; feedback: string }[] = [];
     const bands: number[] = [];
-    for (const c of result.criteria) {
+    for (const rawItem of result.criteria) {
+      if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) continue;
+      const c = rawItem as { name?: unknown; band?: unknown; feedback?: unknown };
       const b = typeof c.band === 'number' && Number.isFinite(c.band) ? snapToHalf(c.band) : 0;
-      c.band = b;
+      validCriteria.push({
+        name: typeof c.name === 'string' ? c.name : 'Criterion',
+        band: b,
+        feedback: typeof c.feedback === 'string' ? c.feedback : '',
+      });
       bands.push(b);
     }
-    const avg = bands.reduce((s, b) => s + b, 0) / bands.length;
+    result.criteria = validCriteria;
+    const avg = bands.length > 0 ? bands.reduce((s, b) => s + b, 0) / bands.length : 0;
     result.overallBand = floorToHalf(avg);
   } else {
     result.criteria = [];
@@ -469,7 +487,7 @@ function normalizeScores(parsed: unknown): unknown {
   if (!Array.isArray(result.rewriteHighlights)) result.rewriteHighlights = [];
   if (typeof result.rewrittenEssay !== 'string') result.rewrittenEssay = '';
   if (typeof result.examinerSummary !== 'string') result.examinerSummary = '';
-  if (typeof result.cefrLevel !== 'string') result.cefrLevel = 'B2';
+  result.cefrLevel = bandToCefr(result.overallBand as number);
 
   return result;
 }
@@ -812,7 +830,12 @@ export async function evaluateEssay(
         }
 
         const isTransientOverload =
-          errStatus === 429 || errStatus === 500 || errStatus === 502 || errStatus === 503;
+          errStatus === 429 ||
+          errStatus === 500 ||
+          errStatus === 502 ||
+          errStatus === 503 ||
+          errStatus === 504 ||
+          errStatus === 0;
 
         console.warn(
           `Gemini evaluate attempt ${attempt + 1}/${maxAttempts} (${modelName}) failed (${errStatus}):`,

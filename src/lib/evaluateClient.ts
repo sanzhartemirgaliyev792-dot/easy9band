@@ -105,8 +105,14 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
         return payload as EvaluationResult;
       }
 
+      const isPermanentConfigError =
+        response.status === 503 &&
+        typeof payload?.error === 'string' &&
+        payload.error.toLowerCase().includes('не настроен');
+
       if (
         payload?.rateLimited ||
+        isPermanentConfigError ||
         response.status === 400 ||
         response.status === 401 ||
         response.status === 403 ||
@@ -127,17 +133,22 @@ export async function evaluateEssayRequest(input: EvaluateRequestInput): Promise
 
       throw new Error(payload?.error || SERVER_BUSY_MESSAGE);
     } catch (err: unknown) {
-      const isAbortOrNetwork =
-        err instanceof DOMException
-          ? err.name === 'AbortError'
-          : err instanceof TypeError;
+      const isAbortError =
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError');
+      const isNetworkError = err instanceof TypeError;
 
-      if (isAbortOrNetwork && attempt < RETRY_DELAYS_MS.length) {
+      // Never retry twice after a full 70s client timeout — fail fast so user can click Retry
+      if (isAbortError) {
+        throw new Error(SERVER_BUSY_MESSAGE);
+      }
+
+      if (isNetworkError && attempt < RETRY_DELAYS_MS.length) {
         await sleep(RETRY_DELAYS_MS[attempt]);
         continue;
       }
 
-      if (isAbortOrNetwork) {
+      if (isNetworkError) {
         throw new Error(SERVER_BUSY_MESSAGE);
       }
 

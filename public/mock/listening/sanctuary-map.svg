@@ -18,7 +18,7 @@
   <!-- Central Lake -->
   <path d="M 325 215 Q 380 175 465 188 Q 545 200 535 268 Q 525 322 435 325 Q 345 328 320 278 Q 308 245 325 215 Z"
         fill="#dbeafe" stroke="#60a5fa" stroke-width="2" />
-  <text x="430" y="252" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#1e40af">
+  <text x="430" y="222" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#1e40af">
     Central Lake
   </text>
 

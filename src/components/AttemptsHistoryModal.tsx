@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -74,6 +74,20 @@ export function AttemptsHistoryModal({
         : history.filter((item) => item.module === moduleFilter),
     [history, moduleFilter],
   );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -159,60 +173,72 @@ export function AttemptsHistoryModal({
               const unresolvedCount = attemptMistakes.filter((m) => !m.resolved).length;
               const expanded = expandedId === attempt.id;
 
+              const rowInner = (
+                <>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-[5px] bg-[#F2EDE3] dark:bg-[#262421] px-2 py-0.5 font-mono-tabular text-[11px] font-medium text-[#584F45] dark:text-[#ADA69B]">
+                        {MODULE_LABELS[attempt.module]}
+                      </span>
+                      {isLatest && (
+                        <span className="rounded-[5px] bg-[#8F1D22]/12 dark:bg-[#DF6C70]/16 px-2 py-0.5 font-mono-tabular text-[11px] font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                          Последний
+                        </span>
+                      )}
+                      <span className="text-xs text-[#6C6357] dark:text-[#90897E]">
+                        {formatAttemptDate(attempt.timestamp)}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE] truncate">
+                      {attempt.label}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right">
+                      <div className="font-mono-tabular text-base font-semibold leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
+                        {formatBandValue(attempt.band)}
+                      </div>
+                      <div className="mt-1 font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]">
+                        {typeof attempt.raw === 'number' && typeof attempt.total === 'number'
+                          ? `${attempt.raw}/${attempt.total}`
+                          : 'Band'}
+                        {isQuestionModule && attemptMistakes.length > 0 && (
+                          <span className="ml-1.5 text-[#8F1D22] dark:text-[#DF6C70]">
+                            · {pluralizeMistakes(attemptMistakes.length)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {isQuestionModule &&
+                      (expanded ? (
+                        <ChevronUp className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]" />
+                      ))}
+                  </div>
+                </>
+              );
+
               return (
                 <div
                   key={attempt.id}
                   className="rounded-[10px] border border-[#1F1B16]/12 bg-white dark:border-[#EFE9DE]/12 dark:bg-[#161513] overflow-hidden"
                 >
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() => setExpandedId(expanded ? null : attempt.id)}
-                    className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[#F2EDE3]/50 dark:hover:bg-[#1F1E1B] transition-colors cursor-pointer"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-[5px] bg-[#F2EDE3] dark:bg-[#262421] px-2 py-0.5 font-mono-tabular text-[11px] font-medium text-[#584F45] dark:text-[#ADA69B]">
-                          {MODULE_LABELS[attempt.module]}
-                        </span>
-                        {isLatest && (
-                          <span className="rounded-[5px] bg-[#8F1D22]/12 dark:bg-[#DF6C70]/16 px-2 py-0.5 font-mono-tabular text-[11px] font-medium text-[#8F1D22] dark:text-[#DF6C70]">
-                            Последний
-                          </span>
-                        )}
-                        <span className="text-xs text-[#6C6357] dark:text-[#90897E]">
-                          {formatAttemptDate(attempt.timestamp)}
-                        </span>
-                      </div>
-                      <p className="text-sm font-medium text-[#1F1B16] dark:text-[#EFE9DE] truncate">
-                        {attempt.label}
-                      </p>
+                  {isQuestionModule ? (
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedId(expanded ? null : attempt.id)}
+                      className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[#F2EDE3]/50 dark:hover:bg-[#1F1E1B] transition-colors cursor-pointer"
+                    >
+                      {rowInner}
+                    </button>
+                  ) : (
+                    <div className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3">
+                      {rowInner}
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <div className="font-mono-tabular text-base font-semibold leading-none text-[#1F1B16] dark:text-[#EFE9DE]">
-                          {formatBandValue(attempt.band)}
-                        </div>
-                        <div className="mt-1 font-mono-tabular text-[11px] text-[#6C6357] dark:text-[#90897E]">
-                          {typeof attempt.raw === 'number' && typeof attempt.total === 'number'
-                            ? `${attempt.raw}/${attempt.total}`
-                            : 'Band'}
-                          {isQuestionModule && attemptMistakes.length > 0 && (
-                            <span className="ml-1.5 text-[#8F1D22] dark:text-[#DF6C70]">
-                              · {pluralizeMistakes(attemptMistakes.length)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {isQuestionModule &&
-                        (expanded ? (
-                          <ChevronUp className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-[#6C6357] dark:text-[#90897E]" />
-                        ))}
-                    </div>
-                  </button>
+                  )}
 
                   {expanded && isQuestionModule && (
                     <div className="border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 bg-[#FDFBF7] dark:bg-[#191815] px-4 py-3.5 space-y-3">

@@ -140,7 +140,20 @@ export function QuestionGroupView({
 
   const toggleEliminated = (n: number, key: string) => {
     if (submitted) return;
-    setEliminated((prev) => ({ ...prev, [`${n}:${key}`]: !prev[`${n}:${key}`] }));
+    const elimKey = `${n}:${key}`;
+    const willEliminate = !eliminated[elimKey];
+    setEliminated((prev) => ({ ...prev, [elimKey]: willEliminate }));
+    if (willEliminate && answers[n] === key) {
+      onChange(n, '');
+    }
+  };
+
+  const selectOption = (n: number, key: string) => {
+    const elimKey = `${n}:${key}`;
+    if (eliminated[elimKey]) {
+      setEliminated((prev) => ({ ...prev, [elimKey]: false }));
+    }
+    onChange(n, key);
   };
 
   const first = group.questions[0].n;
@@ -233,10 +246,10 @@ export function QuestionGroupView({
             disableStickyChoicesMobile
               ? isFocusMode
                 ? 'lg:sticky lg:top-2'
-                : 'lg:sticky lg:top-[68px]'
+                : 'lg:sticky lg:top-[calc(var(--listening-toolbar-h,68px)+6px)]'
               : isFocusMode
                 ? 'sticky top-2'
-                : 'sticky top-[68px]'
+                : 'sticky top-[calc(var(--listening-toolbar-h,68px)+6px)]'
           } z-10 rounded-xl border backdrop-blur-xs shadow-xs ${matchBoxCls}`}
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-black/5 dark:border-white/10">
@@ -342,11 +355,13 @@ export function QuestionGroupView({
                             }}
                             onClick={() => {
                               if (strikeMode) toggleEliminated(question.n, option);
-                              else onChange(question.n, option);
+                              else selectOption(question.n, option);
                             }}
                             className={`min-h-[40px] sm:min-h-[34px] rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
                               given === option
-                                ? 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7] dark:border-[#EFE9DE] dark:bg-[#EFE9DE] dark:text-[#161513]'
+                                ? isDark
+                                  ? 'border-[#EFE9DE] bg-[#EFE9DE] text-[#161513]'
+                                  : 'border-[#1F1B16] bg-[#1F1B16] text-[#FDFBF7]'
                                 : isElim
                                   ? 'border-transparent bg-transparent text-neutral-400 line-through dark:text-zinc-600'
                                   : isLight
@@ -394,7 +409,7 @@ export function QuestionGroupView({
                             }}
                             onClick={() => {
                               if (strikeMode) toggleEliminated(question.n, letter);
-                              else onChange(question.n, letter);
+                              else selectOption(question.n, letter);
                             }}
                             className={`flex w-full min-h-[42px] sm:min-h-[38px] items-start gap-3 rounded-lg border px-3 py-2.5 sm:py-2 text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${
                               given === letter ? activeMcq : idleMcq

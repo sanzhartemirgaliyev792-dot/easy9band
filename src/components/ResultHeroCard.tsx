@@ -23,28 +23,58 @@ interface ResultHeroCardProps {
   badgeText?: string;
 }
 
-function getToneFromBand(band: number): {
+function getToneFromBand(
+  band: number,
+  contrastMode?: 'black-on-white' | 'white-on-black',
+): {
   scoreText: string;
   barFill: string;
   statusLabel: string;
 } {
+  const isForcedDark = contrastMode === 'white-on-black';
+  const isForcedLight = contrastMode === 'black-on-white';
+
   if (band >= 7.5) {
     return {
-      scoreText: 'text-[#1F1B16] dark:text-[#EFE9DE]',
-      barFill: 'bg-[#1F1B16] dark:bg-[#EFE9DE]',
+      scoreText: isForcedDark
+        ? 'text-[#EFE9DE]'
+        : isForcedLight
+          ? 'text-[#1F1B16]'
+          : 'text-[#1F1B16] dark:text-[#EFE9DE]',
+      barFill: isForcedDark
+        ? 'bg-[#EFE9DE]'
+        : isForcedLight
+          ? 'bg-[#1F1B16]'
+          : 'bg-[#1F1B16] dark:bg-[#EFE9DE]',
       statusLabel: 'Высокий результат',
     };
   }
   if (band >= 6.0) {
     return {
-      scoreText: 'text-[#1F1B16] dark:text-[#EFE9DE]',
-      barFill: 'bg-[#584F45] dark:bg-[#ADA69B]',
+      scoreText: isForcedDark
+        ? 'text-[#EFE9DE]'
+        : isForcedLight
+          ? 'text-[#1F1B16]'
+          : 'text-[#1F1B16] dark:text-[#EFE9DE]',
+      barFill: isForcedDark
+        ? 'bg-[#ADA69B]'
+        : isForcedLight
+          ? 'bg-[#584F45]'
+          : 'bg-[#584F45] dark:bg-[#ADA69B]',
       statusLabel: 'Уверенный уровень',
     };
   }
   return {
-    scoreText: 'text-[#8F1D22] dark:text-[#DF6C70]',
-    barFill: 'bg-[#8F1D22] dark:bg-[#DF6C70]',
+    scoreText: isForcedDark
+      ? 'text-[#DF6C70]'
+      : isForcedLight
+        ? 'text-[#8F1D22]'
+        : 'text-[#8F1D22] dark:text-[#DF6C70]',
+    barFill: isForcedDark
+      ? 'bg-[#DF6C70]'
+      : isForcedLight
+        ? 'bg-[#8F1D22]'
+        : 'bg-[#8F1D22] dark:bg-[#DF6C70]',
     statusLabel: 'Есть зоны роста',
   };
 }
@@ -105,13 +135,37 @@ export function ResultHeroCard({
       ? 'text-[#584F45]'
       : 'text-[#584F45] dark:text-[#ADA69B]';
 
+  const primaryTextCls = isForcedDark
+    ? 'text-[#EFE9DE]'
+    : isForcedLight
+      ? 'text-[#1F1B16]'
+      : 'text-[#1F1B16] dark:text-[#EFE9DE]';
+
+  const accentTextCls = isForcedDark
+    ? 'text-[#DF6C70]'
+    : isForcedLight
+      ? 'text-[#8F1D22]'
+      : 'text-[#8F1D22] dark:text-[#DF6C70]';
+
+  const posTextCls = isForcedDark
+    ? 'text-[#4CC38A]'
+    : isForcedLight
+      ? 'text-[#1F7A4A]'
+      : 'text-[#1F7A4A] dark:text-[#4CC38A]';
+
+  const dividerCls = isForcedDark
+    ? 'border-[#EFE9DE]/10'
+    : isForcedLight
+      ? 'border-[#1F1B16]/10'
+      : 'border-[#1F1B16]/10 dark:border-[#EFE9DE]/10';
+
   const barBgCls = isForcedDark
     ? 'bg-[#262421]'
     : isForcedLight
       ? 'bg-[#EFE9DF]'
       : 'bg-[#EFE9DF] dark:bg-[#262421]';
 
-  const tone = getToneFromBand(band);
+  const tone = getToneFromBand(band, contrastMode);
   const delta =
     typeof previousBand === 'number' ? Number((band - previousBand).toFixed(1)) : null;
   const targetGap = Number((targetBand - band).toFixed(1));
@@ -123,8 +177,8 @@ export function ResultHeroCard({
     >
       <div className="relative z-10 flex flex-col items-center text-center space-y-5 py-2 sm:py-4">
         <div className={`flex flex-wrap items-center justify-center gap-2 font-mono-tabular text-xs ${secondaryCls}`}>
-          <Award className="h-4 w-4 text-[#8F1D22] dark:text-[#DF6C70]" strokeWidth={1.5} />
-          <span className="font-medium text-[#1F1B16] dark:text-[#EFE9DE]">{title}</span>
+          <Award className={`h-4 w-4 ${accentTextCls}`} strokeWidth={1.5} />
+          <span className={`font-medium ${primaryTextCls}`}>{title}</span>
           {badgeText && (
             <>
               <span aria-hidden="true">·</span>
@@ -160,7 +214,7 @@ export function ResultHeroCard({
           {secondaryMetricLabel && secondaryMetricValue && (
             <span>
               {secondaryMetricLabel}:{' '}
-              <strong className="font-mono-tabular font-medium text-[#1F1B16] dark:text-[#EFE9DE]">
+              <strong className={`font-mono-tabular font-medium ${primaryTextCls}`}>
                 {secondaryMetricValue}
               </strong>
             </span>
@@ -169,11 +223,11 @@ export function ResultHeroCard({
           <span>
             Цель {formatBandValue(targetBand)}:{' '}
             {targetGap <= 0 ? (
-              <strong className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
+              <strong className={`font-medium ${posTextCls}`}>
                 достигнута
               </strong>
             ) : (
-              <strong className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+              <strong className={`font-medium ${accentTextCls}`}>
                 осталось +{formatBandValue(targetGap)}
               </strong>
             )}
@@ -184,15 +238,15 @@ export function ResultHeroCard({
               <span>Первая зафиксированная попытка</span>
             ) : delta > 0 ? (
               <>
-                <TrendingUp className="h-4 w-4 text-[#1F7A4A] dark:text-[#4CC38A]" />
-                <span className="font-medium text-[#1F7A4A] dark:text-[#4CC38A]">
+                <TrendingUp className={`h-4 w-4 ${posTextCls}`} />
+                <span className={`font-medium ${posTextCls}`}>
                   +{formatBandValue(delta)} к прошлой ({formatBandValue(previousBand!)})
                 </span>
               </>
             ) : delta < 0 ? (
               <>
-                <TrendingDown className="h-4 w-4 text-[#8F1D22] dark:text-[#DF6C70]" />
-                <span className="font-medium text-[#8F1D22] dark:text-[#DF6C70]">
+                <TrendingDown className={`h-4 w-4 ${accentTextCls}`} />
+                <span className={`font-medium ${accentTextCls}`}>
                   {formatBandValue(delta)} к прошлой ({formatBandValue(previousBand!)})
                 </span>
               </>
@@ -208,11 +262,11 @@ export function ResultHeroCard({
 
       {/* Criteria / Parts Progress Bars */}
       {bars.length > 0 && (
-        <div className="relative z-10 mt-8 pt-6 border-t border-[#1F1B16]/10 dark:border-[#EFE9DE]/10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left">
+        <div className={`relative z-10 mt-8 pt-6 border-t ${dividerCls} grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 text-left`}>
           {bars.map((bar) => {
             const clampedPct = Math.max(0, Math.min(100, bar.percent));
             const barTone =
-              typeof bar.toneBand === 'number' ? getToneFromBand(bar.toneBand) : tone;
+              typeof bar.toneBand === 'number' ? getToneFromBand(bar.toneBand, contrastMode) : tone;
             return (
               <div key={bar.label} className="space-y-2">
                 <div className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">

@@ -75,6 +75,8 @@ export interface MockReadingGradeItem {
   correctAnswer: string;
   correct: boolean;
   partIndex: number;
+  input?: InputKind;
+  prompt?: string;
   evidenceParagraph?: string;
   evidenceSnippet?: string;
 }

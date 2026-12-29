@@ -268,6 +268,48 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
         '40': 'forty', '50': 'fifty', '60': 'sixty', '70': 'seventy',
         '80': 'eighty', '90': 'ninety',
       };
+      const numberToSpokenForms = (numStr: string): string[] => {
+        const forms: string[] = [];
+        const n = Number(numStr);
+        if (!Number.isInteger(n) || n < 0 || n > 999) return forms;
+        if (NUMBER_WORDS[numStr]) forms.push(NUMBER_WORDS[numStr]);
+        const under100 = (v: number): string => {
+          if (NUMBER_WORDS[String(v)]) return NUMBER_WORDS[String(v)];
+          const tens = Math.floor(v / 10) * 10;
+          const ones = v % 10;
+          return `${NUMBER_WORDS[String(tens)]} ${NUMBER_WORDS[String(ones)]}`;
+        };
+        if (n >= 21 && n <= 99 && !NUMBER_WORDS[numStr]) {
+          const sp = under100(n);
+          forms.push(sp, sp.replace(' ', '-'));
+        } else if (n >= 100 && n <= 999) {
+          const h = Math.floor(n / 100);
+          const rem = n % 100;
+          const hWord = `${NUMBER_WORDS[String(h)]} hundred`;
+          if (rem === 0) {
+            forms.push(hWord);
+          } else {
+            const remWord = under100(rem);
+            const remHyphen = remWord.replace(' ', '-');
+            forms.push(`${hWord} and ${remWord}`, `${hWord} ${remWord}`);
+            if (remHyphen !== remWord) {
+              forms.push(`${hWord} and ${remHyphen}`, `${hWord} ${remHyphen}`);
+            }
+          }
+          // Digit-by-digit spoken sequence (e.g., "482" -> "four-eight-two" / "four eight two")
+          const digits = numStr.split('').map((d) => NUMBER_WORDS[d]);
+          forms.push(digits.join(' '), digits.join('-'));
+        }
+        return forms;
+      };
+      const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hasWordMatch = (haystack: string, needle: string): boolean => {
+        if (!needle) return false;
+        const startsWord = /^[a-z0-9]/i.test(needle);
+        const endsWord = /[a-z0-9]$/i.test(needle);
+        const pattern = `${startsWord ? '\\b' : ''}${escapeRe(needle)}${endsWord ? '\\b' : ''}`;
+        return new RegExp(pattern, 'i').test(haystack);
+      };
       const MAP_STOP_WORDS = new Set([
         'location', 'area', 'room', 'place', 'section', 'building', 'where',
         'which', 'what', 'choose', 'correct', 'letter', 'write', 'question',
@@ -276,7 +318,6 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
 
       const matchLine = (text: string): number[] => {
         const lower = text.toLowerCase();
-        const compactLower = lower.replace(/[^a-z0-9]/g, '');
         const hits: number[] = [];
 
         for (const q of secQuestions) {
@@ -287,14 +328,13 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
           if (!isLetterAnswer) {
             const candidates = [ans, ...(meta?.accept ?? []).map((a) => a.trim().toLowerCase())].filter(Boolean);
             const matched = candidates.some((cand) => {
-              if (cand.length >= 3 && lower.includes(cand)) return true;
-              const compactCand = cand.replace(/[^a-z0-9]/g, '');
-              if (compactCand.length >= 4 && compactLower.includes(compactCand)) return true;
+              if (cand.length >= 3 && hasWordMatch(lower, cand)) return true;
               if (/^\d{1,3}$/.test(cand)) {
                 const digitRe = new RegExp(`(?:^|[^\\d])${cand}(?:$|[^\\d])`);
                 if (digitRe.test(lower)) return true;
-                const word = NUMBER_WORDS[cand];
-                if (word && new RegExp(`\\b${word}\\b`).test(lower)) return true;
+                for (const form of numberToSpokenForms(cand)) {
+                  if (hasWordMatch(lower, form)) return true;
+                }
               }
               return false;
             });
@@ -312,7 +352,7 @@ export function submitListening(body: unknown): CoreResult<ListeningGradeResult>
               : sourceText.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w.length >= 3);
             if (
               words.length > 0 &&
-              words.filter((w) => lower.includes(w)).length >= Math.min(2, words.length)
+              words.filter((w) => hasWordMatch(lower, w)).length >= Math.min(2, words.length)
             ) {
               hits.push(q.n);
             }

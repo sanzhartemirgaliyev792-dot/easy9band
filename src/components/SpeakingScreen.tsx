@@ -75,10 +75,14 @@ export function SpeakingScreen() {
   const now = useNowTick(anyTimerRunning, 250);
 
   const prepSecondsLeft =
-    prepEndsAt !== null ? Math.max(0, Math.ceil((prepEndsAt - now) / 1000)) : prepPausedSec;
+    prepEndsAt !== null
+      ? Math.min(prepPausedSec, Math.max(0, Math.ceil((prepEndsAt - now) / 1000)))
+      : prepPausedSec;
 
   const speakSecondsLeft =
-    speakEndsAt !== null ? Math.max(0, Math.ceil((speakEndsAt - now) / 1000)) : speakPausedSec;
+    speakEndsAt !== null
+      ? Math.min(speakPausedSec, Math.max(0, Math.ceil((speakEndsAt - now) / 1000)))
+      : speakPausedSec;
 
   useEffect(() => {
     if (prepEndsAt !== null && prepSecondsLeft === 0) {
@@ -221,9 +225,9 @@ export function SpeakingScreen() {
           >
             {(
               [
-                { id: 'part1', label: 'Part 1 · Интервью' },
-                { id: 'part2', label: 'Part 2 · Cue Card' },
-                { id: 'part3', label: 'Part 3 · Дискуссия' },
+                { id: 'part1', shortLabel: 'Part 1', suffix: ' · Интервью' },
+                { id: 'part2', shortLabel: 'Part 2', suffix: ' · Cue Card' },
+                { id: 'part3', shortLabel: 'Part 3', suffix: ' · Дискуссия' },
               ] as const
             ).map((tab) => {
               const active = activePart === tab.id;
@@ -234,13 +238,14 @@ export function SpeakingScreen() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActivePart(tab.id)}
-                  className={`apple-press font-display min-h-[36px] rounded-[2px] px-3 sm:px-4 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] cursor-pointer whitespace-nowrap select-none ${
+                  className={`apple-press font-display min-h-[36px] min-w-0 rounded-[2px] px-2 sm:px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.14em] cursor-pointer whitespace-nowrap truncate select-none ${
                     active
                       ? 'bg-[#17181B] text-[#F2F3F5] dark:bg-[#ECEEEF] dark:text-[#141518]'
                       : 'text-[#5C606A] hover:text-[#17181B] dark:text-[#8E929C] dark:hover:text-[#ECEEEF]'
                   }`}
                 >
-                  {tab.label}
+                  {tab.shortLabel}
+                  <span className="hidden sm:inline">{tab.suffix}</span>
                 </button>
               );
             })}
